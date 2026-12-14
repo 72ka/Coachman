@@ -20,13 +20,29 @@ Page {
                 wrapMode: Text.Wrap
                 color: Theme.secondaryHighlightColor
                 font.pixelSize: Theme.fontSizeSmall
-                text: "Cars only talk to phones that present a certificate they trust. Coachman ships none. Point it at your own certificate and key (PEM files), or make a test one for the test head unit."
+                text: "Cars only talk to phones that present a certificate they trust. Neither built-in option is trusted by every car; newer head units may require a certificate already trusted by the car."
+            }
+            ComboBox {
+                label: "Phone certificate"
+                currentIndex: coachman.certificateMode
+                menu: ContextMenu {
+                    MenuItem { text: "Unique certificate for this phone" }
+                    MenuItem { text: "Shared Coachman certificate" }
+                    MenuItem { text: "Use my own certificate files" }
+                }
+                description: currentIndex === 1
+                    ? "This self-signed certificate is shared by all Coachman installs and does not identify this phone."
+                    : currentIndex === 0
+                        ? "A unique self-signed certificate is generated and kept on this phone."
+                        : "Choose the PEM certificate and matching private-key files below."
+                onCurrentIndexChanged: coachman.certificateMode = currentIndex
             }
             TextField {
                 width: parent.width
                 label: "Certificate (PEM)"
                 text: coachman.certificatePath
                 inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
+                visible: coachman.certificateMode === 2
                 onActiveFocusChanged: if (!activeFocus) coachman.certificatePath = text
             }
             TextField {
@@ -34,6 +50,7 @@ Page {
                 label: "Private key (PEM)"
                 text: coachman.keyPath
                 inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
+                visible: coachman.certificateMode === 2
                 onActiveFocusChanged: if (!activeFocus) coachman.keyPath = text
             }
             Label {
@@ -45,6 +62,7 @@ Page {
                 font.pixelSize: Theme.fontSizeSmall
             }
             Button {
+                visible: coachman.certificateMode === 2
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: "Make test certificate"
                 onClicked: coachman.generateTestCertificate()
@@ -56,11 +74,13 @@ Page {
                 wrapMode: Text.Wrap
                 color: Theme.secondaryHighlightColor
                 font.pixelSize: Theme.fontSizeExtraSmall
-                text: "Or load a certificate from a URL. A community certificate works on older head units; most cars from about 2020 on reject it and need one the car already trusts."
+                visible: coachman.certificateMode === 2
+                text: "Or load a certificate from a URL. A community certificate works on older head units; many newer cars require one the car already trusts."
             }
             TextField {
                 id: certUrlField
                 width: parent.width
+                visible: coachman.certificateMode === 2
                 label: "Certificate URL"
                 text: coachman.certUrl
                 placeholderText: "https://…/cert.pem"
@@ -71,12 +91,14 @@ Page {
             TextField {
                 id: keyUrlField
                 width: parent.width
+                visible: coachman.certificateMode === 2
                 label: "Private key URL (leave blank if the file above holds both)"
                 text: coachman.keyUrl
                 placeholderText: "https://…/key.pem"
                 inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
             }
             Button {
+                visible: coachman.certificateMode === 2
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: "Download and use"
                 enabled: certUrlField.text.length > 0

@@ -14,6 +14,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QSaveFile>
 #include <QUrl>
 #include <QStandardPaths>
 #include <QNetworkAccessManager>
@@ -27,16 +28,15 @@ using coachman::Bytes;
 using coachman::PhoneSession;
 
 namespace {
+constexpr int kPerDeviceCertificate = 0;
+constexpr int kSharedCertificate = 1;
+constexpr int kCustomCertificate = 2;
+
 QString dataDir()
 {
     return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
 }
 
-QByteArray readFile(const QString &path)
-{
-    QFile f(path);
-    return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
-}
 } // namespace
 
 Controller::Controller(QObject *parent)
@@ -49,6 +49,9 @@ Controller::Controller(QObject *parent)
       m_usb(new UsbLink(this)),
       m_net(new QNetworkAccessManager(this))
 {
+    if (certificateMode() == kPerDeviceCertificate)
+        ensurePerDeviceCertificate();
+
     connect(m_bt, &BluetoothLink::connected, this, &Controller::onBluetoothConnected);
     connect(m_bt, &BluetoothLink::dataReceived, this, &Controller::onBluetoothData);
     connect(m_bt, &BluetoothLink::error, this, [this](const QString &e) {
@@ -127,33 +130,124 @@ QString Controller::keyPath() const
     return m_settings.value(QStringLiteral("keyPath"), dataDir() + QStringLiteral("/phone-key.pem")).toString();
 }
 
+int Controller::certificateMode() const
+{
+    if (m_settings.contains(QStringLiteral("certificateMode")))
+        return m_settings.value(QStringLiteral("certificateMode"), kPerDeviceCertificate).toInt();
+    if (m_settings.contains(QStringLiteral("certificatePath")) || m_settings.contains(QStringLiteral("keyPath")))
+        return kCustomCertificate;
+    return kPerDeviceCertificate;
+}
+
+void Controller::setCertificateMode(int mode)
+{
+    if (mode < kPerDeviceCertificate || mode > kCustomCertificate) {
+        log(QStringLiteral("Invalid certificate mode"));
+        return;
+    }
+    if (mode == certificateMode())
+        return;
+    if (mode == kPerDeviceCertificate && !ensurePerDeviceCertificate()) {
+        setStatus(QStringLiteral("Could not create this phone's certificate"), false);
+        return;
+    }
+    m_settings.setValue(QStringLiteral("certificateMode"), mode);
+    emit settingsChanged();
+    if (!m_busy)
+        setStatus(haveCertificate() ? QStringLiteral("Ready") : QStringLiteral("Certificate is not usable"), false);
+}
+
 void Controller::setCertificatePath(const QString &path)
 {
     m_settings.setValue(QStringLiteral("certificatePath"), path);
+    m_settings.setValue(QStringLiteral("certificateMode"), kCustomCertificate);
     emit settingsChanged();
 }
 
 void Controller::setKeyPath(const QString &path)
 {
     m_settings.setValue(QStringLiteral("keyPath"), path);
+    m_settings.setValue(QStringLiteral("certificateMode"), kCustomCertificate);
     emit settingsChanged();
 }
 
 bool Controller::haveCertificate() const
 {
-    return QFileInfo(certificatePath()).isReadable() && QFileInfo(keyPath()).isReadable();
+    std::string certPem, keyPem, error;
+    return loadCertificateMaterial(certPem, keyPem, error);
+}
+
+bool Controller::loadCertificateMaterial(std::string &certPem, std::string &keyPem, std::string &error) const
+{
+    if (certificateMode() == kSharedCertificate) {
+        QFile certFile(QStringLiteral(":/certificates/shared-cert.pem"));
+        QFile keyFile(QStringLiteral(":/certificates/shared-key.pem"));
+        if (!certFile.open(QIODevice::ReadOnly) || !keyFile.open(QIODevice::ReadOnly)) {
+            error = "could not read the bundled shared certificate";
+            return false;
+        }
+        certPem = certFile.readAll().toStdString();
+        keyPem = keyFile.readAll().toStdString();
+        if (certPem.empty() || keyPem.empty()) {
+            error = "the bundled shared certificate is empty";
+            return false;
+        }
+        return true;
+    }
+
+    const QString certPath = certificateMode() == kPerDeviceCertificate
+        ? dataDir() + QStringLiteral("/phone-cert.pem") : certificatePath();
+    const QString privateKeyPath = certificateMode() == kPerDeviceCertificate
+        ? dataDir() + QStringLiteral("/phone-key.pem") : keyPath();
+    return coachman::loadCertificateFiles(QFile::encodeName(certPath).toStdString(),
+                                          QFile::encodeName(privateKeyPath).toStdString(),
+                                          certPem, keyPem, error);
+}
+
+bool Controller::ensurePerDeviceCertificate()
+{
+    const QString certFile = dataDir() + QStringLiteral("/phone-cert.pem");
+    const QString keyFile = dataDir() + QStringLiteral("/phone-key.pem");
+    if (QFileInfo::exists(certFile) || QFileInfo::exists(keyFile)) {
+        const bool ready = QFileInfo(certFile).isReadable() && QFileInfo(keyFile).isReadable();
+        if (!ready)
+            log(QStringLiteral("This phone's certificate files are incomplete or unreadable"));
+        return ready;
+    }
+
+    if (!QDir().mkpath(dataDir())) {
+        log(QStringLiteral("Could not create the app data directory for the phone certificate"));
+        return false;
+    }
+    std::string cert, key, error;
+    if (!coachman::generateSelfSignedCertificate("Coachman phone", cert, key, error)) {
+        log(QStringLiteral("Could not generate this phone's certificate: ") + QString::fromStdString(error));
+        return false;
+    }
+
+    QSaveFile certOut(certFile), keyOut(keyFile);
+    if (!certOut.open(QIODevice::WriteOnly) || !keyOut.open(QIODevice::WriteOnly)) {
+        log(QStringLiteral("Could not open files for this phone's certificate"));
+        return false;
+    }
+    if (certOut.write(cert.data(), qint64(cert.size())) != qint64(cert.size())
+        || keyOut.write(key.data(), qint64(key.size())) != qint64(key.size())
+        || !keyOut.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner)) {
+        log(QStringLiteral("Could not save this phone's certificate"));
+        return false;
+    }
+    if (!keyOut.commit() || !certOut.commit()) {
+        QFile::remove(keyFile);
+        log(QStringLiteral("Could not save this phone's certificate"));
+        return false;
+    }
+    return true;
 }
 
 bool Controller::checkCertificate(QString *info) const
 {
-    if (!haveCertificate()) {
-        if (info)
-            *info = QStringLiteral("Files not found");
-        return false;
-    }
     std::string certPem, keyPem, err;
-    if (!coachman::loadCertificateFiles(QFile::encodeName(certificatePath()).toStdString(),
-                                        QFile::encodeName(keyPath()).toStdString(), certPem, keyPem, err)) {
+    if (!loadCertificateMaterial(certPem, keyPem, err)) {
         if (info)
             *info = QStringLiteral("Cannot read: ") + QString::fromStdString(err);
         return false;
@@ -466,8 +560,14 @@ void Controller::startSession(Transport transport)
     if (!checkCertificate(&certInfo))
         log(QStringLiteral("Warning: phone certificate problem (%1); the car will likely refuse it").arg(certInfo));
     PhoneSession::Config cfg;
-    cfg.certPem = readFile(certificatePath()).toStdString();
-    cfg.keyPem = readFile(keyPath()).toStdString();
+    std::string certPem, keyPem, certError;
+    if (!loadCertificateMaterial(certPem, keyPem, certError)) {
+        log(QStringLiteral("Could not load phone certificate: ") + QString::fromStdString(certError));
+        setStatus(QStringLiteral("Certificate is not usable"), false);
+        return;
+    }
+    cfg.certPem = std::move(certPem);
+    cfg.keyPem = std::move(keyPem);
     cfg.deviceName = "Coachman";
 
     PhoneSession::Callbacks cb;

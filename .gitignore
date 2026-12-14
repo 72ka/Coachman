@@ -3,4 +3,6 @@ RPMS/
 *.rpm
 *.h264
 *.pem
+!app/certs/shared-cert.pem
+!app/certs/shared-key.pem
 .sfdk/

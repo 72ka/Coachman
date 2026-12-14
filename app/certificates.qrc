@@ -1,0 +1,6 @@
+<RCC>
+    <qresource prefix="/certificates">
+        <file alias="shared-cert.pem">certs/shared-cert.pem</file>
+        <file alias="shared-key.pem">certs/shared-key.pem</file>
+    </qresource>
+</RCC>

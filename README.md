@@ -96,12 +96,17 @@ USB cable:
 
 ## The certificate question
 
-Cars only accept a phone that presents a certificate they trust, and **Coachman ships
-none**. The app lets you point at your own certificate and key (PEM files) in Settings,
-or make a self-signed test certificate. You can also load a certificate from a
+Cars only accept a phone that presents a certificate they trust. Coachman generates a
+unique self-signed certificate on each phone by default; Settings also offers a shared
+Coachman self-signed certificate, similar to the built-in certificate in F-Auto. The
+shared certificate and private key are public and identical across installations, so it
+does not identify a particular phone. Neither built-in certificate is issued by Google,
+and cars that require a trusted issuer will reject them. The app also lets you point at
+your own certificate and key (PEM files), or make a separate self-signed test certificate.
+You can load a certificate from a
 **URL** (Settings → Certificate URL) — handy for a community certificate that works on
-older head units, or your own hosted one. Coachman ships no certificate of its own. The test certificate works with the fake head
-unit; real cars will most likely refuse it, and the log then says *"the head unit
+older head units, or your own hosted one. The separate test certificate works with the
+fake head unit; real cars may refuse it, and the log then says *"the head unit
 rejected the phone certificate"*. Getting past that on a given car is the open question
 for this project, so test that before building anything else on top.
 

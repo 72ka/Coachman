@@ -14,6 +14,7 @@
 #include <QVariantList>
 
 #include <memory>
+#include <string>
 
 class BluetoothLink;
 class QNetworkAccessManager;
@@ -35,6 +36,7 @@ class Controller : public QObject
     Q_PROPERTY(QString lastTouch READ lastTouch NOTIFY lastTouchChanged)
     Q_PROPERTY(QString certificatePath READ certificatePath WRITE setCertificatePath NOTIFY settingsChanged)
     Q_PROPERTY(QString keyPath READ keyPath WRITE setKeyPath NOTIFY settingsChanged)
+    Q_PROPERTY(int certificateMode READ certificateMode WRITE setCertificateMode NOTIFY settingsChanged)
     Q_PROPERTY(bool haveCertificate READ haveCertificate NOTIFY settingsChanged)
     // The certificate and key parse, match and have not expired.
     Q_PROPERTY(bool certificateValid READ certificateValid NOTIFY settingsChanged)
@@ -61,6 +63,8 @@ public:
     QString lastTouch() const { return m_lastTouch; }
     QString certificatePath() const;
     QString keyPath() const;
+    int certificateMode() const;
+    void setCertificateMode(int mode);
     void setCertificatePath(const QString &path);
     void setKeyPath(const QString &path);
     bool haveCertificate() const;
@@ -119,6 +123,8 @@ private:
     void startSession(Transport transport);
     // Loads the configured files and checks them; fills info with a one-line summary.
     bool checkCertificate(QString *info) const;
+    bool loadCertificateMaterial(std::string &certPem, std::string &keyPem, std::string &error) const;
+    bool ensurePerDeviceCertificate();
     bool writeCertFiles(const QByteArray &cert, const QByteArray &key); // key empty => cert is combined PEM
     void writeToHeadUnit(const coachman::Bytes &bytes);
     void closeHeadUnitLink();

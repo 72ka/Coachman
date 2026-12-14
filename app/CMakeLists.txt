@@ -4,6 +4,7 @@ pkg_check_modules(SAILFISHAPP REQUIRED IMPORTED_TARGET sailfishapp)
 pkg_check_modules(GST REQUIRED IMPORTED_TARGET gstreamer-1.0 gstreamer-app-1.0 gstreamer-video-1.0)
 
 set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTORCC ON)
 set(CMAKE_INCLUDE_CURRENT_DIR ON)
 
 add_executable(harbour-coachman
@@ -13,6 +14,7 @@ add_executable(harbour-coachman
     src/VideoSource.cpp
     src/WifiJoiner.cpp
     src/UsbLink.cpp
+    certificates.qrc
 )
 target_link_libraries(harbour-coachman PRIVATE
     coachman-core
