@@ -179,6 +179,51 @@ rpm/         package spec
 5. Wireless: phone → car over Bluetooth and Wi-Fi.
 6. Then the real car UI: an off-screen QML scene encoded instead of the test pattern, touch routed into it, Pure Maps for navigation.
 
+## Navigation: a Vela-style Pure Maps provider (future reference)
+
+Navigation renders through Pure Maps (native Sailfish Qt/QML, so it drops straight into the
+projected scene). Vela Maps (github.com/PimpinPumpkin/Vela, GPL-3.0) can't be used directly — it's
+a native Android app (Kotlin, MapLibre, Jetpack Compose) and would need the Android compat layer
+plus awkward surface compositing. But its `:core` is a UI-free extractor (no MapLibre, no WebView),
+which is exactly the recipe to reimplement as a Pure Maps provider in Python. How Vela's `:core`
+gets Google data, logged out and keyless:
+
+- **Place search:** `GET /search?tbm=map&q=<q>&pb=<SearchPb>`; results in positional arrays — name
+  `[1][11]`, rating `[1][4][7]`, lat/lng `[1][9][2]`/`[1][9][3]`, feature id `[1][10]`. Separate
+  autocomplete endpoint (`SuggestParser`).
+- **Directions + traffic:** FOSSGIS OSRM `route/v1` first, then Google
+  `/maps/preview/directions?pb=<DirectionsPb>` in parallel; geometry delta-encoded at `[0][7][i]`.
+  Traffic comes only from Google directions (in-traffic duration `[10][0][0]`, congestion spans
+  `route[3][5][0]`); `applyTraffic` rescales OSRM's free-flow times to Google's typical times.
+- **Geocoding:** forward via Google search (Photon for house numbers); reverse via Nominatim
+  `/reverse` (Google's map search won't reverse a coordinate).
+- **Identity:** logged out, no static credential; `GoogleSession` pre-seeds `SOCS`/`CONSENT`
+  cookies and uses a desktop-Chrome user agent, never downgrading `CONSENT`.
+
+Mapping onto Pure Maps provider slots:
+
+1. **Geocoder** — forward (Vela's `/search?tbm=map` grammar + `SearchPb`), autocomplete, reverse
+   (Nominatim).
+2. **Router** — OSRM first (Pure Maps already ships one), then Google directions for the traffic
+   numbers, then `applyTraffic`. Needs a port of `PolylineCodec` and `DirectionsPb`.
+3. **Shared session module** — `GoogleSession` cookie seeding + Chrome headers, used by both.
+
+A sensible v1 scope: search, autocomplete, reverse, driving directions, traffic. Defer photos,
+reviews and popular-times — those live in Vela's `:app` WebView scrapes and need a browser engine
+the headless Pure Maps backend doesn't have.
+
+Obstacles to expect:
+
+- It's Kotlin → reimplement in Python. The `pb` request grammar (`PbBuilder`/`SearchPb`/
+  `DirectionsPb`) and the positional-array parsing are the fiddly parts.
+- Google rots the field paths. Vela ships endpoints/field-paths/templates as a signed
+  `calibration.json` and throws `CalibrationNeededException` on mismatch. Prefer reading Vela's
+  published `calibration.json` over hardcoding `[1][11]`-style indices, so the provider rides
+  Vela's maintenance instead of chasing Google.
+- TLS fingerprint: Vela uses Cronet; plain Python `requests` may be refused where Chrome isn't.
+  `curl_cffi` (impersonates Chrome's TLS) is the likely fix — test early.
+- License: both Vela and Pure Maps are GPL-3.0, so reusing the logic is clean.
+
 ## Credits
 
 Protocol knowledge comes from these open-source projects:
