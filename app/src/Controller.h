@@ -43,6 +43,8 @@ class Controller : public QObject
     // One line for Settings: "Valid — expires …", "Expired on …", or what is wrong.
     Q_PROPERTY(QString certificateInfo READ certificateInfo NOTIFY settingsChanged)
     Q_PROPERTY(QString certUrl READ certUrl WRITE setCertUrl NOTIFY settingsChanged)
+    // Version string of the downloaded Android Auto certificate, empty if none yet.
+    Q_PROPERTY(QString androidAutoVersion READ androidAutoVersion NOTIFY settingsChanged)
     Q_PROPERTY(QString keyUrl READ keyUrl WRITE setKeyUrl NOTIFY settingsChanged)
     Q_PROPERTY(bool wiredEnabled READ wiredEnabled WRITE setWiredEnabled NOTIFY settingsChanged)
     Q_PROPERTY(bool usbSwitchMode READ usbSwitchMode WRITE setUsbSwitchMode NOTIFY settingsChanged)
@@ -72,6 +74,7 @@ public:
     QString certificateInfo() const;
     QString certUrl() const;
     QString keyUrl() const;
+    QString androidAutoVersion() const;
     void setCertUrl(const QString &url);
     void setKeyUrl(const QString &url);
     bool wiredEnabled() const;
@@ -92,6 +95,8 @@ public:
     // Uses a certificate+key file already on the phone (one combined PEM, or call setCertificatePath/KeyPath).
     Q_INVOKABLE bool useCombinedPemFile(const QString &path);
     Q_INVOKABLE void checkUsbSupport();
+    // Checks the Android Auto certificate repository and downloads a newer one if available.
+    Q_INVOKABLE void checkForCertificateUpdate();
 
 signals:
     void statusChanged();
@@ -125,6 +130,12 @@ private:
     bool checkCertificate(QString *info) const;
     bool loadCertificateMaterial(std::string &certPem, std::string &keyPem, std::string &error) const;
     bool ensurePerDeviceCertificate();
+    // Makes sure the Android Auto certificate is present (downloading it if not),
+    // then checks the repository for a newer version.
+    void ensureAndroidAutoCertificate();
+    void downloadAndroidAutoCertificate(const QString &version);
+    bool storeAndroidAutoCertificate(const QByteArray &certPem, const QByteArray &keyPem,
+                                     const QString &version, QString *info);
     bool writeCertFiles(const QByteArray &cert, const QByteArray &key); // key empty => cert is combined PEM
     void writeToHeadUnit(const coachman::Bytes &bytes);
     void closeHeadUnitLink();

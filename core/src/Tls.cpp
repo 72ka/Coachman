@@ -351,6 +351,42 @@ bool validateCertificatePair(const std::string &certPem, const std::string &keyP
     return true;
 }
 
+bool certificateChainHasCa(const std::string &certPem, const std::string &sha256HexLower,
+                           std::string &error)
+{
+    ERR_clear_error();
+    std::unique_ptr<BIO, decltype(&BIO_free)> cb(
+        BIO_new_mem_buf(certPem.data(), int(certPem.size())), BIO_free);
+    if (!cb) {
+        error = "out of memory";
+        return false;
+    }
+    static const char digits[] = "0123456789abcdef";
+    bool any = false;
+    while (X509 *raw = PEM_read_bio_X509(cb.get(), nullptr, nullptr, nullptr)) {
+        std::unique_ptr<X509, decltype(&X509_free)> x(raw, X509_free);
+        any = true;
+        unsigned char md[EVP_MAX_MD_SIZE];
+        unsigned int len = 0;
+        if (X509_digest(x.get(), EVP_sha256(), md, &len) != 1)
+            continue;
+        std::string hex;
+        hex.reserve(len * 2);
+        for (unsigned int i = 0; i < len; ++i) {
+            hex.push_back(digits[md[i] >> 4]);
+            hex.push_back(digits[md[i] & 0xf]);
+        }
+        if (hex == sha256HexLower) {
+            ERR_clear_error(); // the loop ends on a benign "no start line" error
+            return true;
+        }
+    }
+    ERR_clear_error();
+    error = any ? "the expected CA certificate is not in the chain"
+                : "no certificate found in the PEM";
+    return false;
+}
+
 bool generateSelfSignedCertificate(const std::string &commonName, std::string &certPem,
                                    std::string &keyPem, std::string &error)
 {

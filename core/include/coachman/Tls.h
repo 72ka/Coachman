@@ -63,6 +63,12 @@ bool loadCertificateFiles(const std::string &certPath, const std::string &keyPat
 bool validateCertificatePair(const std::string &certPem, const std::string &keyPem,
                              std::time_t &notAfterUtc, std::string &error);
 
+// Returns true if certPem contains a certificate whose DER SHA-256 equals
+// sha256HexLower (64 lowercase hex chars). Used to pin the Google Automotive
+// Link CA inside a downloaded Android Auto certificate chain.
+bool certificateChainHasCa(const std::string &certPem, const std::string &sha256HexLower,
+                           std::string &error);
+
 // Generates an RSA-2048 self-signed certificate. Fine for the test head unit and
 // for trying head units that do not check the issuer; real cars need a
 // certificate they trust (see README).

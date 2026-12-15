@@ -16,6 +16,8 @@
 #include <QFileInfo>
 #include <QSaveFile>
 #include <QUrl>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QStandardPaths>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
@@ -31,6 +33,17 @@ namespace {
 constexpr int kPerDeviceCertificate = 0;
 constexpr int kSharedCertificate = 1;
 constexpr int kCustomCertificate = 2;
+constexpr int kAndroidAutoCertificate = 3; // the default: Google's cert, downloaded
+
+// Where the extracted Android Auto certificate lives, and the SHA-256 of the
+// Google Automotive Link CA that must sit in its chain (see README).
+QString aaBaseUrl()
+{
+    return QStringLiteral(
+        "https://raw.githubusercontent.com/iscle/android-auto-certificates/main/android-auto/latest/");
+}
+const char kGalCaSha256[] =
+    "49e52efc13ad2ed09f204c3b10698bd84bb7105f510558aa14b8119a5c4ad17f";
 
 QString dataDir()
 {
@@ -51,6 +64,8 @@ Controller::Controller(QObject *parent)
 {
     if (certificateMode() == kPerDeviceCertificate)
         ensurePerDeviceCertificate();
+    else if (certificateMode() == kAndroidAutoCertificate)
+        ensureAndroidAutoCertificate();
 
     connect(m_bt, &BluetoothLink::connected, this, &Controller::onBluetoothConnected);
     connect(m_bt, &BluetoothLink::dataReceived, this, &Controller::onBluetoothData);
@@ -136,12 +151,12 @@ int Controller::certificateMode() const
         return m_settings.value(QStringLiteral("certificateMode"), kPerDeviceCertificate).toInt();
     if (m_settings.contains(QStringLiteral("certificatePath")) || m_settings.contains(QStringLiteral("keyPath")))
         return kCustomCertificate;
-    return kPerDeviceCertificate;
+    return kAndroidAutoCertificate;
 }
 
 void Controller::setCertificateMode(int mode)
 {
-    if (mode < kPerDeviceCertificate || mode > kCustomCertificate) {
+    if (mode < kPerDeviceCertificate || mode > kAndroidAutoCertificate) {
         log(QStringLiteral("Invalid certificate mode"));
         return;
     }
@@ -153,6 +168,8 @@ void Controller::setCertificateMode(int mode)
     }
     m_settings.setValue(QStringLiteral("certificateMode"), mode);
     emit settingsChanged();
+    if (mode == kAndroidAutoCertificate)
+        ensureAndroidAutoCertificate();
     if (!m_busy)
         setStatus(haveCertificate() ? QStringLiteral("Ready") : QStringLiteral("Certificate is not usable"), false);
 }
@@ -195,10 +212,17 @@ bool Controller::loadCertificateMaterial(std::string &certPem, std::string &keyP
         return true;
     }
 
-    const QString certPath = certificateMode() == kPerDeviceCertificate
-        ? dataDir() + QStringLiteral("/phone-cert.pem") : certificatePath();
-    const QString privateKeyPath = certificateMode() == kPerDeviceCertificate
-        ? dataDir() + QStringLiteral("/phone-key.pem") : keyPath();
+    QString certPath, privateKeyPath;
+    if (certificateMode() == kPerDeviceCertificate) {
+        certPath = dataDir() + QStringLiteral("/phone-cert.pem");
+        privateKeyPath = dataDir() + QStringLiteral("/phone-key.pem");
+    } else if (certificateMode() == kAndroidAutoCertificate) {
+        certPath = dataDir() + QStringLiteral("/aa-cert.pem");
+        privateKeyPath = dataDir() + QStringLiteral("/aa-key.pem");
+    } else {
+        certPath = certificatePath();
+        privateKeyPath = keyPath();
+    }
     return coachman::loadCertificateFiles(QFile::encodeName(certPath).toStdString(),
                                           QFile::encodeName(privateKeyPath).toStdString(),
                                           certPem, keyPem, error);
@@ -284,6 +308,134 @@ QString Controller::certificateInfo() const
     QString info;
     checkCertificate(&info);
     return info;
+}
+
+QString Controller::androidAutoVersion() const
+{
+    return m_settings.value(QStringLiteral("aaCertVersion")).toString();
+}
+
+void Controller::ensureAndroidAutoCertificate()
+{
+    const QString certFile = dataDir() + QStringLiteral("/aa-cert.pem");
+    const QString keyFile = dataDir() + QStringLiteral("/aa-key.pem");
+    if (!QFileInfo::exists(certFile) || !QFileInfo::exists(keyFile)) {
+        log(QStringLiteral("Fetching the Android Auto certificate..."));
+        downloadAndroidAutoCertificate(QString()); // no version yet: download whatever is latest
+        return;
+    }
+    checkForCertificateUpdate(); // have one already; just see if a newer one is out
+}
+
+void Controller::checkForCertificateUpdate()
+{
+    log(QStringLiteral("Checking for a newer Android Auto certificate..."));
+    QNetworkRequest req((QUrl(aaBaseUrl() + QStringLiteral("metadata.json"))));
+    req.setAttribute(QNetworkRequest::FollowRedirectsAttribute, true);
+    QNetworkReply *reply = m_net->get(req);
+    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError) {
+            log(QStringLiteral("Update check failed: ") + reply->errorString());
+            return;
+        }
+        const QJsonObject obj = QJsonDocument::fromJson(reply->readAll()).object();
+        const QString version = obj.value(QStringLiteral("version")).toString();
+        const QString have = androidAutoVersion();
+        const QString certFile = dataDir() + QStringLiteral("/aa-cert.pem");
+        if (version.isEmpty()) {
+            log(QStringLiteral("Could not read the certificate version from the repository"));
+            return;
+        }
+        if (version == have && QFileInfo::exists(certFile)) {
+            log(QStringLiteral("Android Auto certificate is up to date (version %1)").arg(version));
+            return;
+        }
+        log(QStringLiteral("Newer certificate available (version %1), downloading...").arg(version));
+        downloadAndroidAutoCertificate(version);
+    });
+}
+
+void Controller::downloadAndroidAutoCertificate(const QString &version)
+{
+    QNetworkRequest creq((QUrl(aaBaseUrl() + QStringLiteral("certificate.pem"))));
+    creq.setAttribute(QNetworkRequest::FollowRedirectsAttribute, true);
+    QNetworkReply *certReply = m_net->get(creq);
+    connect(certReply, &QNetworkReply::finished, this, [this, certReply, version] {
+        certReply->deleteLater();
+        if (certReply->error() != QNetworkReply::NoError) {
+            log(QStringLiteral("Certificate download failed: ") + certReply->errorString());
+            return;
+        }
+        const QByteArray cert = certReply->readAll();
+        QNetworkRequest kreq((QUrl(aaBaseUrl() + QStringLiteral("private-key.pem"))));
+        kreq.setAttribute(QNetworkRequest::FollowRedirectsAttribute, true);
+        QNetworkReply *keyReply = m_net->get(kreq);
+        connect(keyReply, &QNetworkReply::finished, this, [this, keyReply, cert, version] {
+            keyReply->deleteLater();
+            if (keyReply->error() != QNetworkReply::NoError) {
+                log(QStringLiteral("Key download failed: ") + keyReply->errorString());
+                return;
+            }
+            QString info;
+            if (storeAndroidAutoCertificate(cert, keyReply->readAll(), version, &info)) {
+                log(QStringLiteral("Android Auto certificate ready (%1).").arg(info));
+                emit settingsChanged();
+                if (!m_busy && certificateMode() == kAndroidAutoCertificate)
+                    setStatus(QStringLiteral("Ready"), false);
+            } else {
+                log(QStringLiteral("Downloaded certificate rejected: ") + info);
+            }
+        });
+    });
+}
+
+bool Controller::storeAndroidAutoCertificate(const QByteArray &certPem, const QByteArray &keyPem,
+                                             const QString &version, QString *info)
+{
+    const std::string cert = certPem.toStdString();
+    const std::string key = keyPem.toStdString();
+    std::string err;
+    // It must be the real Android Auto certificate: the Google Automotive Link CA
+    // has to be in the chain, and the key must match the leaf and not be expired.
+    if (!coachman::certificateChainHasCa(cert, kGalCaSha256, err)) {
+        if (info)
+            *info = QStringLiteral("not the Android Auto certificate (") + QString::fromStdString(err)
+                    + QStringLiteral(")");
+        return false;
+    }
+    std::time_t notAfter = 0;
+    if (!coachman::validateCertificatePair(cert, key, notAfter, err)) {
+        if (info)
+            *info = QString::fromStdString(err);
+        return false;
+    }
+
+    if (!QDir().mkpath(dataDir())) {
+        if (info)
+            *info = QStringLiteral("could not create the data directory");
+        return false;
+    }
+    QSaveFile certOut(dataDir() + QStringLiteral("/aa-cert.pem"));
+    QSaveFile keyOut(dataDir() + QStringLiteral("/aa-key.pem"));
+    if (!certOut.open(QIODevice::WriteOnly) || !keyOut.open(QIODevice::WriteOnly)
+        || certOut.write(certPem) != certPem.size() || keyOut.write(keyPem) != keyPem.size()
+        || !keyOut.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner)
+        || !certOut.commit() || !keyOut.commit()) {
+        if (info)
+            *info = QStringLiteral("could not save the certificate files");
+        return false;
+    }
+    if (!version.isEmpty())
+        m_settings.setValue(QStringLiteral("aaCertVersion"), version);
+
+    const QDateTime expiry = QDateTime::fromMSecsSinceEpoch(qint64(notAfter) * 1000, Qt::UTC);
+    const QString when = expiry.toLocalTime().toString(QStringLiteral("d MMM yyyy"));
+    if (info) {
+        *info = version.isEmpty() ? QStringLiteral("expires %1").arg(when)
+                                  : QStringLiteral("version %1, expires %2").arg(version, when);
+    }
+    return true;
 }
 
 bool Controller::generateTestCertificate()

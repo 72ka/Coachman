@@ -96,14 +96,24 @@ USB cable:
 
 ## The certificate question
 
-Cars only accept a phone that presents a certificate they trust. Coachman generates a
-unique self-signed certificate on each phone by default; Settings also offers a shared
-Coachman self-signed certificate, similar to the built-in certificate in F-Auto. The
-shared certificate and private key are public and identical across installations, so it
-does not identify a particular phone. Neither built-in certificate is issued by Google,
-and cars that require a trusted issuer will reject them. The app also lets you point at
-your own certificate and key (PEM files), or make a separate self-signed test certificate.
-You can load a certificate from a
+Cars only accept a phone that presents a certificate they trust. By default Coachman
+downloads the **Android Auto certificate** — the certificate (and key) Google ships in
+the official Android Auto app, extracted and published at
+[iscle/android-auto-certificates](https://github.com/iscle/android-auto-certificates)
+(`android-auto/latest/`). Before trusting a download Coachman verifies it: the Google
+Automotive Link CA (SHA-256 `49e52efc…c4ad17f`) must be in the chain, and the key must
+match the leaf and not be expired. It also reads the repository's `metadata.json` version
+and re-downloads when a newer certificate is published (Settings → *Check for update*, and
+automatically on launch). This is the one option likely to work on a modern car, because
+the car trusts Google's issuer; the certificate rotates (the current leaf expires 2027-03-04)
+but the CA is valid to 2044, so updates keep working.
+
+Settings also offers self-signed options for older, lenient head units: a unique
+self-signed certificate generated per phone, or a shared Coachman certificate (public and
+identical across installs, similar to the built-in certificate in F-Auto). Neither is
+issued by Google, so a car that checks the issuer will reject them. The app also lets you
+point at your own certificate and key (PEM files), make a separate self-signed test
+certificate, or load one from a
 **URL** (Settings → Certificate URL) — handy for a community certificate that works on
 older head units, or your own hosted one. The separate test certificate works with the
 fake head unit; real cars may refuse it, and the log then says *"the head unit

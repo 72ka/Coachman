@@ -15,6 +15,13 @@
 #include "coachman/Tls.h"
 #include "coachman/WirelessBootstrap.h"
 
+#include <openssl/bio.h>
+#include <openssl/evp.h>
+#include <openssl/pem.h>
+#include <openssl/x509.h>
+
+#include <cctype>
+
 #include <poll.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -330,6 +337,50 @@ TEST(certificate_pair_validation)
 
     err.clear();
     CHECK(!validateCertificatePair(certs().phoneCert, "", notAfter, err));
+    CHECK(!err.empty());
+}
+
+TEST(certificate_chain_ca_pin)
+{
+    auto sha256Hex = [](const std::string &pem) {
+        BIO *b = BIO_new_mem_buf(pem.data(), int(pem.size()));
+        X509 *x = PEM_read_bio_X509(b, nullptr, nullptr, nullptr);
+        unsigned char md[EVP_MAX_MD_SIZE];
+        unsigned int len = 0;
+        X509_digest(x, EVP_sha256(), md, &len);
+        X509_free(x);
+        BIO_free(b);
+        static const char d[] = "0123456789abcdef";
+        std::string h;
+        for (unsigned int i = 0; i < len; ++i) {
+            h.push_back(d[md[i] >> 4]);
+            h.push_back(d[md[i] & 0xf]);
+        }
+        return h;
+    };
+
+    std::string err;
+    const std::string chain = certs().phoneCert + certs().huCert;
+
+    // The pinned CA sits second in the chain and is found by its real digest.
+    const std::string pin = sha256Hex(certs().huCert);
+    CHECK(certificateChainHasCa(chain, pin, err));
+    // The leaf's own digest is found too (the check scans every cert).
+    CHECK(certificateChainHasCa(chain, sha256Hex(certs().phoneCert), err));
+
+    // We pin lowercase hex; an uppercased copy must not match.
+    std::string upper = pin;
+    for (char &c : upper)
+        c = char(std::toupper((unsigned char)c));
+    err.clear();
+    CHECK(!certificateChainHasCa(chain, upper, err));
+
+    // A hash that is in no cert, and an empty PEM, both fail with a reason.
+    err.clear();
+    CHECK(!certificateChainHasCa(chain, std::string(64, '0'), err));
+    CHECK(!err.empty());
+    err.clear();
+    CHECK(!certificateChainHasCa("", pin, err));
     CHECK(!err.empty());
 }
 

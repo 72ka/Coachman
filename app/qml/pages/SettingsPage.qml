@@ -20,7 +20,7 @@ Page {
                 wrapMode: Text.Wrap
                 color: Theme.secondaryHighlightColor
                 font.pixelSize: Theme.fontSizeSmall
-                text: "Cars only talk to phones that present a certificate they trust. Neither built-in option is trusted by every car; newer head units may require a certificate already trusted by the car."
+                text: "Cars only talk to phones that present a certificate they trust. The default downloads the Android Auto certificate the car already trusts; the self-signed options only work on older, lenient head units."
             }
             ComboBox {
                 label: "Phone certificate"
@@ -29,12 +29,15 @@ Page {
                     MenuItem { text: "Unique certificate for this phone" }
                     MenuItem { text: "Shared Coachman certificate" }
                     MenuItem { text: "Use my own certificate files" }
+                    MenuItem { text: "Android Auto certificate (recommended)" }
                 }
-                description: currentIndex === 1
-                    ? "This self-signed certificate is shared by all Coachman installs and does not identify this phone."
-                    : currentIndex === 0
-                        ? "A unique self-signed certificate is generated and kept on this phone."
-                        : "Choose the PEM certificate and matching private-key files below."
+                description: currentIndex === 3
+                    ? "Downloads the Android Auto certificate the car trusts, and keeps it up to date. The one option likely to work on newer cars."
+                    : currentIndex === 1
+                        ? "This self-signed certificate is shared by all Coachman installs and does not identify this phone."
+                        : currentIndex === 0
+                            ? "A unique self-signed certificate is generated and kept on this phone."
+                            : "Choose the PEM certificate and matching private-key files below."
                 onCurrentIndexChanged: coachman.certificateMode = currentIndex
             }
             TextField {
@@ -66,6 +69,23 @@ Page {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: "Make test certificate"
                 onClicked: coachman.generateTestCertificate()
+            }
+            Label {
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * Theme.horizontalPageMargin
+                wrapMode: Text.Wrap
+                visible: coachman.certificateMode === 3
+                color: Theme.secondaryHighlightColor
+                font.pixelSize: Theme.fontSizeExtraSmall
+                text: coachman.androidAutoVersion.length > 0
+                    ? "Installed version: " + coachman.androidAutoVersion
+                    : "No certificate downloaded yet."
+            }
+            Button {
+                visible: coachman.certificateMode === 3
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: "Check for update"
+                onClicked: coachman.checkForCertificateUpdate()
             }
 
             Label {
