@@ -44,6 +44,8 @@ OSSL_ARGS=""
 if [ -f openssl.tar.gz ]; then
     rm -rf ossl-src ossl && mkdir -p ossl-src
     tar -xzf openssl.tar.gz -C ossl-src --strip-components=1
+    # The SDK's Perl lacks IPC::Cmd, which OpenSSL's Configure needs; a small stand-in is in rpm/perl.
+    export PERL5LIB="$PWD/rpm/perl${PERL5LIB:+:$PERL5LIB}"
     ( cd ossl-src && \
       ./config no-shared no-tests no-docs --prefix="$PWD/../ossl" --libdir=lib && \
       make %{?_smp_mflags} build_libs && \
