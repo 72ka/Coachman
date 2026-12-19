@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  SFOS_RELEASE: 5.0.0.43
+  SFOS_RELEASE: 5.2.0.15
 
 jobs:
   core:
@@ -80,10 +80,6 @@ jobs:
         run: |
           sed -i "s/^Release:.*/Release:    ${{ github.run_number }}/" rpm/harbour-coachman.spec
           grep '^Release' rpm/harbour-coachman.spec
-      - name: Fetch OpenSSL 3 to bundle
-        # Linked statically into the app, so it installs on phones that only carry
-        # libcrypto.so.3 (Sailfish OS 5.x, e.g. the Commodore Callback 8020).
-        run: curl -fsSL -o openssl.tar.gz https://github.com/openssl/openssl/releases/download/openssl-3.0.15/openssl-3.0.15.tar.gz
       - name: Free disk space for the SDK image
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
       - name: Build RPM in the Sailfish SDK
@@ -100,9 +96,9 @@ jobs:
               mkdir -p ~/build && cp -r /workspace/. ~/build/ && cd ~/build
               rm -rf RPMS build
               mb2 -t "SailfishOS-${SFOS_RELEASE}-${ARCH}" build
-              # Fail loudly if the package still wants a system OpenSSL library.
-              if rpm -qpR RPMS/*.rpm | grep -E "libssl|libcrypto"; then
-                echo "RPM still depends on a system OpenSSL library"; exit 1
+              # Sailfish OS 5.x phones (the Commodore Callback 8020 on 5.3) only carry OpenSSL 3.
+              if rpm -qpR RPMS/*.rpm | grep -E "lib(ssl|crypto)\.so\.1"; then
+                echo "RPM wants OpenSSL 1.x, which current phones don't have"; exit 1
               fi
               cp RPMS/*.rpm /workspace/RPMS/'
           ls -l RPMS
