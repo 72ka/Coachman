@@ -6,3 +6,8 @@ RPMS/
 !app/certs/shared-cert.pem
 !app/certs/shared-key.pem
 .sfdk/
+
+# OpenSSL source fetched by CI and bundled into the RPM
+openssl.tar.gz
+ossl-src/
+ossl/

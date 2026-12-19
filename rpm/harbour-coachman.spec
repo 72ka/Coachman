@@ -36,9 +36,23 @@ root helper (coachman-usbd) that turns the USB port into an Android accessory.
 %setup -q -n %{name}-%{version}
 
 %build
+# Bundle OpenSSL 3, linked statically. Sailfish OS 5.x phones (the Commodore Callback 8020 on
+# 5.3, for one) carry only libcrypto.so.3, while older SDK targets link against OpenSSL 1.1, so
+# a dynamically linked build may not install. CI drops the source in as openssl.tar.gz; a
+# build without it falls back to the target's own OpenSSL.
+OSSL_ARGS=""
+if [ -f openssl.tar.gz ]; then
+    rm -rf ossl-src ossl && mkdir -p ossl-src
+    tar -xzf openssl.tar.gz -C ossl-src --strip-components=1
+    ( cd ossl-src && \
+      ./config no-shared no-tests no-docs --prefix="$PWD/../ossl" --libdir=lib && \
+      make %{?_smp_mflags} build_libs && \
+      make install_dev )
+    OSSL_ARGS="-DOPENSSL_ROOT_DIR=$PWD/ossl -DOPENSSL_USE_STATIC_LIBS=TRUE"
+fi
 mkdir -p build
 cd build
-cmake .. \
+cmake .. $OSSL_ARGS \
     -DCMAKE_INSTALL_PREFIX=%{_prefix} \
     -DCMAKE_BUILD_TYPE=Release \
     -DCOACHMAN_BUILD_APP=ON \
