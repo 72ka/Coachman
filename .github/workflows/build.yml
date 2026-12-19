@@ -98,7 +98,7 @@ jobs:
               mb2 -t "SailfishOS-${SFOS_RELEASE}-${ARCH}" build
               # Sailfish OS 5.x phones (the Commodore Callback 8020 on 5.3) only carry OpenSSL 3.
               if rpm -qpR RPMS/*.rpm | grep -E "lib(ssl|crypto)\.so\.1"; then
-                echo "RPM wants OpenSSL 1.x, which current phones don't have"; exit 1
+                echo "RPM wants OpenSSL 1.x, which current phones do not carry"; exit 1
               fi
               cp RPMS/*.rpm /workspace/RPMS/'
           ls -l RPMS
