@@ -170,25 +170,39 @@ void Gadget::unbind()
         writeFile(path() + "/UDC", "");
 }
 
-void Gadget::destroy()
+void remove(const std::string &name)
 {
-    const std::string p = path();
+    const std::string p = std::string(kRoot) + "/" + name;
     if (!exists(p))
         return;
-    unbind();
-    // configfs wants things removed in reverse order of creation
-    for (const auto &e : listDir(p + "/configs/c.1")) {
-        const std::string link = p + "/configs/c.1/" + e;
-        struct stat st;
-        if (::lstat(link.c_str(), &st) == 0 && S_ISLNK(st.st_mode))
-            ::unlink(link.c_str());
+    writeFile(p + "/UDC", ""); // unbind, harmless if already unbound
+    // configfs wants things removed in reverse order of creation. Enumerate
+    // generically so this also tears down a foreign gadget (Sailfish's), which
+    // may use different config, function and string names than ours.
+    for (const auto &cfg : listDir(p + "/configs")) {
+        const std::string cdir = p + "/configs/" + cfg;
+        for (const auto &e : listDir(cdir)) {
+            const std::string link = cdir + "/" + e;
+            struct stat st;
+            if (::lstat(link.c_str(), &st) == 0 && S_ISLNK(st.st_mode))
+                ::unlink(link.c_str());
+        }
+        for (const auto &lang : listDir(cdir + "/strings"))
+            ::rmdir((cdir + "/strings/" + lang).c_str());
+        ::rmdir(cdir.c_str());
     }
-    ::rmdir((p + "/configs/c.1/strings/0x409").c_str());
-    ::rmdir((p + "/configs/c.1").c_str());
     for (const auto &f : listDir(p + "/functions"))
         ::rmdir((p + "/functions/" + f).c_str());
-    ::rmdir((p + "/strings/0x409").c_str());
+    for (const auto &lang : listDir(p + "/strings"))
+        ::rmdir((p + "/strings/" + lang).c_str());
     ::rmdir(p.c_str());
+}
+
+void Gadget::destroy()
+{
+    if (!exists(path()))
+        return;
+    remove(m_name);
     m_created = false;
 }
 

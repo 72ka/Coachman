@@ -29,6 +29,11 @@ struct Binding
 // The gadget currently bound to a UDC (usb-moded's), if any.
 bool currentBinding(Binding &out);
 
+// Tears down a configfs gadget directory by name (unbinds, then removes its
+// configs, functions and strings in the order configfs requires). Used to free
+// the single android_usb gadget slot on kernels that allow only one gadget.
+void remove(const std::string &name);
+
 class Gadget
 {
 public:

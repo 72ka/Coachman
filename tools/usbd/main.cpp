@@ -168,6 +168,9 @@ private:
     void disable();
     bool startFfs(std::string &error);
     bool startAccessory(std::string &error);
+    // Creates our gadget, freeing the single android_usb slot if the kernel
+    // rejects a second gadget (ENOMEM) because a leftover one still holds it.
+    bool makeGadget(uint16_t vendor, uint16_t product, const char *type, std::string &error);
     void handleEp0();
     void linkUp();
     void linkDown();
@@ -189,6 +192,7 @@ private:
     gadget::Binding m_previous;
     bool m_havePrevious = false;
     bool m_stoppedUsbModed = false;
+    bool m_removedPrevious = false;
     std::string m_udc;
     std::string m_backend; // "ffs" or "accessory" while enabled
     bool m_switchMode = false;
@@ -279,13 +283,33 @@ bool Daemon::enable(bool switchMode)
     return true;
 }
 
+bool Daemon::makeGadget(uint16_t vendor, uint16_t product, const char *type, std::string &error)
+{
+    if (m_gadget.create(vendor, product, type, "coachman", "COACHMAN0001", error))
+        return true;
+    // Many Android/Hybris kernels (CONFIG_USB_CONFIGFS_UEVENT) allow only one
+    // configfs gadget, backed by a single /devices/virtual/android_usb/android0
+    // device. A leftover gadget from Sailfish keeps that slot, so creating ours
+    // fails with ENOMEM. Free the slot and try once more.
+    const std::string prev = std::string(gadget::kRoot) + "/" + m_previous.gadget;
+    if (m_manageUsbModed && m_havePrevious && gadget::exists(prev)) {
+        log("gadget creation failed (" + error + "); freeing the USB gadget slot held by '"
+            + m_previous.gadget + "' and retrying");
+        gadget::remove(m_previous.gadget);
+        m_removedPrevious = true;
+        if (m_gadget.create(vendor, product, type, "coachman", "COACHMAN0001", error))
+            return true;
+    }
+    return false;
+}
+
 bool Daemon::startFfs(std::string &error)
 {
     m_backend = "ffs";
     m_accessoryIds = !m_switchMode;
     const uint16_t vid = m_accessoryIds ? aoa::kGoogleVendorId : (m_havePrevious ? m_previous.vendor : 0x2931);
     const uint16_t pid = m_accessoryIds ? aoa::kAccessoryProductId : (m_havePrevious ? m_previous.product : 0x0a02);
-    if (!m_gadget.create(vid, pid, "ffs", "coachman", "COACHMAN0001", error))
+    if (!makeGadget(vid, pid, "ffs", error))
         return false;
 
     ::mkdir("/run/coachman", 0755);
@@ -331,7 +355,7 @@ bool Daemon::startFfs(std::string &error)
 bool Daemon::startAccessory(std::string &error)
 {
     m_backend = "accessory";
-    if (!m_gadget.create(aoa::kGoogleVendorId, aoa::kAccessoryProductId, "accessory", "coachman", "COACHMAN0001", error))
+    if (!makeGadget(aoa::kGoogleVendorId, aoa::kAccessoryProductId, "accessory", error))
         return false;
     if (!m_gadget.bind(m_udc, error))
         return false;
@@ -353,12 +377,15 @@ void Daemon::disable()
     m_gadget.destroy();
     m_backend.clear();
 
-    if (m_stoppedUsbModed) {
+    if (m_stoppedUsbModed || m_removedPrevious) {
+        // We either stopped usb-moded or tore down its gadget; restarting it
+        // rebuilds Sailfish's own USB configuration from scratch.
         shell("systemctl start usb-moded");
         m_stoppedUsbModed = false;
     } else if (m_havePrevious) {
         gadget::writeFile(std::string(gadget::kRoot) + "/" + m_previous.gadget + "/UDC", m_previous.udc);
     }
+    m_removedPrevious = false;
     m_havePrevious = false;
     if (m_state != State::Error)
         setState(State::Idle, "USB port handed back to Sailfish");
