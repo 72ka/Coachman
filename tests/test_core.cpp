@@ -473,6 +473,35 @@ TEST(wireless_bootstrap_flow)
     CHECK(getU16(sent.data() + first + 2) == WifiMsg::ConnectStatus);
 }
 
+TEST(wireless_version_request_answered)
+{
+    Bytes sent;
+    WirelessBootstrap bs({[&](const Bytes &b) { sent.insert(sent.end(), b.begin(), b.end()); },
+                          nullptr, nullptr, nullptr});
+
+    // Head unit opens with WifiVersionRequest {major:1, minor:0, channel_type:0, channels:[5220]},
+    // exactly as a real Chevrolet does. It must be answered, not ignored.
+    PbWriter req;
+    req.int64(1, 1).int64(2, 0).int64(3, 0).int64(4, 5220);
+    Bytes in = WirelessBootstrap::encode(WifiMsg::VersionRequest, req.data());
+    bs.onBytes(in.data(), in.size());
+
+    CHECK(sent.size() >= 4);
+    CHECK(getU16(sent.data() + 2) == WifiMsg::VersionResponse);
+
+    PbReader r(sent.data() + 4, getU16(sent.data()));
+    PbField f;
+    int major = -1, minor = -1, status = -1, chan = -1;
+    while (r.next(f)) {
+        if (f.number == 1) major = int(f.varint);
+        else if (f.number == 2) minor = int(f.varint);
+        else if (f.number == 4) status = int(f.varint);
+        else if (f.number == 5) chan = int(f.varint);
+    }
+    CHECK(!r.error());
+    CHECK(major == 6 && minor == 1 && status == 0 && chan == 0);
+}
+
 TEST(service_discovery_round_trip)
 {
     ServiceDiscovery sd;

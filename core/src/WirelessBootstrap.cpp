@@ -75,6 +75,31 @@ void WirelessBootstrap::handle(uint16_t id, const uint8_t *body, size_t size)
         m_haveInfo = true;
         break;
 
+    case WifiMsg::VersionRequest: {
+        int huMajor = 0, huMinor = 0, channelType = -1;
+        while (r.next(f)) {
+            if (f.number == 1)
+                huMajor = int(f.varint);
+            else if (f.number == 2)
+                huMinor = int(f.varint);
+            else if (f.number == 3)
+                channelType = int(f.varint);
+        }
+        if (m_cb.log)
+            m_cb.log("car WPP version " + std::to_string(huMajor) + "." + std::to_string(huMinor)
+                     + "; answering 6.1");
+        // Strict head units withhold WifiStartRequest until they get a version
+        // response, so an unanswered WifiVersionRequest stalls the whole bootstrap.
+        // Reply with what the official phone sends: major 6, minor 1, status 0
+        // (success, field 4), echoing the car's Wi-Fi channel type if it gave one.
+        PbWriter resp;
+        resp.int64(1, 6).int64(2, 1).int64(4, 0);
+        if (channelType >= 0)
+            resp.int64(5, channelType);
+        send(WifiMsg::VersionResponse, resp.data());
+        return;
+    }
+
     case WifiMsg::PingRequest:
         send(WifiMsg::PingResponse, Bytes(body, body + size));
         return;

@@ -7,6 +7,8 @@
 // Each message: u16 length (big-endian, body only) + u16 message id + protobuf body.
 //
 //   head unit                        phone
+//   WifiVersionRequest {version} ->      (optional; strict head units lead with
+//                                <-  WifiVersionResponse {6.1, ok}   this and wait)
 //   WifiStartRequest {ip, port}  ->
 //                                <-  WifiInfoRequest
 //   WifiInfoResponse {ssid, key, bssid, security, ap type} ->
