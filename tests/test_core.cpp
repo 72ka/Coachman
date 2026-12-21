@@ -500,6 +500,23 @@ TEST(wireless_version_request_answered)
     }
     CHECK(!r.error());
     CHECK(major == 6 && minor == 1 && status == 0 && chan == 0);
+
+    // Coachman must also prompt the (now silent) head unit with its own empty
+    // WifiStartRequest, which follows the version response in the stream.
+    const size_t vrLen = 4 + getU16(sent.data());
+    CHECK(sent.size() > vrLen);
+    CHECK(getU16(sent.data() + vrLen + 2) == WifiMsg::StartRequest);
+    CHECK(getU16(sent.data() + vrLen) == 0); // empty body
+
+    // The head unit answers with a WifiStartResponse carrying its AAP server;
+    // Coachman takes the endpoint and asks for the Wi-Fi credentials.
+    sent.clear();
+    PbWriter sr;
+    sr.string(1, "192.168.44.1").int64(2, 5288).int64(3, 0);
+    Bytes srf = WirelessBootstrap::encode(WifiMsg::StartResponse, sr.data());
+    bs.onBytes(srf.data(), srf.size());
+    CHECK(sent == WirelessBootstrap::encode(WifiMsg::InfoRequest, Bytes()));
+    CHECK(bs.details().headUnitIp == "192.168.44.1" && bs.details().headUnitPort == 5288);
 }
 
 TEST(service_discovery_round_trip)

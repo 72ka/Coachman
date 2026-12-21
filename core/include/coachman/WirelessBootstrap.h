@@ -8,7 +8,9 @@
 //
 //   head unit                        phone
 //   WifiVersionRequest {version} ->      (optional; strict head units lead with
-//                                <-  WifiVersionResponse {6.1, ok}   this and wait)
+//                                <-  WifiVersionResponse {6.1, ok}   this, then wait
+//                                <-  WifiStartRequest {}              for the phone)
+//   WifiStartResponse {ip, port} ->      (or the head unit sends WifiStartRequest)
 //   WifiStartRequest {ip, port}  ->
 //                                <-  WifiInfoRequest
 //   WifiInfoResponse {ssid, key, bssid, security, ap type} ->

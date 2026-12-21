@@ -97,7 +97,41 @@ void WirelessBootstrap::handle(uint16_t id, const uint8_t *body, size_t size)
         if (channelType >= 0)
             resp.int64(5, channelType);
         send(WifiMsg::VersionResponse, resp.data());
+        // Head units that open with a version request often then go quiet and wait
+        // for the phone to ask first. Prompt it with our own (empty) WifiStartRequest;
+        // it replies with a WifiStartResponse carrying its AAP server address.
+        if (!m_haveStart)
+            send(WifiMsg::StartRequest, Bytes());
         return;
+    }
+
+    case WifiMsg::StartResponse: {
+        // The head unit's answer to the WifiStartRequest we sent after the version
+        // exchange: ip_address (1), port (2), status (3).
+        std::string ip;
+        uint16_t port = 0;
+        int status = 0;
+        while (r.next(f)) {
+            if (f.number == 1)
+                ip = f.asString();
+            else if (f.number == 2)
+                port = uint16_t(f.varint);
+            else if (f.number == 3)
+                status = int(f.varint);
+        }
+        if (status != 0) {
+            if (m_cb.log)
+                m_cb.log("head unit declined our WifiStartRequest (status " + std::to_string(status) + ")");
+            return;
+        }
+        m_details.headUnitIp = ip;
+        m_details.headUnitPort = port ? port : kWirelessDefaultPort;
+        if (m_cb.log)
+            m_cb.log("head unit accepted our start, AAP server " + ip + ":"
+                     + std::to_string(m_details.headUnitPort));
+        m_haveStart = true;
+        send(WifiMsg::InfoRequest, Bytes());
+        break;
     }
 
     case WifiMsg::PingRequest:
