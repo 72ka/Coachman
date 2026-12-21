@@ -3,8 +3,8 @@
 //
 // coachman-usbd: the root helper for wired Android Auto.
 //
-// While wired mode is on, it replaces Sailfish's USB gadget with one the car
-// recognises as an Android accessory, and relays the USB byte stream to the
+// While wired mode is on, it turns Sailfish's USB gadget into one the car
+// recognises as an Android accessory (see Gadget.h), and relays the USB byte stream to the
 // Coachman app over a Unix socket. Turning wired mode off gives the USB port
 // back to usb-moded.
 //
@@ -101,7 +101,7 @@ std::vector<std::string> probe()
     r.push_back(std::string("configfs usb_gadget: ") + (configfs ? "yes" : "NO"));
     for (const auto &g : gadget::listDir(gadget::kRoot)) {
         std::string udc, vid, pid;
-        const std::string base = std::string(gadget::kRoot) + "/" + g;
+        const std::string base = gadget::kRoot + "/" + g;
         gadget::readFile(base + "/UDC", udc);
         gadget::readFile(base + "/idVendor", vid);
         gadget::readFile(base + "/idProduct", pid);
@@ -134,11 +134,9 @@ std::vector<std::string> probe()
 
     if (configfs) {
         for (const char *type : {"ffs", "accessory"}) {
-            gadget::Gadget g("coachman-probe");
             std::string err;
-            const bool ok = g.create(aoa::kGoogleVendorId, aoa::kAccessoryProductId, type, "probe", "probe", err);
+            const bool ok = gadget::hasFunction(type, err);
             r.push_back(std::string("can create '") + type + "' function: " + (ok ? "yes" : "no (" + err + ")"));
-            g.destroy();
         }
     }
     r.push_back("usb-moded: " + shell("systemctl is-active usb-moded"));
@@ -168,8 +166,8 @@ private:
     void disable();
     bool startFfs(std::string &error);
     bool startAccessory(std::string &error);
-    // Creates our gadget, freeing the single android_usb slot if the kernel
-    // rejects a second gadget (ENOMEM) because a leftover one still holds it.
+    void stopBackend();
+    void watchPort();
     bool makeGadget(uint16_t vendor, uint16_t product, const char *type, std::string &error);
     void handleEp0();
     void linkUp();
@@ -192,8 +190,8 @@ private:
     gadget::Binding m_previous;
     bool m_havePrevious = false;
     bool m_stoppedUsbModed = false;
-    bool m_removedPrevious = false;
     std::string m_udc;
+    std::string m_portState; // last logged
     std::string m_backend; // "ffs" or "accessory" while enabled
     bool m_switchMode = false;
     bool m_accessoryIds = true;
@@ -256,15 +254,16 @@ bool Daemon::enable(bool switchMode)
         shell("systemctl stop usb-moded");
         m_stoppedUsbModed = true;
     }
-    if (m_havePrevious)
-        gadget::writeFile(std::string(gadget::kRoot) + "/" + m_previous.gadget + "/UDC", "");
+    m_portState.clear();
 
     std::string err;
     bool ok = false;
     if (m_backendPref == "ffs" || m_backendPref == "auto") {
         ok = startFfs(err);
-        if (!ok)
+        if (!ok) {
             log("FunctionFS: " + err);
+            stopBackend();
+        }
     }
     if (!ok && (m_backendPref == "accessory" || m_backendPref == "auto")) {
         if (switchMode)
@@ -285,22 +284,11 @@ bool Daemon::enable(bool switchMode)
 
 bool Daemon::makeGadget(uint16_t vendor, uint16_t product, const char *type, std::string &error)
 {
-    if (m_gadget.create(vendor, product, type, "coachman", "COACHMAN0001", error))
-        return true;
-    // Many Android/Hybris kernels (CONFIG_USB_CONFIGFS_UEVENT) allow only one
-    // configfs gadget, backed by a single /devices/virtual/android_usb/android0
-    // device. A leftover gadget from Sailfish keeps that slot, so creating ours
-    // fails with ENOMEM. Free the slot and try once more.
-    const std::string prev = std::string(gadget::kRoot) + "/" + m_previous.gadget;
-    if (m_manageUsbModed && m_havePrevious && gadget::exists(prev)) {
-        log("gadget creation failed (" + error + "); freeing the USB gadget slot held by '"
-            + m_previous.gadget + "' and retrying");
-        gadget::remove(m_previous.gadget);
-        m_removedPrevious = true;
-        if (m_gadget.create(vendor, product, type, "coachman", "COACHMAN0001", error))
-            return true;
-    }
-    return false;
+    if (!m_gadget.create(vendor, product, type, "coachman", "COACHMAN0001", error))
+        return false;
+    log(m_gadget.adopted().empty() ? "using a USB gadget of our own"
+                                   : "using the phone's own USB gadget '" + m_gadget.adopted() + "'");
+    return true;
 }
 
 bool Daemon::startFfs(std::string &error)
@@ -314,9 +302,9 @@ bool Daemon::startFfs(std::string &error)
 
     ::mkdir("/run/coachman", 0755);
     ::mkdir(m_ffsDir.c_str(), 0755);
+    ::umount(m_ffsDir.c_str()); // left by a crash; fails harmlessly otherwise
     if (::mount("coachman", m_ffsDir.c_str(), "functionfs", 0, nullptr) != 0) {
         error = std::string("mounting functionfs: ") + std::strerror(errno);
-        m_gadget.destroy();
         return false;
     }
     m_mounted = true;
@@ -362,7 +350,7 @@ bool Daemon::startAccessory(std::string &error)
     return true;
 }
 
-void Daemon::disable()
+void Daemon::stopBackend()
 {
     m_gadget.unbind(); // first, so blocked endpoint reads fail and the relay can stop
     linkDown();
@@ -374,18 +362,19 @@ void Daemon::disable()
         ::umount(m_ffsDir.c_str());
         m_mounted = false;
     }
-    m_gadget.destroy();
+    m_gadget.destroy(); // puts Sailfish's gadget back as it was
     m_backend.clear();
+}
 
-    if (m_stoppedUsbModed || m_removedPrevious) {
-        // We either stopped usb-moded or tore down its gadget; restarting it
-        // rebuilds Sailfish's own USB configuration from scratch.
+void Daemon::disable()
+{
+    stopBackend();
+    if (m_stoppedUsbModed) {
         shell("systemctl start usb-moded");
         m_stoppedUsbModed = false;
     } else if (m_havePrevious) {
-        gadget::writeFile(std::string(gadget::kRoot) + "/" + m_previous.gadget + "/UDC", m_previous.udc);
+        gadget::writeFile(gadget::kRoot + "/" + m_previous.gadget + "/UDC", m_previous.udc);
     }
-    m_removedPrevious = false;
     m_havePrevious = false;
     if (m_state != State::Error)
         setState(State::Idle, "USB port handed back to Sailfish");
@@ -511,6 +500,21 @@ void Daemon::handleEp0()
     }
 }
 
+// Logs how far the car gets: "not attached" or "powered" means it never talked
+// to the phone, "configured" means it accepted the phone as a USB device.
+void Daemon::watchPort()
+{
+    if (m_backend.empty())
+        return;
+    const std::string state = gadget::udcState(m_udc);
+    if (state == m_portState || state.empty())
+        return;
+    m_portState = state;
+    std::string speed;
+    gadget::readFile("/sys/class/udc/" + m_udc + "/current_speed", speed);
+    log("port: " + state + (speed.empty() || speed == "UNKNOWN" ? "" : " (" + speed + ")"));
+}
+
 void Daemon::pollAccessory()
 {
     if (m_backend != "accessory")
@@ -624,6 +628,7 @@ int Daemon::run()
                 handleEp0();
             }
         }
+        watchPort();
         pollAccessory();
         checkRelay();
     }

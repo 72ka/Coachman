@@ -85,7 +85,8 @@ private:
 // FunctionFS blobs for one vendor-specific interface with a bulk IN (ep1)
 // and a bulk OUT (ep2) endpoint, at full, high and super speed.
 // allControlRequests sets FUNCTIONFS_ALL_CTRL_RECIP so device-level vendor
-// requests (the AOA ones) reach us.
+// requests (the AOA ones) reach us, and FUNCTIONFS_CONFIG0_SETUP so they also do
+// when the car sends them before it selects a configuration.
 Bytes functionFsDescriptors(bool allControlRequests);
 Bytes functionFsStrings(const std::string &interfaceName);
 

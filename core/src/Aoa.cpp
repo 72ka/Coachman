@@ -28,7 +28,7 @@ void setLe32(Bytes &b, size_t at, uint32_t v)
 // Values from <linux/usb/functionfs.h>; spelled out so this file builds anywhere.
 constexpr uint32_t kFfsDescriptorsMagicV2 = 3;
 constexpr uint32_t kFfsStringsMagic = 2;
-constexpr uint32_t kFfsHasFs = 1, kFfsHasHs = 2, kFfsHasSs = 4, kFfsAllCtrlRecip = 64;
+constexpr uint32_t kFfsHasFs = 1, kFfsHasHs = 2, kFfsHasSs = 4, kFfsAllCtrlRecip = 64, kFfsConfig0Setup = 128;
 
 void interfaceDescriptor(Bytes &b)
 {
@@ -106,7 +106,7 @@ Bytes functionFsDescriptors(bool allControlRequests)
     Bytes b;
     le32(b, kFfsDescriptorsMagicV2);
     le32(b, 0); // total length, patched below
-    le32(b, kFfsHasFs | kFfsHasHs | kFfsHasSs | (allControlRequests ? kFfsAllCtrlRecip : 0));
+    le32(b, kFfsHasFs | kFfsHasHs | kFfsHasSs | (allControlRequests ? kFfsAllCtrlRecip | kFfsConfig0Setup : 0));
     le32(b, 3); // full-speed descriptor count
     le32(b, 3); // high-speed
     le32(b, 5); // super-speed (with endpoint companions)

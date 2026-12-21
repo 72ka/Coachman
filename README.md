@@ -60,16 +60,17 @@ car ──USB──> coachman-usbd (root helper) ──/run/coachman/usbd.data�
 ```
 
 * **coachman-usbd** is installed with the app as a system service. It idles until you
-  turn on **Wired (USB)** in Coachman. Then it stops usb-moded, builds its own USB gadget
-  through configfs and relays the USB link to the app. Turning Wired off removes the
-  gadget and starts usb-moded again. While Wired is on, USB file transfer and developer
+  turn on **Wired (USB)** in Coachman. Then it stops usb-moded, reconfigures the phone's
+  USB gadget (`g1`) through configfs and relays the USB link to the app. Turning Wired off
+  puts the gadget back and starts usb-moded again. While Wired is on, USB file transfer and developer
   mode over USB are unavailable.
-* Many Android-based kernels (built with `CONFIG_USB_CONFIGFS_UEVENT`) allow only **one**
-  configfs gadget, backed by a single hardcoded `android0` device. On those, creating a
-  second gadget while Sailfish's own still exists fails with *"Cannot allocate memory"*
-  (ENOMEM). coachman-usbd handles this: if gadget creation is refused that way, it tears
-  down the leftover gadget to free the slot, creates its own, and rebuilds Sailfish's USB
-  by restarting usb-moded when Wired is turned off.
+* It borrows the existing gadget instead of adding a second one, because Android-based
+  kernels (built with `CONFIG_USB_CONFIGFS_UEVENT`) are made for just one. Some refuse a
+  second gadget (*"Cannot allocate memory"*). Others, such as Android's 5.10 kernel, accept
+  it, but look at the first gadget when the car asks something, find it unbound and never
+  answer, so the car sees nothing at all.
+* The app's log shows how far the car gets: `USB: port: configured` means it accepted the
+  phone as a USB device; staying at `not attached` or `powered` means it never did.
 * It uses **FunctionFS** if the kernel has it (and then answers the car's accessory
   requests itself), or else the Android kernel's **f_accessory** driver.
 * **Show up to the car as** (Settings): *Accessory right away* presents 18D1:2D00 from

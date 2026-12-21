@@ -3,6 +3,7 @@
 //
 // Host-side tests for the protocol core. Run: ctest, or ./coachman-tests
 #include "FakeHeadUnit.h"
+#include "Gadget.h"
 #include "Relay.h"
 
 #include "coachman/Aoa.h"
@@ -21,6 +22,8 @@
 #include <openssl/x509.h>
 
 #include <cctype>
+#include <fstream>
+#include <sys/stat.h>
 
 #include <poll.h>
 #include <sys/socket.h>
@@ -688,7 +691,7 @@ TEST(functionfs_descriptor_blobs)
     auto le32 = [&](size_t at) { return uint32_t(d[at] | (d[at + 1] << 8) | (d[at + 2] << 16) | (uint32_t(d[at + 3]) << 24)); };
     CHECK(le32(0) == 3);           // FUNCTIONFS_DESCRIPTORS_MAGIC_V2
     CHECK(le32(4) == d.size());    // length
-    CHECK(le32(8) == (1 | 2 | 4 | 64)); // FS, HS, SS, ALL_CTRL_RECIP
+    CHECK(le32(8) == (1 | 2 | 4 | 64 | 128)); // FS, HS, SS, ALL_CTRL_RECIP, CONFIG0_SETUP
     CHECK(le32(12) == 3 && le32(16) == 3 && le32(20) == 5);
     // 3 x (9 + 7 + 7) + (9 + 7 + 6 + 7 + 6) after the 24-byte header
     CHECK(d.size() == 105); // 24-byte header + full speed 23 + high speed 23 + super speed 35
@@ -703,6 +706,58 @@ TEST(functionfs_descriptor_blobs)
     const Bytes s = aoa::functionFsStrings("Android Accessory Interface");
     CHECK(s[0] == 2 && s[4] == s.size() && s[8] == 1 && s[12] == 1);
     CHECK(s[16] == 0x09 && s[17] == 0x04 && s.back() == 0);
+}
+
+// An ordinary directory tree standing in for configfs. configfs creates the
+// attribute files itself, so the test does it here.
+TEST(usb_gadget_is_borrowed_and_restored)
+{
+    char tmpl[] = "/tmp/coachman-gadget-XXXXXX";
+    const std::string root = ::mkdtemp(tmpl);
+    const std::string savedRoot = gadget::kRoot;
+    gadget::kRoot = root;
+    const std::string g1 = root + "/g1";
+    for (const char *d : {"", "/configs", "/configs/b.1", "/configs/b.1/strings", "/configs/b.1/strings/0x409",
+                          "/functions", "/functions/rndis_bam.rndis", "/strings", "/strings/0x409"})
+        ::mkdir((g1 + d).c_str(), 0755);
+    const std::vector<std::pair<std::string, std::string>> files = {
+        {"UDC", "musb-hdrc"}, {"idVendor", "0x2931"}, {"idProduct", "0x0a02"}, {"bcdUSB", "0x0200"},
+        {"bcdDevice", "0x0223"}, {"bDeviceClass", "0x02"}, {"bDeviceSubClass", "0x00"}, {"bDeviceProtocol", "0x00"},
+        {"strings/0x409/manufacturer", "Commodore"}, {"strings/0x409/product", "Callback"},
+        {"strings/0x409/serialnumber", "123"}, {"configs/b.1/MaxPower", "500"},
+        {"configs/b.1/strings/0x409/configuration", "rndis"}};
+    auto put = [&](const std::string &f, const std::string &v) { std::ofstream(g1 + "/" + f) << v << "\n"; };
+    // O_WRONLY without O_TRUNC, as configfs wants, leaves a longer old value's tail in a plain file
+    auto starts = [&](const std::string &f, const std::string &v) {
+        std::string s;
+        return gadget::readFile(g1 + "/" + f, s) && s.compare(0, v.size(), v) == 0;
+    };
+    for (const auto &f : files)
+        put(f.first, f.second);
+    const std::string link = g1 + "/configs/b.1/f1";
+    CHECK(::symlink("../../../../usb_gadget/g1/functions/rndis_bam.rndis", link.c_str()) == 0);
+    put("UDC", ""); // usb-moded has let go of the port
+
+    gadget::Gadget g("coachman");
+    std::string error;
+    CHECK(g.create(0x18D1, 0x2D00, "ffs", "coachman", "S1", error));
+    CHECK(g.adopted() == "g1");
+    CHECK(!gadget::exists(root + "/coachman")); // no second gadget
+    CHECK(starts("idVendor", "0x18d1") && starts("idProduct", "0x2d00") && starts("bDeviceClass", "0x00"));
+    struct stat st;
+    CHECK(::lstat(link.c_str(), &st) != 0); // Sailfish's function is out of the configuration
+    CHECK(gadget::exists(g1 + "/configs/b.1/ffs.coachman"));
+
+    g.destroy();
+    for (const auto &f : files)
+        CHECK(f.first == "UDC" || starts(f.first, f.second));
+    CHECK(!gadget::exists(g1 + "/functions/ffs.coachman"));
+    CHECK(::lstat((g1 + "/configs/b.1/ffs.coachman").c_str(), &st) != 0);
+    CHECK(::stat(link.c_str(), &st) == 0); // back, and pointing at the right function
+    CHECK(gadget::exists(g1 + "/functions/rndis_bam.rndis"));
+
+    gadget::kRoot = savedRoot;
+    CHECK(::system(("rm -rf " + root).c_str()) == 0);
 }
 
 TEST(usb_descriptor_parsing_picks_first_interface)
