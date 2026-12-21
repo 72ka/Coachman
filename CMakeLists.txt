@@ -42,7 +42,7 @@ find_package(Threads REQUIRED)
 if(COACHMAN_BUILD_USBD OR COACHMAN_BUILD_TESTS)
     add_library(coachman-relay STATIC tools/usbd/Relay.cpp tools/usbd/Gadget.cpp)
     target_include_directories(coachman-relay PUBLIC tools/usbd)
-    target_link_libraries(coachman-relay PUBLIC Threads::Threads)
+    target_link_libraries(coachman-relay PUBLIC coachman-core Threads::Threads)
 endif()
 
 if(COACHMAN_BUILD_USBD)

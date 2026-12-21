@@ -537,10 +537,10 @@ void Daemon::acceptData()
     }
     const int in = m_backend == "ffs" ? m_ep2 : m_acc;
     const int out = m_backend == "ffs" ? m_ep1 : m_acc;
-    // f_accessory sends zero-length packets itself; with FunctionFS we avoid needing them.
-    const size_t split = m_backend == "ffs" ? 512 : 0;
+    // f_accessory sends zero-length packets itself; with FunctionFS the relay does.
+    const size_t packet = m_backend == "ffs" ? 512 : 0;
     m_relay.reset(new Relay(in, out, fd, [](const std::string &s) { std::fprintf(stderr, "relay: %s\n", s.c_str()); },
-                            split));
+                            packet));
     m_relay->start();
 }
 

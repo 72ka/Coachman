@@ -40,8 +40,7 @@ bool encodeFrames(const Message &m, const CipherFn &encrypt, Bytes &out, std::st
 
     const size_t total = m.payload.size();
     size_t offset = 0;
-    // Same rule as aasdk: split only when the payload reaches the maximum frame size.
-    const bool split = total >= kMaxFramePayload;
+    const bool split = total > kMaxFramePayload;
 
     do {
         const size_t chunk = std::min(kMaxFramePayload, total - offset);
@@ -75,6 +74,15 @@ bool encodeFrames(const Message &m, const CipherFn &encrypt, Bytes &out, std::st
     } while (offset < total);
 
     return true;
+}
+
+size_t frameLength(const uint8_t *data, size_t size)
+{
+    if (size < 4)
+        return 0;
+    const size_t header = (data[1] & FrameFlag::Bulk) == FrameFlag::First ? 8 : 4;
+    const size_t length = header + getU16(data + 2);
+    return size >= length ? length : 0;
 }
 
 void FrameReader::reset()

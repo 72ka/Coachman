@@ -2,10 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "Relay.h"
 
+#include "coachman/Frame.h"
+
 #include <cerrno>
 #include <cstring>
 #include <sys/socket.h>
 #include <unistd.h>
+#include <vector>
 
 namespace {
 constexpr size_t kChunk = 16384; // a multiple of every bulk max-packet size
@@ -26,8 +29,8 @@ bool writeAll(int fd, const char *p, size_t n)
 }
 } // namespace
 
-Relay::Relay(int carIn, int carOut, int app, std::function<void(const std::string &)> log, size_t splitPacket)
-    : m_carIn(carIn), m_carOut(carOut), m_app(app), m_split(splitPacket), m_log(std::move(log))
+Relay::Relay(int carIn, int carOut, int app, std::function<void(const std::string &)> log, size_t packetSize)
+    : m_carIn(carIn), m_carOut(carOut), m_app(app), m_packet(packetSize), m_log(std::move(log))
 {
 }
 
@@ -81,6 +84,7 @@ void Relay::carToApp()
 void Relay::appToCar()
 {
     char buf[kChunk];
+    std::vector<uint8_t> pending;
     for (;;) {
         const ssize_t n = ::read(m_app, buf, sizeof buf);
         if (n < 0 && errno == EINTR)
@@ -89,16 +93,19 @@ void Relay::appToCar()
             end("app closed the link");
             return;
         }
-        size_t len = size_t(n);
-        bool ok;
-        if (m_split && len > 1 && len % m_split == 0)
-            ok = writeAll(m_carOut, buf, len - 1) && writeAll(m_carOut, buf + len - 1, 1);
-        else
-            ok = writeAll(m_carOut, buf, len);
-        if (!ok) {
-            end(std::string("writing to the car: ") + std::strerror(errno));
-            return;
+        pending.insert(pending.end(), buf, buf + n);
+        size_t pos = 0;
+        while (const size_t len = coachman::frameLength(pending.data() + pos, pending.size() - pos)) {
+            bool ok = writeAll(m_carOut, reinterpret_cast<const char *>(pending.data()) + pos, len);
+            if (ok && m_packet && len % m_packet == 0)
+                ok = ::write(m_carOut, buf, 0) >= 0;
+            if (!ok) {
+                end(std::string("writing to the car: ") + std::strerror(errno));
+                return;
+            }
+            pos += len;
+            m_toCar += len;
         }
-        m_toCar += size_t(n);
+        pending.erase(pending.begin(), pending.begin() + long(pos));
     }
 }

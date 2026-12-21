@@ -21,6 +21,7 @@
 #include <openssl/pem.h>
 #include <openssl/x509.h>
 
+#include <algorithm>
 #include <cctype>
 #include <fstream>
 #include <sys/stat.h>
@@ -137,9 +138,9 @@ struct Rig
     PhoneSession phone;
     FakeHeadUnit hu;
 
-    explicit Rig(size_t chunk = 1 << 20, bool reject = false)
+    explicit Rig(size_t chunk = 1 << 20, bool reject = false, bool wait = false)
         : link(chunk),
-          phone(PhoneSession::Config{certs().phoneCert, certs().phoneKey, "Test Callback", "Sailfish OS"},
+          phone(PhoneSession::Config{certs().phoneCert, certs().phoneKey, "Test Callback", "Sailfish OS", "test-id"},
                 PhoneSession::Callbacks{
                     [this](const Bytes &b) { link.toHu.insert(link.toHu.end(), b.begin(), b.end()); },
                     [this](const std::string &s) { phoneLog.push_back(s); },
@@ -149,7 +150,7 @@ struct Rig
                     [this](const TouchEvent &ev) { touches.push_back(ev); },
                     [this](const std::string &why) { failure = why; },
                 }),
-          hu(FakeHeadUnit::Options{certs().huCert, certs().huKey, reject, 2, kRes720p},
+          hu(FakeHeadUnit::Options{certs().huCert, certs().huKey, reject, 2, kRes720p, wait},
              [this](const Bytes &b) { link.toPhone.insert(link.toPhone.end(), b.begin(), b.end()); },
              [this](const std::string &s) { huLog.push_back(s); })
     {
@@ -241,7 +242,7 @@ TEST(frames_split_and_reassemble)
     Bytes wire;
     std::string err;
     CHECK(encodeFrames(m, nullptr, wire, err));
-    // 40002 bytes of payload -> 0x4000 + 0x4000 + rest: FIRST(8) + MIDDLE(4) + LAST(4) headers
+    // 40002 bytes of payload -> two full frames + rest: FIRST(8) + MIDDLE(4) + LAST(4) headers
     CHECK(wire.size() == 40002 + 8 + 4 + 4);
     CHECK(wire[1] == FrameFlag::First);
 
@@ -495,21 +496,51 @@ TEST(wireless_version_request_answered)
     PbReader r(sent.data() + 4, getU16(sent.data()));
     PbField f;
     int major = -1, minor = -1, status = -1, chan = -1;
+    bool haveId = false;
     while (r.next(f)) {
         if (f.number == 1) major = int(f.varint);
         else if (f.number == 2) minor = int(f.varint);
         else if (f.number == 4) status = int(f.varint);
         else if (f.number == 5) chan = int(f.varint);
+        else if (f.number == 6) haveId = f.size > 0;
     }
     CHECK(!r.error());
-    CHECK(major == 6 && minor == 1 && status == 0 && chan == 0);
+    CHECK(major == 1 && minor == 0 && status == 0 && chan == 0); // its own version back
+    CHECK(haveId);
 
-    // Coachman must also prompt the (now silent) head unit with its own empty
-    // WifiStartRequest, which follows the version response in the stream.
-    const size_t vrLen = 4 + getU16(sent.data());
-    CHECK(sent.size() > vrLen);
-    CHECK(getU16(sent.data() + vrLen + 2) == WifiMsg::StartRequest);
-    CHECK(getU16(sent.data() + vrLen) == 0); // empty body
+    // Nothing more yet: the car gets 5 s to send its own WifiStartRequest, with a ping a second.
+    CHECK(sent.size() == size_t(4 + getU16(sent.data())));
+    auto ids = [&] {
+        std::vector<int> out;
+        for (size_t p = 0; p + 4 <= sent.size(); p += 4 + getU16(sent.data() + p))
+            out.push_back(getU16(sent.data() + p + 2));
+        sent.clear();
+        return out;
+    };
+    const int ping = WifiMsg::PingRequest, ask = WifiMsg::StartRequest;
+    sent.clear();
+    for (int i = 0; i < 4; ++i)
+        bs.tick(1000 * i);
+    CHECK(ids() == std::vector<int>({ping, ping, ping, ping}));
+    bs.tick(5000);
+    CHECK(ids() == std::vector<int>({ping, ask}));
+
+    // "Not started yet" is asked again two seconds later; "unsolicited message" is not.
+    auto decline = [&](int status) {
+        PbWriter no;
+        no.int64(3, status);
+        const Bytes b = WirelessBootstrap::encode(WifiMsg::StartResponse, no.data());
+        bs.onBytes(b.data(), b.size());
+        CHECK(sent.empty());
+    };
+    decline(-6);
+    bs.tick(6000);
+    bs.tick(7000);
+    CHECK(ids() == std::vector<int>({ping, ping, ask}));
+    decline(1);
+    for (int i = 0; i < 5; ++i)
+        bs.tick(8000);
+    CHECK(ids() == std::vector<int>(5, ping));
 
     // The head unit answers with a WifiStartResponse carrying its AAP server;
     // Coachman takes the endpoint and asks for the Wi-Fi credentials.
@@ -576,7 +607,9 @@ static void runFullSession(size_t chunk)
 
     // codec config + frames, respecting the head unit's window of 2 unacked frames
     CHECK(rig.phone.sendCodecConfig({0, 0, 0, 1, 0x67, 1, 2, 0, 0, 0, 1, 0x68, 3}));
+    CHECK(rig.phone.unackedFrames() == 0); // cars need not acknowledge the codec config
     CHECK(rig.phone.sendVideoFrame(1000, Bytes(100, 0x11)));
+    CHECK(rig.phone.sendVideoFrame(1500, Bytes(100, 0x11)));
     CHECK(!rig.phone.canSendVideo()); // window full until acks arrive
     CHECK(!rig.phone.sendVideoFrame(2000, Bytes(100, 0x22)));
     rig.link.pump(rig.phone, rig.hu);
@@ -584,8 +617,8 @@ static void runFullSession(size_t chunk)
     CHECK(rig.phone.sendVideoFrame(33000, Bytes(50000, 0x33))); // multi-frame message
     rig.link.pump(rig.phone, rig.hu);
     CHECK(rig.hu.stats().codecConfigs == 1);
-    CHECK(rig.hu.stats().frames == 2);
-    CHECK(rig.hu.stats().videoBytes == 13 + 108 + 50008);
+    CHECK(rig.hu.stats().frames == 3);
+    CHECK(rig.hu.stats().videoBytes == 13 + 2 * 108 + 50008);
 
     rig.hu.sendPing(12345);
     rig.hu.sendTouch(400, 240, TouchEvent::Action::Press);
@@ -599,6 +632,16 @@ static void runFullSession(size_t chunk)
     rig.link.pump(rig.phone, rig.hu);
     CHECK(!rig.focused);
     CHECK(!rig.phone.canSendVideo());
+    CHECK(!rig.hu.stats().videoStarted); // the car switched to its own screen: STOP
+    rig.hu.setFocus(true);
+    rig.link.pump(rig.phone, rig.hu);
+    CHECK(rig.focused && rig.phone.canSendVideo());
+    CHECK(rig.hu.stats().videoStarted); // and a fresh START when it comes back
+
+    rig.phone.tick(1);
+    rig.link.pump(rig.phone, rig.hu);
+    CHECK(rig.hu.stats().phonePings == 1);
+    CHECK(rig.hu.stats().error.empty());
 
     rig.phone.requestShutdown();
     rig.link.pump(rig.phone, rig.hu);
@@ -617,6 +660,25 @@ TEST(full_session_with_fake_head_unit)
 TEST(full_session_with_tiny_reads)
 {
     runFullSession(7);
+}
+
+TEST(car_that_says_wait_and_unexpected_message)
+{
+    Rig rig(1 << 20, false, true);
+    rig.connect();
+    CHECK(rig.phone.state() == PhoneSession::State::SettingUpVideo);
+    CHECK(!rig.hu.stats().videoStarted);
+    rig.phone.tick(1);
+    rig.phone.tick(2);
+    rig.link.pump(rig.phone, rig.hu);
+    CHECK(rig.hu.stats().videoStarted);
+
+    rig.hu.sendControlNotice(ControlMsg::UnexpectedMessage);
+    rig.link.pump(rig.phone, rig.hu);
+    CHECK(rig.failure.empty()); // reported, not fatal
+    rig.hu.sendControlNotice(ControlMsg::FramingError);
+    rig.link.pump(rig.phone, rig.hu);
+    CHECK(rig.failure.find("framing") != std::string::npos);
 }
 
 TEST(head_unit_rejects_certificate)
@@ -780,6 +842,59 @@ TEST(usb_descriptor_parsing_picks_first_interface)
 
 // The phone's USB helper relays bytes between the car (USB endpoints) and the app.
 // Here socketpairs stand in for both, with a full Android Auto session through it.
+// Packet sockets keep write boundaries, as USB transfers do.
+TEST(usb_relay_sends_one_frame_per_transfer)
+{
+    int car[2], app[2];
+    CHECK(::socketpair(AF_UNIX, SOCK_SEQPACKET, 0, car) == 0);
+    CHECK(::socketpair(AF_UNIX, SOCK_STREAM, 0, app) == 0);
+    auto *relay = new Relay(car[0], car[0], app[0], nullptr, 512);
+    relay->start();
+
+    Bytes stream;
+    std::vector<size_t> want;
+    std::string err;
+    for (size_t body : {size_t(10), size_t(506), size_t(40000), size_t(3)}) { // 4 + 2 + 506 = one full packet
+        const size_t before = stream.size();
+        CHECK(encodeFrames(Message(1, 1, false, false, Bytes(body, 7)), nullptr, stream, err));
+        for (size_t p = before; p < stream.size();) {
+            const size_t n = frameLength(stream.data() + p, stream.size() - p);
+            CHECK(n > 0 && n <= kMaxFrame);
+            if (!n)
+                break;
+            want.push_back(n);
+            p += n;
+        }
+    }
+    CHECK(want.size() == 6);
+    // hand it over in pieces that ignore the frames
+    for (size_t p = 0; p < stream.size(); p += 700)
+        CHECK(::write(app[1], stream.data() + p, std::min<size_t>(700, stream.size() - p)) > 0);
+
+    std::vector<size_t> got;
+    Bytes buf(65536);
+    pollfd pf = {car[1], POLLIN, 0};
+    size_t empty = 0;
+    while (::poll(&pf, 1, 300) > 0) {
+        const ssize_t n = ::recv(car[1], buf.data(), buf.size(), 0);
+        if (n < 0)
+            break;
+        if (n == 0)
+            ++empty;
+        else
+            got.push_back(size_t(n));
+    }
+    CHECK(got == want);
+    CHECK(empty <= 1); // the packet after the 512-byte frame; Linux may drop an empty write()
+
+    ::shutdown(car[1], SHUT_RDWR);
+    ::shutdown(app[1], SHUT_RDWR);
+    delete relay;
+    ::close(car[0]);
+    ::close(car[1]);
+    ::close(app[1]);
+}
+
 TEST(usb_relay_carries_a_full_session)
 {
     int car[2], app[2];
@@ -809,8 +924,8 @@ TEST(usb_relay_carries_a_full_session)
     bool focused = false;
     pcb.send = [&](const Bytes &b) { writeAllFd(app[1], b); };
     pcb.videoFocus = [&](bool f) { focused = f; };
-    PhoneSession phone({certs().phoneCert, certs().phoneKey, "USB phone", "Sailfish OS"}, pcb);
-    FakeHeadUnit hu({certs().huCert, certs().huKey, false, 4, kRes480p}, [&](const Bytes &b) { writeAllFd(car[1], b); });
+    PhoneSession phone({certs().phoneCert, certs().phoneKey, "USB phone", "Sailfish OS", "test-id"}, pcb);
+    FakeHeadUnit hu({certs().huCert, certs().huKey, false, 4, kRes480p, false}, [&](const Bytes &b) { writeAllFd(car[1], b); });
 
     auto pump = [&](int ms) {
         const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);

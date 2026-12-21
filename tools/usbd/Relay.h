@@ -16,9 +16,11 @@ class Relay
 public:
     // carIn: read data from the car; carOut: write data to the car; app: connected socket.
     // The relay does not own carIn/carOut; it owns and closes app.
-    // splitPacket: if non-zero, writes to the car never end on a full packet of this size,
-    // so the car's bulk read completes without needing a zero-length packet.
-    Relay(int carIn, int carOut, int app, std::function<void(const std::string &)> log, size_t splitPacket = 0);
+    // Every Android Auto frame goes to the car as one write, hence one USB transfer, as the
+    // official phone does: some head units parse exactly one frame per transfer.
+    // packetSize: if non-zero, a frame that is a multiple of it is followed by an empty write
+    // (a zero-length packet), without which the car could not tell where the transfer ends.
+    Relay(int carIn, int carOut, int app, std::function<void(const std::string &)> log, size_t packetSize = 0);
     ~Relay();
 
     void start();
@@ -37,7 +39,7 @@ private:
     int m_carIn;
     int m_carOut;
     int m_app;
-    size_t m_split;
+    size_t m_packet;
     std::function<void(const std::string &)> m_log;
     std::thread m_a, m_b;
     std::atomic<bool> m_done{false};

@@ -8,6 +8,7 @@
 #include "coachman/PhoneSession.h"
 #include "coachman/WirelessBootstrap.h"
 
+#include <QFile>
 #include <QObject>
 #include <QSettings>
 #include <QString>
@@ -16,6 +17,7 @@
 #include <memory>
 #include <string>
 
+class QTimer;
 class BluetoothLink;
 class QNetworkAccessManager;
 class QTcpSocket;
@@ -122,6 +124,9 @@ private slots:
 
 private:
     void log(const QString &line);
+    void openLogFile();
+    QString instanceId();
+    void onTick();
     void setStatus(const QString &status, bool busy);
     void startTcp(const QString &host, quint16 port);
     enum class Transport { None, Tcp, Usb };
@@ -144,6 +149,8 @@ private:
     void onVideoFocus(bool focused);
 
     QSettings m_settings;
+    QFile m_logFile;
+    QTimer *m_tick;
     BluetoothLink *m_bt;
     WifiJoiner *m_wifiJoiner;
     QTcpSocket *m_socket;

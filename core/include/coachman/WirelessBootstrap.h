@@ -8,9 +8,10 @@
 //
 //   head unit                        phone
 //   WifiVersionRequest {version} ->      (optional; strict head units lead with
-//                                <-  WifiVersionResponse {6.1, ok}   this, then wait
-//                                <-  WifiStartRequest {}              for the phone)
-//   WifiStartResponse {ip, port} ->      (or the head unit sends WifiStartRequest)
+//                                <-  WifiVersionResponse {ok, phone}  this)
+//                                <-  WifiPingRequest, every second
+//                                <-  WifiStartRequest {}  (only if the car sends none itself
+//   WifiStartResponse {ip, port} ->                        for 5 s; repeated while "not yet")
 //   WifiStartRequest {ip, port}  ->
 //                                <-  WifiInfoRequest
 //   WifiInfoResponse {ssid, key, bssid, security, ap type} ->
@@ -50,7 +51,13 @@ public:
         std::function<void(const std::string &)> failed;
     };
 
-    explicit WirelessBootstrap(Callbacks callbacks) : m_cb(std::move(callbacks)) {}
+    // instanceId: a stable random id for this phone. Google's receiver library ignores
+    // most messages from a phone whose version response lacks one.
+    explicit WirelessBootstrap(Callbacks callbacks, std::string instanceId = "coachman")
+        : m_cb(std::move(callbacks)), m_instanceId(std::move(instanceId)) {}
+
+    // Call once a second for as long as the Bluetooth link is up.
+    void tick(int64_t nowMs);
 
     void onBytes(const uint8_t *data, size_t size);
 
@@ -66,11 +73,17 @@ private:
     void send(uint16_t id, const Bytes &body);
 
     Callbacks m_cb;
+    std::string m_instanceId;
     Bytes m_buffer;
     WifiDetails m_details;
     bool m_haveStart = false;
     bool m_haveInfo = false;
     bool m_reported = false;
+    bool m_versionAnswered = false; // pings start then
+    bool m_phoneStarted = false;    // the car answered our WifiStartRequest
+    int m_ticks = 0;                // since the version exchange
+    int m_startDueAt = -1;          // tick for our next WifiStartRequest, -1 = none
+    int m_firstStartAt = -1;
 };
 
 } // namespace coachman

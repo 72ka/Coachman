@@ -9,7 +9,7 @@
 //   bytes 4-7   only on a FIRST frame that is not also LAST: total plaintext size
 //   payload
 //
-// A message whose payload is 0x4000 bytes or more is split into FIRST, MIDDLE...,
+// A message whose payload is over kMaxFramePayload bytes is split into FIRST, MIDDLE...,
 // LAST frames. When encrypted, each frame's slice is encrypted separately.
 #pragma once
 
@@ -29,7 +29,14 @@ constexpr uint8_t Control = 1 << 2;
 constexpr uint8_t Encrypted = 1 << 3;
 } // namespace FrameFlag
 
-constexpr size_t kMaxFramePayload = 0x4000;
+// The official phone never sends a frame over 16128 bytes, header and encryption
+// included, and some head units size their buffers to that.
+constexpr size_t kMaxFrame = 16128;
+constexpr size_t kTlsOverhead = 5 + 8 + 16; // TLS 1.2 AES-GCM: header, nonce, tag
+constexpr size_t kMaxFramePayload = kMaxFrame - 8 - kTlsOverhead;
+
+// Size of the first whole frame in data, or 0 if there is not a whole one yet.
+size_t frameLength(const uint8_t *data, size_t size);
 
 struct Message
 {

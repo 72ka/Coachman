@@ -3,9 +3,54 @@
 #include "coachman/WirelessBootstrap.h"
 
 #include "coachman/Ids.h"
+#include "coachman/Messages.h"
 #include "coachman/Protobuf.h"
 
 namespace coachman {
+
+namespace {
+constexpr int kStartDelayTicks = 5;  // the car's chance to send its own WifiStartRequest
+constexpr int kStartRetryTicks = 2;
+constexpr int kStartRetryLimit = 50;
+
+const char *statusName(int status)
+{
+    switch (status) {
+    case 1: return "unsolicited message";
+    case -1: return "no compatible version";
+    case -2: return "Wi-Fi channel not usable";
+    case -3: return "wrong Wi-Fi credentials";
+    case -4: return "projection already started";
+    case -5: return "the car's Wi-Fi is off";
+    case -6: return "the car's Wi-Fi has not started yet";
+    case -7: return "invalid host";
+    case -8: return "no supported Wi-Fi channels";
+    case -9: return "check the phone";
+    case -10: return "the phone's Wi-Fi is off";
+    case -11: return "Wi-Fi network unavailable";
+    default: return "unknown";
+    }
+}
+} // namespace
+
+void WirelessBootstrap::tick(int64_t nowMs)
+{
+    if (!m_versionAnswered)
+        return;
+    ++m_ticks;
+    PbWriter ping;
+    ping.int64(1, nowMs);
+    send(WifiMsg::PingRequest, ping.data());
+    if (!m_haveStart && m_startDueAt >= 0 && m_ticks >= m_startDueAt) {
+        if (m_firstStartAt < 0) {
+            m_firstStartAt = m_ticks;
+            if (m_cb.log)
+                m_cb.log("the car has not started by itself; asking it to");
+        }
+        m_startDueAt = -1;
+        send(WifiMsg::StartRequest, Bytes());
+    }
+}
 
 Bytes WirelessBootstrap::encode(uint16_t id, const Bytes &body)
 {
@@ -56,6 +101,7 @@ void WirelessBootstrap::handle(uint16_t id, const uint8_t *body, size_t size)
         if (m_cb.log)
             m_cb.log("head unit listens on " + m_details.headUnitIp + ":" + std::to_string(m_details.headUnitPort));
         m_haveStart = true;
+        m_phoneStarted = false;
         send(WifiMsg::InfoRequest, Bytes());
         break;
 
@@ -86,22 +132,22 @@ void WirelessBootstrap::handle(uint16_t id, const uint8_t *body, size_t size)
                 channelType = int(f.varint);
         }
         if (m_cb.log)
-            m_cb.log("car WPP version " + std::to_string(huMajor) + "." + std::to_string(huMinor)
-                     + "; answering 6.1");
-        // Strict head units withhold WifiStartRequest until they get a version
-        // response, so an unanswered WifiVersionRequest stalls the whole bootstrap.
-        // Reply with what the official phone sends: major 6, minor 1, status 0
-        // (success, field 4), echoing the car's Wi-Fi channel type if it gave one.
+            m_cb.log("car WPP version " + std::to_string(huMajor) + "." + std::to_string(huMinor));
+        // What the official phone answers a built-in head unit: its own version back, a
+        // serial, status 0 (field 4), its Wi-Fi channel type (5) and who we are (6).
+        PbWriter phone;
+        phone.string(1, m_instanceId).string(3, "Coachman");
         PbWriter resp;
-        resp.int64(1, 6).int64(2, 1).int64(4, 0);
+        resp.int64(1, huMajor ? huMajor : 1).int64(2, huMinor).string(3, m_instanceId).int64(4, 0);
         if (channelType >= 0)
             resp.int64(5, channelType);
+        resp.message(6, phone);
         send(WifiMsg::VersionResponse, resp.data());
-        // Head units that open with a version request often then go quiet and wait
-        // for the phone to ask first. Prompt it with our own (empty) WifiStartRequest;
-        // it replies with a WifiStartResponse carrying its AAP server address.
-        if (!m_haveStart)
-            send(WifiMsg::StartRequest, Bytes());
+        // Most cars now send WifiStartRequest; tick() asks for it if this one does not.
+        m_versionAnswered = true;
+        m_ticks = 0;
+        m_firstStartAt = -1;
+        m_startDueAt = kStartDelayTicks;
         return;
     }
 
@@ -120,12 +166,21 @@ void WirelessBootstrap::handle(uint16_t id, const uint8_t *body, size_t size)
                 status = int(f.varint);
         }
         if (status != 0) {
+            const bool retry = (status == -4 || status == -6) && !m_haveStart && m_firstStartAt >= 0
+                               && m_ticks - m_firstStartAt < kStartRetryLimit;
             if (m_cb.log)
-                m_cb.log("head unit declined our WifiStartRequest (status " + std::to_string(status) + ")");
+                m_cb.log("head unit declined our WifiStartRequest (status " + std::to_string(status) + ": "
+                         + statusName(status) + ")"
+                         + (retry ? "; asking again" : "; waiting for the car to start by itself"));
+            if (retry)
+                m_startDueAt = m_ticks + kStartRetryTicks;
             return;
         }
+        if (m_haveStart)
+            return;
         m_details.headUnitIp = ip;
         m_details.headUnitPort = port ? port : kWirelessDefaultPort;
+        m_phoneStarted = true;
         if (m_cb.log)
             m_cb.log("head unit accepted our start, AAP server " + ip + ":"
                      + std::to_string(m_details.headUnitPort));
@@ -136,6 +191,14 @@ void WirelessBootstrap::handle(uint16_t id, const uint8_t *body, size_t size)
 
     case WifiMsg::PingRequest:
         send(WifiMsg::PingResponse, Bytes(body, body + size));
+        return;
+
+    case WifiMsg::PingResponse:
+        return;
+
+    case WifiMsg::ConnectionRejection:
+        if (m_cb.log)
+            m_cb.log("the car rejected the connection (reason " + std::to_string(readVarintField(body, size, 1, 0)) + ")");
         return;
 
     default:
@@ -153,11 +216,13 @@ void WirelessBootstrap::handle(uint16_t id, const uint8_t *body, size_t size)
 void WirelessBootstrap::reportWifiResult(int status, const std::string &phoneIp)
 {
     m_reported = true;
-    PbWriter start;
-    if (!phoneIp.empty())
-        start.string(1, phoneIp);
-    start.int64(2, 0).int64(3, status);
-    send(WifiMsg::StartResponse, start.data());
+    if (!m_phoneStarted) { // otherwise the car sent no request to answer
+        PbWriter start;
+        if (!phoneIp.empty())
+            start.string(1, phoneIp);
+        start.int64(2, 0).int64(3, status);
+        send(WifiMsg::StartResponse, start.data());
+    }
 
     PbWriter connect;
     connect.int64(1, status);

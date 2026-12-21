@@ -24,6 +24,7 @@
 #include <QNetworkRequest>
 #include <QTcpSocket>
 #include <QTime>
+#include <QUuid>
 #include <QTimer>
 
 using coachman::Bytes;
@@ -55,6 +56,7 @@ QString dataDir()
 Controller::Controller(QObject *parent)
     : QObject(parent),
       m_settings(QStringLiteral("org.isaakrichards"), QStringLiteral("harbour-coachman")),
+      m_tick(new QTimer(this)),
       m_bt(new BluetoothLink(this)),
       m_wifiJoiner(new WifiJoiner(this)),
       m_socket(new QTcpSocket(this)),
@@ -62,6 +64,10 @@ Controller::Controller(QObject *parent)
       m_usb(new UsbLink(this)),
       m_net(new QNetworkAccessManager(this))
 {
+    openLogFile();
+    m_tick->setInterval(1000);
+    connect(m_tick, &QTimer::timeout, this, &Controller::onTick);
+    m_tick->start();
     if (certificateMode() == kPerDeviceCertificate)
         ensurePerDeviceCertificate();
     else if (certificateMode() == kAndroidAutoCertificate)
@@ -120,7 +126,44 @@ Controller::~Controller()
 
 void Controller::log(const QString &line)
 {
-    emit logLine(QTime::currentTime().toString(QStringLiteral("HH:mm:ss ")) + line);
+    const QString stamped = QTime::currentTime().toString(QStringLiteral("HH:mm:ss ")) + line;
+    if (m_logFile.isOpen()) {
+        m_logFile.write(stamped.toUtf8() + '\n');
+        m_logFile.flush();
+    }
+    emit logLine(stamped);
+}
+
+// ~/Documents/coachman-log.txt, with the previous run's beside it.
+void Controller::openLogFile()
+{
+    const QString dir = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    const QString path = dir + QStringLiteral("/coachman-log.txt");
+    const QString old = dir + QStringLiteral("/coachman-log-previous.txt");
+    QDir().mkpath(dir);
+    QFile::remove(old);
+    QFile::rename(path, old);
+    m_logFile.setFileName(path);
+    m_logFile.open(QIODevice::WriteOnly | QIODevice::Truncate);
+}
+
+QString Controller::instanceId()
+{
+    QString id = m_settings.value(QStringLiteral("instanceId")).toString();
+    if (id.isEmpty()) {
+        id = QUuid::createUuid().toString().mid(1, 36);
+        m_settings.setValue(QStringLiteral("instanceId"), id);
+    }
+    return id;
+}
+
+void Controller::onTick()
+{
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    if (m_bootstrap)
+        m_bootstrap->tick(now);
+    if (m_session)
+        m_session->tick(now * 1000);
 }
 
 void Controller::setStatus(const QString &status, bool busy)
@@ -629,7 +672,7 @@ void Controller::onBluetoothConnected(const QString &name)
         m_wifiJoiner->join(QString::fromStdString(d.ssid), QString::fromStdString(d.key));
     };
     cb.failed = [this](const std::string &s) { log(QString::fromStdString(s)); };
-    m_bootstrap.reset(new coachman::WirelessBootstrap(cb));
+    m_bootstrap.reset(new coachman::WirelessBootstrap(cb, instanceId().toStdString()));
 }
 
 void Controller::onBluetoothData(const QByteArray &data)
@@ -721,6 +764,7 @@ void Controller::startSession(Transport transport)
     cfg.certPem = std::move(certPem);
     cfg.keyPem = std::move(keyPem);
     cfg.deviceName = "Coachman";
+    cfg.instanceId = instanceId().toStdString();
 
     PhoneSession::Callbacks cb;
     cb.send = [this](const Bytes &b) { writeToHeadUnit(b); };

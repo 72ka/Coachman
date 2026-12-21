@@ -39,14 +39,16 @@ AUTH_COMPLETE                      ->    (status ≠ 0: the car refused the phon
                                    <-    SERVICE_DISCOVERY_REQUEST
 SERVICE_DISCOVERY_RESPONSE         ->    (channels, screen size, touch size)
                                    <-    CHANNEL_OPEN_REQUEST (video, input)
-                                   <-    AV SETUP_REQUEST, VIDEO_FOCUS_REQUEST
-SETUP_RESPONSE, VIDEO_FOCUS        ->
-                                   <-    START, H.264 codec config, frames…
+                                   <-    AV SETUP_REQUEST (H.264)
+SETUP_RESPONSE                     ->
+                                   <-    START, VIDEO_FOCUS_REQUEST
+VIDEO_FOCUS                        ->
+                                   <-    H.264 codec config, frames…
 MEDIA_ACK, touch events, pings     ->
 ```
 
 Frames: `channel(1) flags(1) size(2) [total size(4) on a first frame] payload`, where flags
-are FIRST=1, LAST=2, CONTROL=4 and ENCRYPTED=8. Messages of 16 KiB or more are split, and
+are FIRST=1, LAST=2, CONTROL=4 and ENCRYPTED=8. Messages over about 16 KB are split, and
 each frame is encrypted on its own. See [`core/include/coachman/`](core/include/coachman).
 
 ## Wired (USB)
@@ -100,6 +102,11 @@ USB cable:
 3. On the PC: `sudo ./coachman-usbhost --save got.h264`
    (with *Phone first, then switch*: add `--switch VID:PID`, the phone's IDs from `lsusb`).
 4. `ffplay got.h264` shows what the "car" received.
+
+## The log
+
+The app's log is also saved on the phone as `~/Documents/coachman-log.txt` (the run before it
+as `coachman-log-previous.txt`), and the pulley menu has **Copy log**.
 
 ## The certificate question
 
@@ -246,7 +253,7 @@ Obstacles to expect:
 Protocol knowledge comes from these open-source projects:
 [aasdk](https://github.com/f1xpl/aasdk) (GPL-3.0; message IDs and field numbers),
 [aa-proxy-rs](https://github.com/aa-proxy/aa-proxy-rs) (wireless bootstrap) and
-[AARE](https://github.com/prototux/AARE) (phone-side roles). No code is copied from
+[AARE](https://github.com/prototux/AARE) (phone-side roles, message order, USB framing). No code is copied from
 any of them.
 
 Not affiliated with Google. Android Auto is a trademark of Google LLC.

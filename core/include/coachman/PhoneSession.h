@@ -13,9 +13,11 @@
 //   SERVICE_DISCOVERY_RESPONSE ->
 //                            <-        CHANNEL_OPEN_REQUEST (video, input)
 //   CHANNEL_OPEN_RESPONSE    ->
-//                            <-        AV SETUP_REQUEST, VIDEO_FOCUS_REQUEST
-//   AV SETUP_RESPONSE, VIDEO_FOCUS_INDICATION ->
-//                            <-        START_INDICATION, codec config, frames...
+//                            <-        AV SETUP_REQUEST
+//   AV SETUP_RESPONSE        ->
+//                            <-        START_INDICATION, VIDEO_FOCUS_REQUEST
+//   VIDEO_FOCUS_INDICATION   ->
+//                            <-        codec config, frames...
 //   MEDIA_ACK                ->
 #pragma once
 
@@ -52,6 +54,7 @@ public:
         std::string keyPem;
         std::string deviceName = "Coachman";
         std::string deviceBrand = "Sailfish OS";
+        std::string instanceId; // a stable random id for this phone, sent to head units >= 1.6
     };
 
     struct Callbacks
@@ -69,6 +72,8 @@ public:
 
     bool start();
     void onBytes(const uint8_t *data, size_t size);
+    // Call about once a second: pings the head unit, as the official phone does.
+    void tick(int64_t nowUs);
 
     // H.264 Annex B. Codec config is the SPS+PPS; frames are whole access units.
     bool sendCodecConfig(const Bytes &spsPps);
@@ -99,7 +104,11 @@ private:
 
     void openNextChannel();
     void onChannelsOpen();
+    void onVideoReady();
     void startVideo();
+    void stopVideo();
+    void setVideoFocus(int mode);
+    void logUnhandled(const char *where, const Message &m);
 
     Config m_config;
     Callbacks m_cb;
@@ -117,6 +126,11 @@ private:
     VideoConfig m_videoConfig;
     uint32_t m_configIndex = 0;
     int32_t m_videoSession = 0;
+    bool m_videoReady = false;   // the head unit's video config is in
+    bool m_videoStarted = false; // START sent, no STOP since
+    int m_waitTicks = -1;        // ticks since the head unit said "wait", -1 if it did not
+    uint16_t m_huMajor = 1, m_huMinor = 0;
+    std::vector<std::string> m_recentlySent; // for "unexpected message", which names none
     uint32_t m_maxUnacked = 1;
     uint32_t m_unacked = 0;
     bool m_focused = false;

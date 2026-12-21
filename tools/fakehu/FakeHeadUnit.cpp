@@ -137,6 +137,10 @@ void FakeHeadUnit::handle(Message &&m)
             send(Message(kControlChannel, ControlMsg::ServiceDiscoveryResponse, false, true, encodeServiceDiscovery(sd)));
             break;
         }
+        case ControlMsg::PingRequest:
+            ++m_stats.phonePings;
+            send(Message(kControlChannel, ControlMsg::PingResponse, false, true, Bytes(m.body(), m.body() + m.bodySize())));
+            break;
         case ControlMsg::PingResponse:
             ++m_stats.pingResponses;
             break;
@@ -165,16 +169,24 @@ void FakeHeadUnit::handle(Message &&m)
     if (m.channel == kVideoChannel) {
         switch (id) {
         case AvMsg::SetupRequest: {
+            if (readVarintField(m.body(), m.bodySize(), 1, 0) != AvMsg::kCodecH264) {
+                fail("phone set up video with a codec that is not H.264");
+                return;
+            }
             PbWriter resp;
-            resp.int64(1, 2).uint(2, m_opt.maxUnacked).uint(3, 0);
+            resp.int64(1, m_opt.saysWait ? 1 : 2).uint(2, m_opt.maxUnacked).uint(3, 0);
             send(Message(kVideoChannel, AvMsg::SetupResponse, false, true, resp.data()));
-            setFocus(true);
+            if (!m_opt.saysWait)
+                setFocus(true);
             break;
         }
         case AvMsg::VideoFocusRequest:
             break; // focus is already granted after setup, like OpenAuto does
         case AvMsg::StartIndication:
             m_stats.videoStarted = true;
+            break;
+        case AvMsg::StopIndication:
+            m_stats.videoStarted = false;
             break;
         case AvMsg::Media:
         case AvMsg::MediaWithTimestamp: {
@@ -214,6 +226,11 @@ void FakeHeadUnit::sendPing(int64_t timestamp)
     PbWriter ping;
     ping.int64(1, timestamp);
     send(Message(kControlChannel, ControlMsg::PingRequest, false, false, ping.data()));
+}
+
+void FakeHeadUnit::sendControlNotice(uint16_t id)
+{
+    send(Message(kControlChannel, id, false, false));
 }
 
 void FakeHeadUnit::sendTouch(uint32_t x, uint32_t y, TouchEvent::Action action)

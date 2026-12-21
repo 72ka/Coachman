@@ -25,11 +25,13 @@ public:
         bool rejectPhoneCertificate = false;
         uint32_t maxUnacked = 2;
         int resolution = kRes480p;
+        bool saysWait = false; // answer the video setup with "wait", and never "ready"
     };
 
     struct Stats
     {
         bool versionAgreed = false;
+        int phonePings = 0;
         bool tlsEstablished = false;
         bool discoveryRequested = false;
         int channelsOpened = 0;
@@ -58,6 +60,7 @@ public:
     void sendPing(int64_t timestamp);
     void sendTouch(uint32_t x, uint32_t y, TouchEvent::Action action);
     void setFocus(bool focused);
+    void sendControlNotice(uint16_t id);
     void requestShutdown();
 
     const Stats &stats() const { return m_stats; }

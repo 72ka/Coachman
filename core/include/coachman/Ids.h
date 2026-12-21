@@ -21,6 +21,7 @@ constexpr uint16_t ServiceDiscoveryRequest = 0x0005;
 constexpr uint16_t ServiceDiscoveryResponse = 0x0006;
 constexpr uint16_t ChannelOpenRequest = 0x0007;
 constexpr uint16_t ChannelOpenResponse = 0x0008;
+constexpr uint16_t ChannelCloseNotification = 0x0009;
 constexpr uint16_t PingRequest = 0x000b;
 constexpr uint16_t PingResponse = 0x000c;
 constexpr uint16_t NavigationFocusRequest = 0x000d;
@@ -30,6 +31,10 @@ constexpr uint16_t ShutdownResponse = 0x0010;
 constexpr uint16_t VoiceSessionRequest = 0x0011;
 constexpr uint16_t AudioFocusRequest = 0x0012;
 constexpr uint16_t AudioFocusResponse = 0x0013;
+constexpr uint16_t CallAvailability = 0x0018;
+constexpr uint16_t ServiceDiscoveryUpdate = 0x001a;
+constexpr uint16_t UnexpectedMessage = 0x00ff; // "I did not expect what you just sent"
+constexpr uint16_t FramingError = 0xffff;      // "I cannot read your frames any more"
 } // namespace ControlMsg
 
 // Messages on audio/video output channels.
@@ -45,6 +50,9 @@ constexpr uint16_t InputOpenRequest = 0x8005;
 constexpr uint16_t InputOpenResponse = 0x8006;
 constexpr uint16_t VideoFocusRequest = 0x8007;
 constexpr uint16_t VideoFocusIndication = 0x8008;
+constexpr uint16_t UpdateUiConfigRequest = 0x8009;
+
+constexpr int kCodecH264 = 3; // MediaCodecType in SetupRequest
 } // namespace AvMsg
 
 namespace InputMsg {
@@ -61,9 +69,10 @@ constexpr uint16_t InfoResponse = 3;   // HU -> phone: ssid, key, bssid, securit
 constexpr uint16_t VersionRequest = 4;
 constexpr uint16_t VersionResponse = 5;
 constexpr uint16_t ConnectStatus = 6;  // phone -> HU
-constexpr uint16_t StartResponse = 7;  // phone -> HU: ip_address, port, status
+constexpr uint16_t StartResponse = 7;  // answer to StartRequest: ip_address, port, status
 constexpr uint16_t PingRequest = 8;
 constexpr uint16_t PingResponse = 9;
+constexpr uint16_t ConnectionRejection = 10; // HU -> phone: reason
 } // namespace WifiMsg
 
 // RFCOMM service UUID used for the wireless Android Auto bootstrap.

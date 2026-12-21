@@ -9,9 +9,32 @@ namespace coachman {
 
 namespace {
 constexpr int kStatusOk = 0;
-constexpr int kAvSetupOk = 2;
-constexpr int kFocusFocused = 1;
+constexpr int kAvSetupWait = 1;
+constexpr int kFocusProjected = 1;
+constexpr int kFocusNative = 2;
+constexpr int kFocusProjectedNoInput = 4;
 constexpr int kShutdownQuit = 1;
+
+std::string hex16(uint16_t v)
+{
+    const uint8_t b[] = {uint8_t(v >> 8), uint8_t(v)};
+    std::string h = hexDump(b, 2);
+    h.erase(2, 1);
+    return "0x" + h;
+}
+
+const char *controlName(uint16_t id)
+{
+    switch (id) {
+    case ControlMsg::VersionResponse: return "version response";
+    case ControlMsg::ServiceDiscoveryRequest: return "service discovery request";
+    case ControlMsg::ChannelOpenRequest: return "channel open request";
+    case ControlMsg::ChannelCloseNotification: return "channel closed";
+    case ControlMsg::VoiceSessionRequest: return "voice button";
+    case ControlMsg::ServiceDiscoveryUpdate: return "service update";
+    default: return "";
+    }
+}
 } // namespace
 
 PhoneSession::PhoneSession(Config config, Callbacks callbacks)
@@ -75,6 +98,10 @@ bool PhoneSession::start()
     m_reader.reset();
     m_unacked = 0;
     m_focused = false;
+    m_videoReady = m_videoStarted = false;
+    m_videoSession = 0;
+    m_waitTicks = -1;
+    m_recentlySent.clear();
     setState(State::WaitingForVersion);
     return true;
 }
@@ -87,8 +114,38 @@ void PhoneSession::send(const Message &m)
         fail(err);
         return;
     }
+    const bool media = !m.control && int(m.channel) == m_videoChannel && m.id() <= AvMsg::Media;
+    const bool ping = m.channel == kControlChannel
+                      && (m.id() == ControlMsg::PingRequest || m.id() == ControlMsg::PingResponse);
+    if (!media && !ping) {
+        const std::string name = m.channel == kControlChannel || m.control ? controlName(m.id()) : "";
+        m_recentlySent.push_back(hex16(m.id()) + (name.empty() ? "" : " " + name) + " on channel "
+                                 + std::to_string(m.channel));
+        if (m_recentlySent.size() > 4)
+            m_recentlySent.erase(m_recentlySent.begin());
+    }
     if (m_cb.send)
         m_cb.send(out);
+}
+
+void PhoneSession::logUnhandled(const char *where, const Message &m)
+{
+    const std::string name = m.channel == kControlChannel || m.control ? controlName(m.id()) : "";
+    log(std::string("ignored ") + where + " message " + hex16(m.id()) + (name.empty() ? "" : " (" + name + ")")
+        + " on channel " + std::to_string(m.channel) + " while \"" + stateName(m_state) + "\", body ["
+        + hexDump(m.body(), m.bodySize(), 32) + "]");
+}
+
+void PhoneSession::tick(int64_t nowUs)
+{
+    if (m_state < State::OpeningChannels || m_state > State::Streaming)
+        return;
+    PbWriter ping;
+    ping.int64(1, nowUs);
+    sendControl(ControlMsg::PingRequest, ping.data(), true);
+    // A head unit that says "wait" and then nothing more would otherwise never get video.
+    if (m_waitTicks >= 0 && ++m_waitTicks >= 2 && !m_videoReady)
+        onVideoReady();
 }
 
 void PhoneSession::sendControl(uint16_t id, const Bytes &body, bool encrypted)
@@ -124,7 +181,7 @@ void PhoneSession::handle(Message &&m)
     else if (int(m.channel) == m_inputChannel)
         handleInput(m);
     else
-        log("unhandled message 0x" + hexDump(m.payload.data(), 2) + " on channel " + std::to_string(m.channel));
+        logUnhandled("service", m);
 }
 
 void PhoneSession::handleControl(const Message &m)
@@ -137,10 +194,15 @@ void PhoneSession::handleControl(const Message &m)
         }
         const uint16_t major = getU16(m.body());
         const uint16_t minor = getU16(m.body() + 2);
-        log("head unit speaks protocol " + std::to_string(major) + "." + std::to_string(minor));
+        m_huMajor = major;
+        m_huMinor = minor;
+        // The official phone's answers: 1.7 to anything up to 1.7, 6.2 to anything newer.
+        const bool old = major < 1 || (major == 1 && minor <= 7);
+        log("head unit speaks protocol " + std::to_string(major) + "." + std::to_string(minor) + "; answering "
+            + (old ? "1.7" : "6.2"));
         Bytes body;
-        putU16(body, major);
-        putU16(body, minor);
+        putU16(body, old ? 1 : 6);
+        putU16(body, old ? 7 : 2);
         putU16(body, 0); // MATCH
         sendControl(ControlMsg::VersionResponse, body, false);
         setState(State::Handshaking);
@@ -171,6 +233,11 @@ void PhoneSession::handleControl(const Message &m)
         setState(State::Discovering);
         PbWriter req;
         req.string(4, m_config.deviceName).string(5, m_config.deviceBrand);
+        if (!m_config.instanceId.empty() && (m_huMajor > 1 || (m_huMajor == 1 && m_huMinor >= 6))) {
+            PbWriter info;
+            info.string(1, m_config.instanceId);
+            req.message(6, info);
+        }
         sendControl(ControlMsg::ServiceDiscoveryRequest, req.data(), true);
         break;
     }
@@ -219,9 +286,21 @@ void PhoneSession::handleControl(const Message &m)
         break;
     case ControlMsg::AudioFocusResponse:
     case ControlMsg::NavigationFocusResponse:
+    case ControlMsg::CallAvailability:
+        break; // notices that need no answer
+    case ControlMsg::UnexpectedMessage: {
+        std::string last;
+        for (const auto &s : m_recentlySent)
+            last += (last.empty() ? "" : ", ") + s;
+        log(std::string("the car did not expect something we sent, while \"") + stateName(m_state)
+            + "\"; last sent: " + last);
+        break;
+    }
+    case ControlMsg::FramingError:
+        fail("the car could not read our data (framing error)");
         break;
     default:
-        log("unhandled control message 0x" + hexDump(m.payload.data(), 2));
+        logUnhandled("control", m);
         break;
     }
 }
@@ -241,8 +320,7 @@ void PhoneSession::openNextChannel()
 void PhoneSession::handleChannelControl(const Message &m)
 {
     if (m.id() != ControlMsg::ChannelOpenResponse) {
-        log("unhandled channel-control message 0x" + hexDump(m.payload.data(), 2) + " on channel "
-            + std::to_string(m.channel));
+        logUnhandled("channel-control", m);
         return;
     }
     if (m_state != State::OpeningChannels || m_openIndex >= m_channelsToOpen.size()
@@ -267,12 +345,16 @@ void PhoneSession::handleChannelControl(const Message &m)
 void PhoneSession::onChannelsOpen()
 {
     if (m_inputChannel >= 0) {
-        // Ask for no hardware keys yet; touch events arrive regardless.
-        send(Message(uint8_t(m_inputChannel), InputMsg::BindingRequest, false, true, Bytes()));
+        // Bind every key the car offers, as the official phone does.
+        PbWriter keys;
+        if (const ChannelInfo *input = m_discovery.inputChannel())
+            for (uint32_t k : input->keycodes)
+                keys.int64(1, int32_t(k));
+        send(Message(uint8_t(m_inputChannel), InputMsg::BindingRequest, false, true, keys.data()));
     }
     setState(State::SettingUpVideo);
     PbWriter setup;
-    setup.uint(1, m_configIndex);
+    setup.uint(1, AvMsg::kCodecH264);
     send(Message(uint8_t(m_videoChannel), AvMsg::SetupRequest, false, true, setup.data()));
 }
 
@@ -280,6 +362,8 @@ void PhoneSession::handleVideo(const Message &m)
 {
     switch (m.id()) {
     case AvMsg::SetupResponse: {
+        if (m_videoReady)
+            return; // one more would restart a running stream
         int64_t status = 0;
         PbReader r(m.body(), m.bodySize());
         PbField f;
@@ -294,37 +378,28 @@ void PhoneSession::handleVideo(const Message &m)
                 haveConfig = true;
             }
         }
-        if (status != kAvSetupOk) {
-            fail("the head unit rejected the video setup (status " + std::to_string(status) + ")");
-            return;
-        }
         if (m_maxUnacked == 0)
             m_maxUnacked = 1;
-        if (const ChannelInfo *video = m_discovery.videoChannel())
-            if (m_configIndex < video->videoConfigs.size())
-                m_videoConfig = video->videoConfigs[m_configIndex];
-        log("video: " + std::to_string(m_videoConfig.width()) + "x" + std::to_string(m_videoConfig.height()) + " @"
-            + std::to_string(m_videoConfig.framesPerSecond()) + "fps, up to " + std::to_string(m_maxUnacked)
-            + " frames in flight");
-        if (m_cb.videoConfigured)
-            m_cb.videoConfigured(m_videoConfig);
-
-        setState(State::WaitingForFocus);
-        PbWriter focus;
-        focus.int64(1, 0).uint(2, kFocusFocused).uint(3, 0);
-        send(Message(uint8_t(m_videoChannel), AvMsg::VideoFocusRequest, false, true, focus.data()));
+        if (status == kAvSetupWait) {
+            log("the car asked us to wait before sending video");
+            if (m_waitTicks < 0)
+                m_waitTicks = 0;
+            return;
+        }
+        onVideoReady();
         break;
     }
-    case AvMsg::VideoFocusIndication: {
-        const bool focused = readVarintField(m.body(), m.bodySize(), 1, 0) == kFocusFocused;
-        if (m_state == State::WaitingForFocus && focused)
-            startVideo();
-        if (focused != m_focused) {
-            m_focused = focused;
-            log(focused ? "car screen shows Coachman" : "car screen switched away");
-            if (m_cb.videoFocus)
-                m_cb.videoFocus(focused);
-        }
+    case AvMsg::VideoFocusIndication:
+        setVideoFocus(int(readVarintField(m.body(), m.bodySize(), 1, 0)));
+        break;
+    case AvMsg::VideoFocusRequest: {
+        // The car asks us to change focus: comply and confirm.
+        const int mode = int(readVarintField(m.body(), m.bodySize(), 2, 0));
+        const bool projected = mode == kFocusProjected || mode == kFocusProjectedNoInput;
+        PbWriter ok;
+        ok.int64(1, projected ? mode : kFocusNative).boolean(2, false);
+        send(Message(uint8_t(m_videoChannel), AvMsg::VideoFocusIndication, false, true, ok.data()));
+        setVideoFocus(mode);
         break;
     }
     case AvMsg::MediaAck: {
@@ -335,8 +410,54 @@ void PhoneSession::handleVideo(const Message &m)
         break;
     }
     default:
-        log("unhandled video message 0x" + hexDump(m.payload.data(), 2));
+        logUnhandled("video", m);
         break;
+    }
+}
+
+void PhoneSession::onVideoReady()
+{
+    m_videoReady = true;
+    if (const ChannelInfo *video = m_discovery.videoChannel()) {
+        if (m_configIndex >= video->videoConfigs.size())
+            m_configIndex = 0;
+        if (m_configIndex < video->videoConfigs.size())
+            m_videoConfig = video->videoConfigs[m_configIndex];
+    }
+    log("video: " + std::to_string(m_videoConfig.width()) + "x" + std::to_string(m_videoConfig.height()) + " @"
+        + std::to_string(m_videoConfig.framesPerSecond()) + "fps, up to " + std::to_string(m_maxUnacked)
+        + " frames in flight");
+    if (m_cb.videoConfigured)
+        m_cb.videoConfigured(m_videoConfig);
+
+    // Official order: START, then ask to be shown.
+    startVideo();
+    setState(m_focused ? State::Streaming : State::WaitingForFocus);
+    PbWriter focus;
+    focus.uint(2, kFocusProjected).uint(3, 0);
+    send(Message(uint8_t(m_videoChannel), AvMsg::VideoFocusRequest, false, true, focus.data()));
+    if (m_focused && m_cb.videoFocus)
+        m_cb.videoFocus(true); // it came before the config, too early to start encoding
+}
+
+void PhoneSession::setVideoFocus(int mode)
+{
+    const bool focused = mode == kFocusProjected || mode == kFocusProjectedNoInput;
+    const bool changed = focused != m_focused;
+    m_focused = focused;
+    if (!m_videoReady)
+        return;
+    if (focused) {
+        if (!m_videoStarted)
+            startVideo();
+        setState(State::Streaming);
+    } else if (mode == kFocusNative) {
+        stopVideo(); // the car may drop its decoder; a new START brings it back
+    }
+    if (changed) {
+        log(focused ? "car screen shows Coachman" : "car screen switched away");
+        if (m_cb.videoFocus)
+            m_cb.videoFocus(focused);
     }
 }
 
@@ -345,8 +466,17 @@ void PhoneSession::startVideo()
     PbWriter start;
     start.int64(1, m_videoSession).uint(2, m_configIndex);
     send(Message(uint8_t(m_videoChannel), AvMsg::StartIndication, false, true, start.data()));
+    m_videoStarted = true;
     m_unacked = 0;
-    setState(State::Streaming);
+}
+
+void PhoneSession::stopVideo()
+{
+    if (!m_videoStarted)
+        return;
+    send(Message(uint8_t(m_videoChannel), AvMsg::StopIndication, false, true));
+    m_videoStarted = false;
+    ++m_videoSession;
 }
 
 void PhoneSession::handleInput(const Message &m)
@@ -362,7 +492,7 @@ void PhoneSession::handleInput(const Message &m)
     case InputMsg::BindingResponse:
         break;
     default:
-        log("unhandled input message 0x" + hexDump(m.payload.data(), 2));
+        logUnhandled("input", m);
         break;
     }
 }
@@ -376,8 +506,8 @@ bool PhoneSession::sendCodecConfig(const Bytes &spsPps)
 {
     if (m_state != State::Streaming)
         return false;
+    // Not counted as in flight: cars need only acknowledge frames, not the codec config.
     send(Message(uint8_t(m_videoChannel), AvMsg::Media, false, true, spsPps));
-    ++m_unacked;
     return m_state == State::Streaming;
 }
 

@@ -16,6 +16,15 @@ Page {
                 onClicked: pageStack.push(Qt.resolvedUrl("SettingsPage.qml"))
             }
             MenuItem {
+                text: "Copy log"
+                onClicked: {
+                    var lines = []
+                    for (var i = page.log.count - 1; i >= 0; --i)
+                        lines.push(page.log.get(i).line)
+                    Clipboard.text = lines.join("\n")
+                }
+            }
+            MenuItem {
                 text: "Connect to test head unit"
                 onClicked: pageStack.push(Qt.resolvedUrl("DirectConnectDialog.qml"))
             }
