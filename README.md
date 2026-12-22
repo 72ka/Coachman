@@ -5,9 +5,9 @@ Commodore Callback 8020, on a car's Android Auto screen. It speaks the Android A
 projection protocol directly to the head unit, the same way the phone side of
 Android Auto does, with no Google software involved.
 
-> **Status: first milestone, in progress.** The goal right now is to get through the
-> wireless handshake and show a moving test picture on a real car screen. Maps, music
-> and calls come after that works.
+> **Status: the first milestone is reached.** On 21 December 2026 a Commodore Callback 8020
+> put its picture on a 2023 Chevrolet Trailblazer's screen over USB. Coachman now shows a
+> home screen with music controls there. Sound, maps and calls come next.
 >
 > **Wireless is disabled for now** while wired is being finished. The code is still built and
 > tested; configure with `-DCOACHMAN_WIRELESS=ON` to offer it in the app.
@@ -19,10 +19,11 @@ Android Auto does, with no Google software involved.
 | Protocol core (framing, TLS, version, service discovery, channels, video setup, acks, touch, ping, shutdown) | ✅ done, covered by tests |
 | Wireless bootstrap messages (Bluetooth RFCOMM: where to connect, car Wi-Fi details) | ✅ done, covered by tests |
 | Fake head unit + PC phone tool, streaming real H.264 end to end over TCP | ✅ done, checked on every push |
-| Sailfish app: Bluetooth via BlueZ, joining the car Wi-Fi via ConnMan, test picture encoded with the bundled OpenH264, Silica UI | 🚧 runs on a Commodore Callback 8020; a 2023 Chevrolet Trailblazer accepts it over USB (certificate, channels and video setup) |
+| Sailfish app: Bluetooth via BlueZ, joining the car Wi-Fi via ConnMan, video encoded with the bundled OpenH264, Silica UI | ✅ runs on a Commodore Callback 8020 and shows its picture in a 2023 Chevrolet Trailblazer over USB; 🚧 wireless |
 | Wired USB: accessory protocol, FunctionFS descriptors, phone-side helper, relay | ✅ done; core and relay covered by tests |
-| Wired USB on the Callback itself | 🚧 depends on the phone's kernel; run the USB check below |
-| Car UI: maps (Pure Maps), music (MPRIS), calls and messages | ⏳ later |
+| Wired USB on the Callback itself | ✅ works in the car |
+| Car screen: clock, music controls (any MPRIS player, such as Balladeer), touch and steering-wheel media keys | 🚧 checked on a PC; new in the car |
+| Sound through Android Auto, maps (Pure Maps), calls and messages | ⏳ later |
 
 ## How a session goes
 
@@ -84,6 +85,9 @@ car ──USB──> coachman-usbd (root helper) ──/run/coachman/usbd.data�
 * If the car accepts the phone but sends nothing (12 seconds as an accessory, 30 as a
   phone), Coachman reconnects the other way, up to three times. The log says how many
   bytes went each way.
+
+* **Stop** ends the session and then looks like a plain phone to the car, so that it does not
+  start over. Unplug the phone or tap **Connect again** to go back.
 
 ### Checking the Callback's kernel
 
@@ -201,21 +205,22 @@ store checks; it is meant for sideloading or Chum.
 
 ```
 core/        portable C++17 protocol library (OpenSSL only)
+carui/       the car screen: drawing, touch and keys (QtGui only)
+video/       H.264 encoder and colour conversion
 tools/       coachman-fakehu (pretend car over TCP), coachman-usbhost (pretend car over USB),
              coachman-phone (PC phone side), usbd/ (the phone's wired-mode helper)
 tests/       protocol tests, run in CI with sanitizers
-app/         Sailfish app: Qt 5 / Silica UI, BlueZ, ConnMan, GStreamer
+app/         Sailfish app: Qt 5 / Silica UI, MPRIS, BlueZ, ConnMan
 rpm/         package spec
 ```
 
 ## Next steps
 
-1. Run the USB check on the Callback.
-2. Phone → `coachman-usbhost` on a PC over a cable.
-3. Phone → the Trailblazer's USB port: does the car accept the certificate?
-4. Test picture on the car screen. 🎯
+1. Try the home screen and music controls in the car, on a longer drive.
+2. Sound: Bluetooth beside the USB session, or Android Auto's own audio channels.
+3. Maps from Pure Maps on the car screen.
+4. Calls and messages.
 5. Wireless: phone → car over Bluetooth and Wi-Fi.
-6. Then the real car UI: an off-screen QML scene encoded instead of the test pattern, touch routed into it, Pure Maps for navigation.
 
 ## Navigation: a Vela-style Pure Maps provider (future reference)
 

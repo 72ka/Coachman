@@ -247,6 +247,43 @@ bool parseInputEvent(const uint8_t *data, size_t size, TouchEvent &out, bool &ha
     return !r.error();
 }
 
+std::vector<KeyEvent> parseKeyEvents(const uint8_t *data, size_t size)
+{
+    std::vector<KeyEvent> out;
+    PbReader r(data, size);
+    PbField f;
+    while (r.next(f)) {
+        if (f.number != 4 || f.type != WireType::LengthDelimited)
+            continue;
+        PbReader list(f.data, f.size);
+        PbField k;
+        while (list.next(k)) {
+            if (k.number != 1 || k.type != WireType::LengthDelimited)
+                continue;
+            KeyEvent ev;
+            PbReader kr(k.data, k.size);
+            PbField v;
+            while (kr.next(v)) {
+                if (v.number == 1)
+                    ev.code = uint32_t(v.varint);
+                else if (v.number == 2)
+                    ev.down = v.varint != 0;
+            }
+            out.push_back(ev);
+        }
+    }
+    return out;
+}
+
+Bytes encodeKeyInputEvent(const KeyEvent &ev)
+{
+    PbWriter key, keys, w;
+    key.uint(1, ev.code).boolean(2, ev.down);
+    keys.message(1, key);
+    w.uint(1, 1).message(4, keys);
+    return w.data();
+}
+
 Bytes encodeTouchInputEvent(const TouchEvent &ev)
 {
     PbWriter touch;

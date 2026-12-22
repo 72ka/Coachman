@@ -3,6 +3,8 @@
 #include "Controller.h"
 
 #include "BluetoothLink.h"
+#include "CarScreen.h"
+#include "MediaPlayer.h"
 #include "UsbLink.h"
 #include "VideoSource.h"
 #include "WifiJoiner.h"
@@ -10,6 +12,8 @@
 #include "coachman/H264.h"
 #include "coachman/Tls.h"
 
+#include <QDBusConnection>
+#include <QDBusMessage>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -62,7 +66,9 @@ Controller::Controller(QObject *parent)
       m_socket(new QTcpSocket(this)),
       m_video(new VideoSource(this)),
       m_usb(new UsbLink(this)),
-      m_net(new QNetworkAccessManager(this))
+      m_net(new QNetworkAccessManager(this)),
+      m_screen(new CarScreen(this)),
+      m_media(new MediaPlayer(QDBusConnection::sessionBus(), m_net, this))
 {
     openLogFile();
     log(QStringLiteral("Coachman " COACHMAN_VERSION "; wired %1, show up as %2; wireless %3")
@@ -107,7 +113,22 @@ Controller::Controller(QObject *parent)
                 endSession();
             });
 
-    connect(m_video, &VideoSource::accessUnit, this, &Controller::onAccessUnit, Qt::QueuedConnection);
+    connect(m_video, &VideoSource::accessUnit, this, &Controller::onAccessUnit);
+    m_video->setPainter([this](QImage *image) { m_screen->paint(image); });
+    m_video->setReady([this] { return m_session && m_session->canSendVideo(); });
+
+    connect(m_screen, &CarScreen::changed, m_video, &VideoSource::update);
+    connect(m_screen, &CarScreen::playPause, m_media, &MediaPlayer::playPause);
+    connect(m_screen, &CarScreen::next, m_media, &MediaPlayer::next);
+    connect(m_screen, &CarScreen::previous, m_media, &MediaPlayer::previous);
+    connect(m_screen, &CarScreen::showCar, this, [this] {
+        if (m_session)
+            m_session->requestCarScreen();
+    });
+    connect(m_media, &MediaPlayer::changed, m_screen, &CarScreen::setNowPlaying);
+    connect(m_media, &MediaPlayer::artChanged, m_screen, &CarScreen::setArt);
+    connect(m_media, &MediaPlayer::logLine, this, &Controller::log);
+    m_screen->setNowPlaying(m_media->nowPlaying());
 
     connect(m_usb, &UsbLink::stateChanged, this, &Controller::wiredStateChanged);
     connect(m_usb, &UsbLink::logLine, this, &Controller::log);
@@ -131,6 +152,7 @@ Controller::Controller(QObject *parent)
 Controller::~Controller()
 {
     m_video->stop();
+    keepAwake(false);
 }
 
 void Controller::log(const QString &line)
@@ -187,9 +209,14 @@ void Controller::onTick()
         m_bootstrap->tick(now);
     if (m_session)
         m_session->tick(now * 1000);
-    const QString videoError = m_video->takeError();
-    if (!videoError.isEmpty())
-        log(QStringLiteral("Video: ") + videoError);
+    ++m_ticks;
+    if (m_video->isRunning()) {
+        m_screen->tick();
+        if (m_ticks % 5 == 0)
+            m_media->refreshPosition();
+    }
+    if (m_awake && m_ticks % 30 == 0)
+        keepAwake(true); // it lapses after a minute
 }
 
 void Controller::setStatus(const QString &status, bool busy)
@@ -800,11 +827,10 @@ void Controller::startSession(Transport transport)
     cb.stateChanged = [this](PhoneSession::State s) { onSessionState(s); };
     cb.videoConfigured = [this](const coachman::VideoConfig &vc) { m_videoConfig = vc; };
     cb.videoFocus = [this](bool f) { onVideoFocus(f); };
-    cb.touch = [this](const coachman::TouchEvent &ev) {
-        if (ev.points.empty())
-            return;
-        m_lastTouch = QStringLiteral("%1, %2").arg(ev.points.front().x).arg(ev.points.front().y);
-        emit lastTouchChanged();
+    cb.touch = [this](const coachman::TouchEvent &ev) { onTouch(ev); };
+    cb.key = [this](const coachman::KeyEvent &ev) {
+        if (!m_screen->key(int(ev.code), ev.down) && ev.down)
+            log(QStringLiteral("Car button %1 pressed (not used)").arg(ev.code));
     };
     cb.failed = [this](const std::string &why) {
         setStatus(QString::fromStdString(why), false);
@@ -816,6 +842,39 @@ void Controller::startSession(Transport transport)
     m_needKeyframe = true;
     m_session.reset(new PhoneSession(cfg, cb));
     m_session->start();
+    keepAwake(true);
+}
+
+void Controller::onTouch(const coachman::TouchEvent &ev)
+{
+    using Action = coachman::TouchEvent::Action;
+    if (ev.points.empty())
+        return;
+    const coachman::TouchPoint &p = ev.points.front();
+    switch (ev.action) {
+    case Action::Press:
+        m_lastTouch = QStringLiteral("%1, %2").arg(p.x).arg(p.y);
+        emit lastTouchChanged();
+        m_screen->touch(CarScreen::Touch::Down, int(p.x), int(p.y));
+        break;
+    case Action::Drag: m_screen->touch(CarScreen::Touch::Move, int(p.x), int(p.y)); break;
+    case Action::Release: m_screen->touch(CarScreen::Touch::Up, int(p.x), int(p.y)); break;
+    default: m_screen->touch(CarScreen::Touch::Cancel, int(p.x), int(p.y)); break; // a second finger
+    }
+}
+
+// Asks MCE, Sailfish's power manager, not to suspend the phone with its display off.
+void Controller::keepAwake(bool on)
+{
+    if (!on && !m_awake)
+        return;
+    m_awake = on;
+    QDBusMessage msg = QDBusMessage::createMethodCall(
+        QStringLiteral("com.nokia.mce"), QStringLiteral("/com/nokia/mce/request"),
+        QStringLiteral("com.nokia.mce.request"),
+        on ? QStringLiteral("req_cpu_keepalive_start") : QStringLiteral("req_cpu_keepalive_stop"));
+    msg << QStringLiteral("harbour-coachman");
+    QDBusConnection::systemBus().call(msg, QDBus::NoBlock);
 }
 
 void Controller::onSessionState(PhoneSession::State s)
@@ -838,6 +897,13 @@ void Controller::onSessionState(PhoneSession::State s)
 void Controller::onVideoFocus(bool focused)
 {
     if (focused && !m_video->isRunning()) {
+        const coachman::ChannelInfo *input = m_session ? m_session->discovery().inputChannel() : nullptr;
+        const QSize touch = input ? QSize(int(input->touchWidth), int(input->touchHeight)) : QSize();
+        const QSize margin(int(m_videoConfig.marginWidth), int(m_videoConfig.marginHeight));
+        m_screen->setDisplay(QSize(m_videoConfig.width(), m_videoConfig.height()), margin, touch);
+        log(QStringLiteral("Car screen: margins %1x%2, touch %3x%4, %5 dpi")
+                .arg(margin.width()).arg(margin.height()).arg(touch.width()).arg(touch.height()).arg(m_videoConfig.dpi));
+        m_media->refreshPosition();
         QString err;
         if (m_video->start(m_videoConfig.width(), m_videoConfig.height(), m_videoConfig.framesPerSecond(), &err))
             log(QStringLiteral("Encoding %1x%2").arg(m_videoConfig.width()).arg(m_videoConfig.height()));
@@ -911,6 +977,7 @@ void Controller::endSession()
 {
     m_video->stop();
     m_session.reset();
+    keepAwake(false);
     m_transport = Transport::None;
     emit statusChanged();
 }
@@ -922,14 +989,21 @@ void Controller::stop()
         if (m_transport == Transport::Tcp)
             m_socket->flush();
     }
-    if (m_transport == Transport::Usb)
-        m_usb->closeData(); // the car is then asked to start over; turn Wired off to stop for good
+    if (m_transport == Transport::Usb) {
+        m_usb->hold(); // or the car would start over at once
+        m_usb->closeData();
+    }
     m_socket->abort();
     m_wifiJoiner->cancel();
     m_bt->close();
     m_bootstrap.reset();
     endSession();
     setStatus(haveCertificate() ? QStringLiteral("Ready") : QStringLiteral("Add a phone certificate in Settings"), false);
+}
+
+void Controller::resumeWired()
+{
+    m_usb->resume();
 }
 
 bool Controller::wirelessAvailable() const

@@ -133,6 +133,7 @@ struct Rig
     Loopback link;
     std::vector<std::string> phoneLog, huLog;
     std::vector<TouchEvent> touches;
+    std::vector<KeyEvent> keys;
     bool focused = false;
     VideoConfig configured;
     std::string failure;
@@ -149,6 +150,7 @@ struct Rig
                     [this](const VideoConfig &vc) { configured = vc; },
                     [this](bool f) { focused = f; },
                     [this](const TouchEvent &ev) { touches.push_back(ev); },
+                    [this](const KeyEvent &ev) { keys.push_back(ev); },
                     [this](const std::string &why) { failure = why; },
                 }),
           hu(FakeHeadUnit::Options{certs().huCert, certs().huKey, reject, 2, kRes720p, wait},
@@ -629,7 +631,13 @@ static void runFullSession(size_t chunk)
     if (!rig.touches.empty())
         CHECK(rig.touches[0].points.size() == 1 && rig.touches[0].points[0].x == 400 && rig.touches[0].points[0].y == 240);
 
-    rig.hu.setFocus(false);
+    rig.hu.sendKey(87, true); // MEDIA_NEXT on the steering wheel
+    rig.hu.sendKey(87, false);
+    rig.link.pump(rig.phone, rig.hu);
+    CHECK(rig.keys.size() == 2 && rig.keys[0].code == 87 && rig.keys[0].down && !rig.keys[1].down);
+    CHECK(rig.touches.size() == 1); // a key is not a touch
+
+    rig.phone.requestCarScreen();
     rig.link.pump(rig.phone, rig.hu);
     CHECK(!rig.focused);
     CHECK(!rig.phone.canSendVideo());

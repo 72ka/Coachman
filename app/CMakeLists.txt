@@ -1,7 +1,6 @@
 find_package(Qt5 REQUIRED COMPONENTS Core Gui Qml Quick Network DBus)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(SAILFISHAPP REQUIRED IMPORTED_TARGET sailfishapp)
-pkg_check_modules(GST REQUIRED IMPORTED_TARGET gstreamer-1.0 gstreamer-app-1.0 gstreamer-video-1.0)
 
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
@@ -11,6 +10,7 @@ add_executable(harbour-coachman
     src/main.cpp
     src/Controller.cpp
     src/BluetoothLink.cpp
+    src/MediaPlayer.cpp
     src/VideoSource.cpp
     src/WifiJoiner.cpp
     src/UsbLink.cpp
@@ -23,8 +23,9 @@ target_compile_definitions(harbour-coachman PRIVATE
 target_link_libraries(harbour-coachman PRIVATE
     coachman-core
     coachman-encoder
+    coachman-carui
     Qt5::Core Qt5::Gui Qt5::Qml Qt5::Quick Qt5::Network Qt5::DBus
-    PkgConfig::SAILFISHAPP PkgConfig::GST
+    PkgConfig::SAILFISHAPP
 )
 
 install(TARGETS harbour-coachman RUNTIME DESTINATION bin)

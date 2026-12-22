@@ -53,6 +53,15 @@ elseif(COACHMAN_BUILD_APP)
     message(FATAL_ERROR "Run tools/fetch-openh264.sh first: the app needs the H.264 encoder")
 endif()
 
+# The picture for the car's screen; its tests need Qt on the PC, and are skipped without.
+find_package(Qt5 QUIET COMPONENTS Core Gui Network DBus)
+if(Qt5_FOUND)
+    add_library(coachman-carui STATIC carui/CarScreen.cpp carui/CarScreen.h)
+    target_include_directories(coachman-carui PUBLIC carui)
+    target_link_libraries(coachman-carui PUBLIC Qt5::Core Qt5::Gui)
+    set_target_properties(coachman-carui PROPERTIES AUTOMOC ON POSITION_INDEPENDENT_CODE ON)
+endif()
+
 if(COACHMAN_BUILD_USBD OR COACHMAN_BUILD_TESTS)
     add_library(coachman-relay STATIC tools/usbd/Relay.cpp tools/usbd/Gadget.cpp)
     target_include_directories(coachman-relay PUBLIC tools/usbd)
@@ -83,6 +92,16 @@ if(COACHMAN_BUILD_TESTS)
         add_executable(coachman-encoder-test tests/test_encoder.cpp)
         target_link_libraries(coachman-encoder-test PRIVATE coachman-encoder)
         add_test(NAME coachman-encoder-test COMMAND coachman-encoder-test encoded.h264)
+    endif()
+    if(TARGET coachman-encoder AND TARGET coachman-carui)
+        add_executable(coachman-carui-test tests/test_carui.cpp app/src/VideoSource.cpp app/src/VideoSource.h
+                       app/src/MediaPlayer.cpp app/src/MediaPlayer.h)
+        target_include_directories(coachman-carui-test PRIVATE app/src)
+        target_link_libraries(coachman-carui-test PRIVATE coachman-encoder coachman-carui Qt5::Network Qt5::DBus)
+        set_target_properties(coachman-carui-test PROPERTIES AUTOMOC ON)
+        add_test(NAME coachman-carui-test COMMAND dbus-run-session -- $<TARGET_FILE:coachman-carui-test> screens)
+        set_tests_properties(coachman-carui-test PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;ASAN_OPTIONS=detect_leaks=0")
     endif()
 endif()
 

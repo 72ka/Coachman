@@ -1,18 +1,39 @@
 // Coachman — Android Auto projection for Sailfish OS
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Produces the H.264 stream for the car screen. For the first milestone this
-// is a moving GStreamer test pattern; later it will be the Coachman car UI
-// rendered off-screen.
+// Produces the H.264 stream for the car's screen: has the picture painted when
+// it changed, and encodes it on a thread of its own. One picture is in the works
+// at a time, and none while the car is behind, so what it shows stays current.
 #pragma once
 
 #include "H264Encoder.h"
+#include "I420.h"
 
 #include <QByteArray>
+#include <QElapsedTimer>
+#include <QImage>
 #include <QObject>
 #include <QString>
+#include <QThread>
 
-typedef struct _GstElement GstElement;
+#include <functional>
+
+class QTimer;
+
+class EncoderWorker : public QObject
+{
+    Q_OBJECT
+public:
+    coachman::H264Encoder encoder;
+    coachman::I420Picture picture;
+    int run = 0; // tells this stream's pictures from an earlier one's
+
+public slots:
+    void encode(const QImage &image, qint64 ptsUs);
+
+signals:
+    void encoded(int run, const QByteArray &data, qint64 ptsUs);
+};
 
 class VideoSource : public QObject
 {
@@ -21,21 +42,37 @@ public:
     explicit VideoSource(QObject *parent = nullptr);
     ~VideoSource();
 
+    // paint: draws into a Format_RGB32 image. ready: whether the car can take a picture now.
+    void setPainter(std::function<void(QImage *)> paint) { m_paint = std::move(paint); }
+    void setReady(std::function<bool()> ready) { m_ready = std::move(ready); }
+
     bool start(int width, int height, int fps, QString *error);
     void stop();
-    bool isRunning() const { return m_pipeline != nullptr; }
-    QString takeError(); // an error since the last call, if any
-    void requestKeyframe();
+    bool isRunning() const { return m_running; }
+    void requestKeyframe() { m_worker.encoder.requestKeyframe(); }
 
-    // Called on a GStreamer thread.
-    void encode(const uint8_t *const planes[3], const int strides[3], qint64 ptsUs);
+public slots:
+    void update() { m_dirty = true; } // the picture changed
 
 signals:
-    // Delivered on the GStreamer thread; connect with Qt::QueuedConnection.
     void accessUnit(const QByteArray &data, qint64 ptsUs);
 
+private slots:
+    void onEncoded(int run, const QByteArray &data, qint64 ptsUs);
+
 private:
-    GstElement *m_pipeline = nullptr;
-    GstElement *m_sink = nullptr;
-    coachman::H264Encoder m_encoder;
+    void onTimer();
+
+    std::function<void(QImage *)> m_paint;
+    std::function<bool()> m_ready;
+    QThread m_thread;
+    EncoderWorker m_worker;
+    QTimer *m_timer;
+    QElapsedTimer m_clock;
+    QImage m_image;
+    qint64 m_lastMs = 0;
+    int m_run = 0;
+    bool m_running = false;
+    bool m_dirty = false;
+    bool m_busy = false;
 };

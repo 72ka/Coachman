@@ -487,6 +487,9 @@ void PhoneSession::handleInput(const Message &m)
         bool hasTouch = false;
         if (parseInputEvent(m.body(), m.bodySize(), ev, hasTouch) && hasTouch && m_cb.touch)
             m_cb.touch(ev);
+        if (m_cb.key)
+            for (const KeyEvent &k : parseKeyEvents(m.body(), m.bodySize()))
+                m_cb.key(k);
         break;
     }
     case InputMsg::BindingResponse:
@@ -522,6 +525,15 @@ bool PhoneSession::sendVideoFrame(uint64_t timestampUs, const Bytes &accessUnit)
     send(Message(uint8_t(m_videoChannel), AvMsg::MediaWithTimestamp, false, true, body));
     ++m_unacked;
     return m_state == State::Streaming;
+}
+
+void PhoneSession::requestCarScreen()
+{
+    if (m_state != State::Streaming)
+        return;
+    PbWriter focus;
+    focus.uint(2, kFocusNative).uint(3, 0);
+    send(Message(uint8_t(m_videoChannel), AvMsg::VideoFocusRequest, false, true, focus.data()));
 }
 
 void PhoneSession::requestShutdown()

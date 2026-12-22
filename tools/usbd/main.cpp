@@ -10,9 +10,11 @@
 //
 //   /run/coachman/usbd.ctl   line commands from the app:
 //                              enable [direct|switch] | disable | status | probe
+//                              hold (after this session, ignore the car until it is
+//                              unplugged) | resume
 //                              wifi-on | wifi-join <connman service> <hex passphrase>
 //                            replies/events:
-//                              state <idle|waiting|connected|error> <detail>
+//                              state <idle|waiting|connected|error|stopped> <detail>
 //                              log <text>
 //                              wifi ok | wifi error <text>
 //                              probe <line> ... probe-end
@@ -215,7 +217,7 @@ public:
     int run();
 
 private:
-    enum class State { Idle, Waiting, Connected, Error };
+    enum class State { Idle, Waiting, Connected, Error, Stopped };
 
     void send(const std::string &line);
     void log(const std::string &text);
@@ -239,6 +241,8 @@ private:
     void acceptData();
     void checkRelay();
     void watchLink();
+    void hold();
+    bool asAccessory() const { return m_watch.accessoryIds() && !(m_hold && m_canSwitch); }
     const char *identity() const { return m_watch.accessoryIds() ? "an accessory" : "a phone"; }
     void pollAccessory();
 
@@ -263,6 +267,7 @@ private:
     bool m_switchMode = false;
     bool m_canSwitch = false; // the kernel passes us the car's accessory requests
     LinkWatch m_watch;
+    bool m_hold = false; // the user stopped: be a plain phone to the car until unplugged
 
     const std::string m_ffsDir = "/run/coachman/ffs";
     bool m_mounted = false;
@@ -291,7 +296,7 @@ void Daemon::log(const std::string &text)
 
 void Daemon::setState(State s, const std::string &detail)
 {
-    static const char *names[] = {"idle", "waiting", "connected", "error"};
+    static const char *names[] = {"idle", "waiting", "connected", "error", "stopped"};
     m_state = s;
     m_stateDetail = detail;
     std::fprintf(stderr, "state %s %s\n", names[int(s)], detail.c_str());
@@ -310,6 +315,7 @@ bool Daemon::allowed(int fd)
 bool Daemon::enable(bool switchMode)
 {
     disable();
+    m_hold = false;
     m_switchMode = switchMode;
     m_udc = gadget::firstUdc();
     if (m_udc.empty()) {
@@ -456,7 +462,7 @@ void Daemon::disable()
 
 void Daemon::linkUp()
 {
-    if (m_link)
+    if (m_link || m_hold)
         return;
     if (m_backend == "ffs") {
         m_ep1 = ::open((m_ffsDir + "/ep1").c_str(), O_WRONLY | O_CLOEXEC);
@@ -508,8 +514,8 @@ void Daemon::reenumerate()
     m_gadget.unbind();
     linkDown();
     if (m_backend == "ffs" && m_canSwitch)
-        m_gadget.setIds(m_watch.accessoryIds() ? aoa::kGoogleVendorId : (m_havePrevious ? m_previous.vendor : 0x2931),
-                        m_watch.accessoryIds() ? aoa::kAccessoryProductId : (m_havePrevious ? m_previous.product : 0x0a02));
+        m_gadget.setIds(asAccessory() ? aoa::kGoogleVendorId : (m_havePrevious ? m_previous.vendor : 0x2931),
+                        asAccessory() ? aoa::kAccessoryProductId : (m_havePrevious ? m_previous.product : 0x0a02));
     ::usleep(200 * 1000);
     std::string err;
     if (!m_gadget.bind(m_udc, err))
@@ -541,7 +547,7 @@ void Daemon::handleEp0()
             req.length = le16toh(e.u.setup.wLength);
             Bytes reply;
             char dummy = 0;
-            switch (m_aoa.onSetup(req, reply)) {
+            switch (m_hold ? aoa::RequestHandler::Action::Stall : m_aoa.onSetup(req, reply)) {
             case aoa::RequestHandler::Action::Reply:
                 if (::write(m_ep0, reply.data(), reply.size()) < 0)
                     log(std::string("ep0 reply: ") + std::strerror(errno));
@@ -632,10 +638,24 @@ void Daemon::checkRelay()
     std::fprintf(stderr, "relay ended (%zu bytes from car, %zu to car)\n", m_relay->bytesFromCar(), m_relay->bytesToCar());
     // The Android Auto session is over. Make the car start a new one.
     m_watch.sessionEnded(m_relay->bytesFromCar() > 0);
+    if (m_hold) {
+        hold();
+        return;
+    }
     if (!m_backend.empty())
         reenumerate();
     else
         linkDown();
+}
+
+void Daemon::hold()
+{
+    m_hold = true;
+    if (m_backend.empty() || m_state == State::Stopped)
+        return;
+    reenumerate();
+    if (m_state != State::Error)
+        setState(State::Stopped, "stopped until you unplug the phone or tap Connect again");
 }
 
 void Daemon::watchLink()
@@ -657,7 +677,10 @@ void Daemon::watchLink()
         log("the car still says nothing; unplug the phone, restart the car's screen and try again");
         break;
     case LinkWatch::Action::Unplugged:
+        m_hold = false;
         reenumerate(); // show the preferred identity again for the next plug-in
+        if (m_state == State::Stopped)
+            setState(State::Waiting, "plug the phone into the car");
         break;
     }
 }
@@ -666,10 +689,21 @@ void Daemon::handleControl(const std::string &line)
 {
     if (line.rfind("enable", 0) == 0) {
         enable(line.find("switch") != std::string::npos);
+    } else if (line == "hold") {
+        // The app closes its end next, which ends the relay once all it sent is out.
+        m_hold = true;
+        if (!m_relay)
+            hold();
+    } else if (line == "resume") {
+        if (m_hold && !m_backend.empty()) {
+            m_hold = false;
+            setState(State::Waiting, "reconnecting to the car");
+            reenumerate();
+        }
     } else if (line == "disable") {
         disable();
     } else if (line == "status") {
-        static const char *names[] = {"idle", "waiting", "connected", "error"};
+        static const char *names[] = {"idle", "waiting", "connected", "error", "stopped"};
         send(std::string("state ") + names[int(m_state)] + " " + m_stateDetail);
     } else if (line == "probe") {
         for (const auto &l : probe())

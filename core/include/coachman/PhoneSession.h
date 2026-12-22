@@ -65,6 +65,7 @@ public:
         std::function<void(const VideoConfig &)> videoConfigured; // start preparing the encoder
         std::function<void(bool focused)> videoFocus;        // stream while focused
         std::function<void(const TouchEvent &)> touch;
+        std::function<void(const KeyEvent &)> key;
         std::function<void(const std::string &)> failed;
     };
 
@@ -80,6 +81,7 @@ public:
     bool sendVideoFrame(uint64_t timestampUs, const Bytes &accessUnit);
     bool canSendVideo() const;
     void requestShutdown();
+    void requestCarScreen(); // asks the car to show its own screen; the session goes on
 
     State state() const { return m_state; }
     static const char *stateName(State s);

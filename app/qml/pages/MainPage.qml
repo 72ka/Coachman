@@ -75,6 +75,13 @@ Page {
                 onClicked: coachman.wiredEnabled = !coachman.wiredEnabled
             }
 
+            Button {
+                anchors.horizontalCenter: parent.horizontalCenter
+                visible: coachman.wiredState === "stopped" || coachman.busy || coachman.streaming
+                text: coachman.wiredState === "stopped" ? "Connect again" : "Stop"
+                onClicked: coachman.wiredState === "stopped" ? coachman.resumeWired() : coachman.stop()
+            }
+
             DetailItem {
                 label: "Head unit"
                 value: coachman.headUnit

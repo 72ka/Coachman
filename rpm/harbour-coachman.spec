@@ -9,20 +9,17 @@ Source0:    %{name}-%{version}.tar.gz
 BuildRequires:  cmake >= 3.6
 BuildRequires:  pkgconfig(sailfishapp) >= 1.0.2
 BuildRequires:  pkgconfig(Qt5Core)
+BuildRequires:  pkgconfig(Qt5Gui)
 BuildRequires:  pkgconfig(Qt5Qml)
 BuildRequires:  pkgconfig(Qt5Quick)
 BuildRequires:  pkgconfig(Qt5Network)
 BuildRequires:  pkgconfig(Qt5DBus)
-BuildRequires:  pkgconfig(gstreamer-1.0)
-BuildRequires:  pkgconfig(gstreamer-app-1.0)
-BuildRequires:  pkgconfig(gstreamer-video-1.0)
 BuildRequires:  pkgconfig(openssl)
 
 Requires:   sailfishsilica-qt5 >= 0.10.9
 Requires(post): systemd
 Requires(preun): systemd
 Requires(postun): systemd
-Requires:   gstreamer1.0-plugins-base
 # H.264 encoding is built in (OpenH264, fetched by tools/fetch-openh264.sh before the build).
 
 %description

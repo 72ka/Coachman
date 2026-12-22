@@ -85,6 +85,16 @@ struct TouchEvent
     std::vector<TouchPoint> points;
 };
 
+// A steering-wheel or knob button, as an Android keycode.
+struct KeyEvent
+{
+    uint32_t code = 0;
+    bool down = false;
+};
+
+std::vector<KeyEvent> parseKeyEvents(const uint8_t *data, size_t size); // from an input event
+Bytes encodeKeyInputEvent(const KeyEvent &ev); // used by the test head unit
+
 bool parseInputEvent(const uint8_t *data, size_t size, TouchEvent &out, bool &hasTouch);
 Bytes encodeTouchInputEvent(const TouchEvent &ev); // used by the test head unit
 

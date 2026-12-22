@@ -19,6 +19,8 @@
 
 class QTimer;
 class BluetoothLink;
+class CarScreen;
+class MediaPlayer;
 class QNetworkAccessManager;
 class QTcpSocket;
 class UsbLink;
@@ -94,6 +96,7 @@ public:
     Q_INVOKABLE void connectDirect(const QString &host, int port);
     Q_INVOKABLE void continueAfterManualWifi(); // the user joined the car's Wi-Fi by hand
     Q_INVOKABLE void stop();
+    Q_INVOKABLE void resumeWired(); // after stop(), without unplugging
     // Copies the log to a dated file in Documents; returns its name, or "" on failure.
     Q_INVOKABLE QString saveLog();
     Q_INVOKABLE bool generateTestCertificate();
@@ -152,6 +155,8 @@ private:
     void endSession();
     void onSessionState(coachman::PhoneSession::State s);
     void onVideoFocus(bool focused);
+    void onTouch(const coachman::TouchEvent &ev);
+    void keepAwake(bool on);
 
     QSettings m_settings;
     QFile m_logFile;
@@ -162,6 +167,8 @@ private:
     VideoSource *m_video;
     UsbLink *m_usb;
     QNetworkAccessManager *m_net = nullptr;
+    CarScreen *m_screen;
+    MediaPlayer *m_media; // uses m_net, so it comes after it
     Transport m_transport = Transport::None;
 
     std::unique_ptr<coachman::WirelessBootstrap> m_bootstrap;
@@ -178,4 +185,6 @@ private:
     bool m_needKeyframe = true;
     int m_framesSent = 0;
     int m_framesDropped = 0;
+    int m_ticks = 0;
+    bool m_awake = false;
 };

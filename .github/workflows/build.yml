@@ -23,7 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install build tools
-        run: sudo apt-get update && sudo apt-get install -y cmake g++ libssl-dev ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y cmake g++ libssl-dev ffmpeg qtbase5-dev dbus fonts-dejavu-core
       - name: Fetch the H.264 encoder
         run: tools/fetch-openh264.sh
       - name: Build with sanitizers
@@ -33,12 +33,20 @@ jobs:
           cmake --build build -j"$(nproc)"
       - name: Run tests
         run: ctest --test-dir build --output-on-failure
+      - uses: actions/upload-artifact@v4
+        with:
+          name: car-screens
+          path: build/screens/*.png
       - name: Decode what the app's encoder makes
         run: |
           frames=$(ffprobe -v error -count_frames -select_streams v:0 \
                    -show_entries stream=nb_read_frames -of csv=p=0 build/encoded.h264)
           echo "decoded $frames frames"
           test "$frames" -eq 90
+          frames=$(ffprobe -v error -count_frames -select_streams v:0 \
+                   -show_entries stream=nb_read_frames -of csv=p=0 build/screens/screen.h264)
+          echo "decoded $frames frames of the car screen"
+          test "$frames" -gt 5
       - name: Fake head unit end-to-end over TCP
         run: |
           ffmpeg -loglevel error -f lavfi -i testsrc=size=800x480:rate=30 -t 3 -pix_fmt yuv420p \
@@ -130,6 +138,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: dist
+          pattern: "{pc-tools,rpm-*}"
           merge-multiple: true
       - name: Create the release
         env:

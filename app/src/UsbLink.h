@@ -21,6 +21,9 @@ public:
     // Turns wired mode on or off in the helper. switchMode: show up as the phone
     // first and switch when the car asks, instead of as an accessory right away.
     void setEnabled(bool enabled, bool switchMode);
+    // After this session, leave the car alone until it is unplugged or resume().
+    void hold() { sendCommand(QStringLiteral("hold")); }
+    void resume() { sendCommand(QStringLiteral("resume")); }
     void probe();
     // Asks the root helper to join a ConnMan Wi-Fi service, or with an empty path
     // to turn Wi-Fi on. False if the helper is not there. See wifiResult().

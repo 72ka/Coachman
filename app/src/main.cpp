@@ -4,8 +4,6 @@
 
 #include <sailfishapp.h>
 
-#include <gst/gst.h>
-
 #include <QGuiApplication>
 #include <QQmlContext>
 #include <QQuickView>
@@ -13,8 +11,6 @@
 
 int main(int argc, char *argv[])
 {
-    gst_init(&argc, &argv);
-
     QScopedPointer<QGuiApplication> app(SailfishApp::application(argc, argv));
     app->setOrganizationName(QStringLiteral("org.isaakrichards"));
     app->setApplicationName(QStringLiteral("harbour-coachman"));

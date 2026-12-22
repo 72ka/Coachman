@@ -181,7 +181,10 @@ void FakeHeadUnit::handle(Message &&m)
             break;
         }
         case AvMsg::VideoFocusRequest:
-            break; // focus is already granted after setup, like OpenAuto does
+            // Focus is already granted after setup, like OpenAuto does.
+            if (readVarintField(m.body(), m.bodySize(), 2, 1) == 2)
+                setFocus(false); // the phone gives the screen back
+            break;
         case AvMsg::StartIndication:
             m_stats.videoStarted = true;
             break;
@@ -240,6 +243,14 @@ void FakeHeadUnit::sendTouch(uint32_t x, uint32_t y, TouchEvent::Action action)
     ev.action = action;
     ev.points.push_back({x, y, 0});
     send(Message(kInputChannel, InputMsg::InputEvent, false, true, encodeTouchInputEvent(ev)));
+}
+
+void FakeHeadUnit::sendKey(uint32_t code, bool down)
+{
+    KeyEvent ev;
+    ev.code = code;
+    ev.down = down;
+    send(Message(kInputChannel, InputMsg::InputEvent, false, true, encodeKeyInputEvent(ev)));
 }
 
 void FakeHeadUnit::setFocus(bool focused)

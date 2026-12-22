@@ -59,6 +59,7 @@ public:
 
     void sendPing(int64_t timestamp);
     void sendTouch(uint32_t x, uint32_t y, TouchEvent::Action action);
+    void sendKey(uint32_t code, bool down);
     void setFocus(bool focused);
     void sendControlNotice(uint16_t id);
     void requestShutdown();
