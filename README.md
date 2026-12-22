@@ -107,6 +107,7 @@ USB cable:
 
 The app's log is also saved on the phone as `~/Documents/coachman-log.txt` (the run before it
 as `coachman-log-previous.txt`), and the pulley menu has **Copy log**.
+**Save log** keeps a dated copy in Documents that later runs do not overwrite.
 
 ## The certificate question
 

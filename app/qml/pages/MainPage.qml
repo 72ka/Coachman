@@ -108,6 +108,25 @@ Page {
             }
 
             SectionHeader { text: "Log" }
+
+            Button {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: "Save log"
+                onClicked: {
+                    var name = coachman.saveLog()
+                    savedLabel.text = name.length ? "Saved in Documents as " + name : "Could not save the log"
+                }
+            }
+            Label {
+                id: savedLabel
+                x: Theme.horizontalPageMargin
+                width: list.width - 2 * Theme.horizontalPageMargin
+                visible: text.length > 0
+                wrapMode: Text.Wrap
+                horizontalAlignment: Text.AlignHCenter
+                font.pixelSize: Theme.fontSizeExtraSmall
+                color: Theme.secondaryHighlightColor
+            }
         }
 
         delegate: Label {

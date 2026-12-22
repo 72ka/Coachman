@@ -147,6 +147,20 @@ void Controller::openLogFile()
     m_logFile.open(QIODevice::WriteOnly | QIODevice::Truncate);
 }
 
+QString Controller::saveLog()
+{
+    const QString name = QStringLiteral("coachman-log-")
+                         + QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd-HHmmss"))
+                         + QStringLiteral(".txt");
+    m_logFile.flush();
+    const QString dir = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    if (!m_logFile.isOpen() || !QFile::copy(m_logFile.fileName(), dir + QLatin1Char('/') + name)) {
+        log(QStringLiteral("Could not save the log to ") + dir);
+        return QString();
+    }
+    return name;
+}
+
 QString Controller::instanceId()
 {
     QString id = m_settings.value(QStringLiteral("instanceId")).toString();

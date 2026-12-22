@@ -91,6 +91,8 @@ public:
     Q_INVOKABLE void connectDirect(const QString &host, int port);
     Q_INVOKABLE void continueAfterManualWifi(); // the user joined the car's Wi-Fi by hand
     Q_INVOKABLE void stop();
+    // Copies the log to a dated file in Documents; returns its name, or "" on failure.
+    Q_INVOKABLE QString saveLog();
     Q_INVOKABLE bool generateTestCertificate();
     // Downloads a certificate (and key, or a combined PEM if keyUrl is empty) the user points at.
     Q_INVOKABLE void downloadCertificate(const QString &certUrl, const QString &keyUrl);
