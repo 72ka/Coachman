@@ -5,6 +5,7 @@
 #include "BluetoothLink.h"
 #include "CarScreen.h"
 #include "MediaPlayer.h"
+#include "Navigator.h"
 #include "UsbLink.h"
 #include "VideoSource.h"
 #include "WifiJoiner.h"
@@ -20,6 +21,7 @@
 #include <QFileInfo>
 #include <QSaveFile>
 #include <QUrl>
+#include <QGeoPositionInfoSource>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QStandardPaths>
@@ -68,7 +70,9 @@ Controller::Controller(QObject *parent)
       m_usb(new UsbLink(this)),
       m_net(new QNetworkAccessManager(this)),
       m_screen(new CarScreen(this)),
-      m_media(new MediaPlayer(QDBusConnection::sessionBus(), m_net, QStringLiteral("com.maxrave.simpmusic"), this))
+      m_media(new MediaPlayer(QDBusConnection::sessionBus(), m_net, QStringLiteral("com.maxrave.simpmusic"), this)),
+      m_navigator(new Navigator(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/tiles"),
+                                m_net, &m_settings, this))
 {
     openLogFile();
     log(QStringLiteral("Coachman " COACHMAN_VERSION "; wired %1, show up as %2; wireless %3")
@@ -129,6 +133,8 @@ Controller::Controller(QObject *parent)
     connect(m_media, &MediaPlayer::artChanged, m_screen, &CarScreen::setArt);
     connect(m_media, &MediaPlayer::logLine, this, &Controller::log);
     m_screen->setNowPlaying(m_media->nowPlaying());
+    m_screen->setNavigator(m_navigator);
+    connect(m_navigator, &Navigator::logLine, this, &Controller::log);
 
     connect(m_usb, &UsbLink::stateChanged, this, &Controller::wiredStateChanged);
     connect(m_usb, &UsbLink::logLine, this, &Controller::log);
@@ -843,6 +849,7 @@ void Controller::startSession(Transport transport)
     m_session.reset(new PhoneSession(cfg, cb));
     m_session->start();
     keepAwake(true);
+    updateGps();
 }
 
 void Controller::onTouch(const coachman::TouchEvent &ev)
@@ -861,6 +868,47 @@ void Controller::onTouch(const coachman::TouchEvent &ev)
     case Action::Release: m_screen->touch(CarScreen::Touch::Up, int(p.x), int(p.y)); break;
     default: m_screen->touch(CarScreen::Touch::Cancel, int(p.x), int(p.y)); break; // a second finger
     }
+}
+
+void Controller::setMapPageOpen(bool open)
+{
+    m_mapPageOpen = open;
+    updateGps();
+}
+
+void Controller::updateGps()
+{
+    const bool want = m_mapPageOpen || m_session;
+    if (want == m_gpsOn)
+        return;
+    m_gpsOn = want;
+    if (!m_gps) {
+        m_gps = QGeoPositionInfoSource::createDefaultSource(this);
+        if (!m_gps) {
+            log(QStringLiteral("Map: this phone offers no positions"));
+            return;
+        }
+        m_gps->setUpdateInterval(1000);
+        connect(m_gps, &QGeoPositionInfoSource::positionUpdated, this, [this](const QGeoPositionInfo &info) {
+            const QGeoCoordinate c = info.coordinate();
+            if (!c.isValid())
+                return;
+            const auto value = [&](QGeoPositionInfo::Attribute a, double missing) {
+                return info.hasAttribute(a) && info.attribute(a) == info.attribute(a) ? info.attribute(a) : missing;
+            };
+            m_navigator->setPosition(c.latitude(), c.longitude(), value(QGeoPositionInfo::HorizontalAccuracy, 30),
+                                     value(QGeoPositionInfo::Direction, -1), value(QGeoPositionInfo::GroundSpeed, -1));
+        });
+        connect(m_gps, static_cast<void (QGeoPositionInfoSource::*)(QGeoPositionInfoSource::Error)>(
+                           &QGeoPositionInfoSource::error),
+                this, [this](QGeoPositionInfoSource::Error e) {
+                    log(QStringLiteral("Map: no positions (error %1); is Location on in Sailfish's settings?").arg(int(e)));
+                });
+    }
+    if (want)
+        m_gps->startUpdates();
+    else
+        m_gps->stopUpdates();
 }
 
 // Asks MCE, Sailfish's power manager, not to suspend the phone with its display off.
@@ -979,6 +1027,7 @@ void Controller::endSession()
     m_video->stop();
     m_session.reset();
     keepAwake(false);
+    updateGps();
     m_transport = Transport::None;
     emit statusChanged();
 }

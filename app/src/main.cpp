@@ -1,6 +1,7 @@
 // Coachman — Android Auto projection for Sailfish OS
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "Controller.h"
+#include "Navigator.h"
 
 #include <sailfishapp.h>
 
@@ -18,6 +19,7 @@ int main(int argc, char *argv[])
     Controller controller;
     QScopedPointer<QQuickView> view(SailfishApp::createView());
     view->rootContext()->setContextProperty(QStringLiteral("coachman"), &controller);
+    view->rootContext()->setContextProperty(QStringLiteral("navigator"), controller.navigator());
     view->setSource(SailfishApp::pathToMainQml());
     view->show();
     return app->exec();

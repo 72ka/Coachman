@@ -14,6 +14,7 @@ BuildRequires:  pkgconfig(Qt5Qml)
 BuildRequires:  pkgconfig(Qt5Quick)
 BuildRequires:  pkgconfig(Qt5Network)
 BuildRequires:  pkgconfig(Qt5DBus)
+BuildRequires:  pkgconfig(Qt5Positioning)
 BuildRequires:  pkgconfig(openssl)
 
 Requires:   sailfishsilica-qt5 >= 0.10.9

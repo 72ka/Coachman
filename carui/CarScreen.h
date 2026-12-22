@@ -6,6 +6,8 @@
 // runs in the tests on a PC.
 #pragma once
 
+#include "Navigator.h"
+
 #include <QElapsedTimer>
 #include <QImage>
 #include <QObject>
@@ -14,6 +16,7 @@
 #include <QVector>
 
 class QPainter;
+class QTimer;
 
 struct NowPlaying
 {
@@ -38,9 +41,13 @@ class CarScreen : public QObject
 {
     Q_OBJECT
 public:
-    enum class Page { Home, Music };
+    enum class Page { Home, Maps, Places, Music };
     enum class Touch { Down, Move, Up, Cancel };
-    enum Button { None, NavHome, NavMusic, NavCar, OpenMusic, Previous, PlayPause, Next };
+    enum Button {
+        None, NavHome, NavMaps, NavMusic, NavCar, OpenMusic, Previous, PlayPause, Next,
+        ZoomIn, ZoomOut, Recenter, WhereTo, EndRoute, BackToMap,
+        Place0, Place1, Place2, Place3, Place4 // must stay in a row
+    };
 
     explicit CarScreen(QObject *parent = nullptr);
 
@@ -49,6 +56,7 @@ public:
     void setDisplay(const QSize &video, const QSize &margin, const QSize &touch);
     void setNowPlaying(const NowPlaying &np);
     void setArt(const QImage &art);
+    void setNavigator(Navigator *navigator); // without one there is no map
 
     void paint(QImage *image); // image: video size, Format_RGB32
     void touch(Touch phase, int x, int y);
@@ -84,6 +92,12 @@ private:
     void paintRail(QPainter &p);
     void paintHome(QPainter &p);
     void paintMusic(QPainter &p);
+    void paintMaps(QImage *image);
+    void paintPlaces(QPainter &p);
+    void paintTurn(QPainter &p, const QRectF &r, RouteStep::Turn turn);
+    int paintWrapped(QPainter &p, const QRectF &r, const QString &text, qreal size, const QColor &color, int lines);
+    QRectF mapArea() const;
+    bool navigating() const { return m_navigator && m_navigator->navigating(); }
     QString headline() const;
     QString subline() const;
     void paintArt(QPainter &p, const QRectF &r);
@@ -104,4 +118,8 @@ private:
     QImage m_art;
     QImage m_scaledArt;
     int m_minute = -1;
+    Navigator *m_navigator = nullptr;
+    QTimer *m_frame;       // paints a moving map
+    bool m_panning = false;
+    QPointF m_panFrom;
 };

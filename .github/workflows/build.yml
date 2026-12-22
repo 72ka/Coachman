@@ -23,7 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install build tools
-        run: sudo apt-get update && sudo apt-get install -y cmake g++ libssl-dev ffmpeg qtbase5-dev dbus fonts-dejavu-core
+        run: sudo apt-get update && sudo apt-get install -y cmake g++ libssl-dev ffmpeg qtbase5-dev qtpositioning5-dev dbus fonts-dejavu-core
       - name: Fetch the H.264 encoder
         run: tools/fetch-openh264.sh
       - name: Build with sanitizers

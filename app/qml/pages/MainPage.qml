@@ -16,6 +16,10 @@ Page {
                 onClicked: pageStack.push(Qt.resolvedUrl("SettingsPage.qml"))
             }
             MenuItem {
+                text: "Maps"
+                onClicked: pageStack.push(Qt.resolvedUrl("MapsPage.qml"))
+            }
+            MenuItem {
                 text: "Copy log"
                 onClicked: {
                     var lines = []
@@ -113,6 +117,12 @@ Page {
                 visible: coachman.wirelessAvailable && !coachman.busy && !coachman.streaming
                 text: "Connect to car"
                 onClicked: pageStack.push(Qt.resolvedUrl("CarPickerPage.qml"))
+            }
+
+            Button {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: "Maps"
+                onClicked: pageStack.push(Qt.resolvedUrl("MapsPage.qml"))
             }
 
             SectionHeader { text: "Log" }

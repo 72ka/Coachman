@@ -1,4 +1,4 @@
-find_package(Qt5 REQUIRED COMPONENTS Core Gui Qml Quick Network DBus)
+find_package(Qt5 REQUIRED COMPONENTS Core Gui Qml Quick Network DBus Positioning)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(SAILFISHAPP REQUIRED IMPORTED_TARGET sailfishapp)
 
@@ -25,7 +25,7 @@ target_link_libraries(harbour-coachman PRIVATE
     coachman-core
     coachman-encoder
     coachman-carui
-    Qt5::Core Qt5::Gui Qt5::Qml Qt5::Quick Qt5::Network Qt5::DBus
+    Qt5::Core Qt5::Gui Qt5::Qml Qt5::Quick Qt5::Network Qt5::DBus Qt5::Positioning
     PkgConfig::SAILFISHAPP
 )
 

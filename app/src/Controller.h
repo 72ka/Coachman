@@ -21,6 +21,8 @@ class QTimer;
 class BluetoothLink;
 class CarScreen;
 class MediaPlayer;
+class Navigator;
+class QGeoPositionInfoSource;
 class QNetworkAccessManager;
 class QTcpSocket;
 class UsbLink;
@@ -91,6 +93,10 @@ public:
     QString wiredState() const;
     QString wiredDetail() const;
 
+    Navigator *navigator() const { return m_navigator; }
+    // The phone's map page is open: use the GPS, which otherwise runs only in the car.
+    Q_INVOKABLE void setMapPageOpen(bool open);
+
     Q_INVOKABLE QVariantList pairedDevices() const;
     Q_INVOKABLE void connectWireless(const QString &devicePath);
     Q_INVOKABLE void connectDirect(const QString &host, int port);
@@ -157,6 +163,7 @@ private:
     void onVideoFocus(bool focused);
     void onTouch(const coachman::TouchEvent &ev);
     void keepAwake(bool on);
+    void updateGps();
 
     QSettings m_settings;
     QFile m_logFile;
@@ -169,6 +176,10 @@ private:
     QNetworkAccessManager *m_net = nullptr;
     CarScreen *m_screen;
     MediaPlayer *m_media; // uses m_net, so it comes after it
+    Navigator *m_navigator; // so does this
+    QGeoPositionInfoSource *m_gps = nullptr;
+    bool m_mapPageOpen = false;
+    bool m_gpsOn = false;
     Transport m_transport = Transport::None;
 
     std::unique_ptr<coachman::WirelessBootstrap> m_bootstrap;

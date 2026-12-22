@@ -8,6 +8,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QRadialGradient>
+#include <QTimer>
 
 namespace {
 const QColor kText(0xf5, 0xf7, 0xfa);
@@ -52,8 +53,11 @@ bool NowPlaying::operator==(const NowPlaying &o) const
            && lengthMs == o.lengthMs && positionMs == o.positionMs;
 }
 
-CarScreen::CarScreen(QObject *parent) : QObject(parent)
+CarScreen::CarScreen(QObject *parent) : QObject(parent), m_frame(new QTimer(this))
 {
+    m_frame->setSingleShot(true);
+    m_frame->setInterval(45); // some 20 pictures a second
+    connect(m_frame, &QTimer::timeout, this, &CarScreen::changed);
     setDisplay(m_video, QSize(0, 0), QSize());
 }
 
@@ -89,6 +93,32 @@ void CarScreen::setArt(const QImage &art)
     m_art = art;
     m_scaledArt = QImage();
     emit changed();
+}
+
+void CarScreen::setNavigator(Navigator *navigator)
+{
+    m_navigator = navigator;
+    connect(navigator, &Navigator::changed, this, [this] {
+        if (m_page == Page::Maps) {
+            layout();
+            emit changed();
+        }
+    });
+    connect(navigator, &Navigator::placesChanged, this, [this] {
+        if (m_page == Page::Places) {
+            layout();
+            emit changed();
+        }
+    });
+    connect(navigator->map(), &MapView::changed, this, [this] {
+        if (m_page == Page::Maps)
+            emit changed();
+    });
+}
+
+QRectF CarScreen::mapArea() const
+{
+    return m_area.adjusted(u(104), 0, 0, 0);
 }
 
 void CarScreen::setPage(Page page)
@@ -129,10 +159,31 @@ void CarScreen::layout()
 {
     m_hits.clear();
     const QRectF &a = m_area;
-    const qreal third = a.height() / 3;
-    const Button nav[] = {NavHome, NavMusic, NavCar};
-    for (int i = 0; i < 3; ++i)
-        m_hits.append({nav[i], QRectF(a.left(), a.top() + i * third, u(104), third), true});
+    const qreal part = a.height() / 4;
+    const Button nav[] = {NavHome, NavMaps, NavMusic, NavCar};
+    for (int i = 0; i < 4; ++i)
+        m_hits.append({nav[i], QRectF(a.left(), a.top() + i * part, u(104), part), true});
+
+    if (m_page == Page::Maps && m_navigator) {
+        const QRectF m = mapArea();
+        m_hits.append({ZoomIn, QRectF(m.right() - u(84), m.top() + u(16), u(68), u(68)), true});
+        m_hits.append({ZoomOut, QRectF(m.right() - u(84), m.top() + u(96), u(68), u(68)), true});
+        if (!m_navigator->map()->following())
+            m_hits.append({Recenter, QRectF(m.right() - u(84), m.top() + u(176), u(68), u(68)), true});
+        if (navigating() || !m_navigator->destination().isEmpty())
+            m_hits.append({EndRoute, QRectF(m.left() + u(256), m.bottom() - u(92), u(60), u(76)), true});
+        else
+            m_hits.append({WhereTo, QRectF(m.left() + u(16), m.bottom() - u(92), u(250), u(76)), true});
+        return;
+    }
+    if (m_page == Page::Places && m_navigator) {
+        const QRectF m = mapArea();
+        m_hits.append({BackToMap, QRectF(m.left() + u(10), m.top() + u(8), u(72), u(64)), true});
+        const int count = qMin(5, m_navigator->places().size());
+        for (int i = 0; i < count; ++i)
+            m_hits.append({Button(Place0 + i), QRectF(m.left() + u(16), m.top() + u(78 + i * 79), m.width() - u(32), u(72)), true});
+        return;
+    }
 
     const bool on = m_np.available;
     const bool play = on || (m_np.canOpen && !m_np.opening);
@@ -179,6 +230,22 @@ void CarScreen::touch(Touch phase, int x, int y)
     const QPointF p(target.left() + x * target.width() / m_touchSize.width(),
                     target.top() + y * target.height() / m_touchSize.height());
     const Button before = m_pressInside ? m_pressed : None;
+    if (phase == Touch::Down)
+        m_panning = m_page == Page::Maps && m_navigator && mapArea().contains(p) && hit(p) == None;
+    if (m_panning) {
+        // A little play first, so that a tap does not let go of our position.
+        if (phase == Touch::Down)
+            m_panFrom = p;
+        else if (phase == Touch::Move
+                 && (!m_navigator->map()->following() || (p - m_panFrom).manhattanLength() > u(14))) {
+            m_navigator->map()->pan(p - m_panFrom);
+            m_panFrom = p;
+            layout();
+        }
+        if (phase == Touch::Up || phase == Touch::Cancel)
+            m_panning = false;
+        return;
+    }
     switch (phase) {
     case Touch::Down:
         m_pressed = hit(p);
@@ -208,6 +275,26 @@ void CarScreen::activate(Button b)
 {
     switch (b) {
     case NavHome: setPage(Page::Home); break;
+    case NavMaps: setPage(Page::Maps); break;
+    case WhereTo: setPage(Page::Places); break;
+    case BackToMap: setPage(Page::Maps); break;
+    case ZoomIn: m_navigator->map()->zoomBy(0.7); break;
+    case ZoomOut: m_navigator->map()->zoomBy(-0.7); break;
+    case Recenter:
+        m_navigator->map()->recenter();
+        layout();
+        break;
+    case EndRoute: m_navigator->stop(); break;
+    case Place0:
+    case Place1:
+    case Place2:
+    case Place3:
+    case Place4: {
+        const QVariantMap place = m_navigator->places().value(b - Place0).toMap();
+        setPage(Page::Maps);
+        m_navigator->go(place);
+        break;
+    }
     case NavMusic:
     case OpenMusic: setPage(Page::Music); break;
     case NavCar: emit showCar(); break;
@@ -249,15 +336,27 @@ bool CarScreen::key(int code, bool down)
 void CarScreen::paint(QImage *image)
 {
     m_minute = QTime::currentTime().minute();
+    const bool maps = m_page == Page::Maps && m_navigator;
+    if (maps)
+        paintMaps(image);
     QPainter p(image);
     p.setRenderHints(QPainter::Antialiasing | QPainter::TextAntialiasing | QPainter::SmoothPixmapTransform);
     QLinearGradient bg(0, 0, 0, m_video.height());
     bg.setColorAt(0, QColor(0x14, 0x1b, 0x28));
     bg.setColorAt(1, QColor(0x0b, 0x0f, 0x17));
+    if (maps) {
+        p.fillRect(QRectF(m_area.left(), m_area.top(), u(104), m_area.height()), bg);
+        paintRail(p);
+        return;
+    }
     p.fillRect(image->rect(), bg);
     paintRail(p);
     if (m_page == Page::Home)
         paintHome(p);
+    else if (m_page == Page::Places)
+        paintPlaces(p);
+    else if (m_page == Page::Maps)
+        paintText(p, mapArea(), tr("No map in this version"), 28, kDim, false, Qt::AlignCenter);
     else
         paintMusic(p);
 }
@@ -277,14 +376,15 @@ void CarScreen::paintRail(QPainter &p)
 {
     p.fillRect(QRectF(m_area.left(), m_area.top(), u(104), m_area.height()), QColor(0, 0, 0, 70));
     for (const Hit &h : m_hits) {
-        if (h.button != NavHome && h.button != NavMusic && h.button != NavCar)
+        if (h.button != NavHome && h.button != NavMaps && h.button != NavMusic && h.button != NavCar)
             continue;
         const bool current = (h.button == NavHome && m_page == Page::Home)
+                             || (h.button == NavMaps && (m_page == Page::Maps || m_page == Page::Places))
                              || (h.button == NavMusic && m_page == Page::Music);
         if (m_pressInside && m_pressed == h.button)
             p.fillRect(h.rect, kPressed);
         if (current)
-            p.fillRect(QRectF(h.rect.left(), h.rect.top() + u(24), u(5), h.rect.height() - u(48)), kBrass);
+            p.fillRect(QRectF(h.rect.left(), h.rect.top() + u(16), u(5), h.rect.height() - u(32)), kBrass);
         const QColor c = current ? kBrass : kDim;
         const QPointF o = h.rect.center() - QPointF(0, u(16));
         p.setPen(Qt::NoPen);
@@ -302,6 +402,13 @@ void CarScreen::paintRail(QPainter &p)
             path.lineTo(o + QPointF(-u(18), u(22)));
             path.lineTo(o + QPointF(-u(18), 0));
             path.lineTo(o + QPointF(-u(27), 0));
+            path.closeSubpath();
+            p.drawPath(path);
+        } else if (h.button == NavMaps) {
+            path.moveTo(o + QPointF(0, -u(26)));
+            path.lineTo(o + QPointF(u(21), u(24)));
+            path.lineTo(o + QPointF(0, u(13)));
+            path.lineTo(o + QPointF(-u(21), u(24)));
             path.closeSubpath();
             p.drawPath(path);
         } else if (h.button == NavMusic) {
@@ -336,7 +443,7 @@ void CarScreen::paintRail(QPainter &p)
             p.drawEllipse(o + QPointF(u(15), u(12)), u(6), u(6));
         }
         paintText(p, QRectF(h.rect.left(), o.y() + u(28), h.rect.width(), u(28)),
-                  h.button == NavHome ? tr("Home") : h.button == NavMusic ? tr("Music") : tr("Car"), 19, c, current,
+                  h.button == NavHome ? tr("Home") : h.button == NavMaps ? tr("Maps") : h.button == NavMusic ? tr("Music") : tr("Car"), 19, c, current,
                   Qt::AlignCenter);
     }
 }
@@ -426,6 +533,243 @@ void CarScreen::paintMusic(QPainter &p)
     paintControl(p, Previous);
     paintControl(p, PlayPause);
     paintControl(p, Next);
+}
+
+// Up to so many lines; returns how many it took.
+int CarScreen::paintWrapped(QPainter &p, const QRectF &r, const QString &text, qreal size, const QColor &color, int lines)
+{
+    QFont f = p.font();
+    f.setPixelSize(qMax(1, qRound(u(size))));
+    f.setBold(true);
+    const QFontMetricsF metrics(f);
+    QString rest = text;
+    int line = 0;
+    for (; line < lines && !rest.isEmpty(); ++line) {
+        int cut = rest.size();
+        if (line + 1 < lines)
+            while (cut > 0 && metrics.width(rest.left(cut)) > r.width())
+                cut = rest.left(cut).lastIndexOf(QLatin1Char(' '));
+        if (cut <= 0)
+            cut = rest.size();
+        paintText(p, QRectF(r.left(), r.top() + line * u(size * 1.25), r.width(), u(size * 1.25)), rest.left(cut), size,
+                  color, true);
+        rest = rest.mid(cut + 1);
+    }
+    return line;
+}
+
+void CarScreen::paintMaps(QImage *image)
+{
+    MapView *map = m_navigator->map();
+    const NavState nav = m_navigator->state();
+    const QRectF area = mapArea();
+    const bool panel = nav.active || !nav.message.isEmpty();
+    map->paint(image, area, area.adjusted(panel ? u(326) : u(16), u(10), -u(panel ? 24 : 96), -u(24)), m_unit);
+    if (map->moving())
+        m_frame->start();
+
+    QPainter p(image);
+    p.setRenderHints(QPainter::Antialiasing | QPainter::TextAntialiasing);
+    const QColor card(0x16, 0x1b, 0x24, 238), banner(0x06, 0x4a, 0x74, 245);
+    const auto round = [&](const QRectF &r, const QColor &c, qreal radius) {
+        p.setPen(Qt::NoPen);
+        p.setBrush(c);
+        p.drawRoundedRect(r, radius, radius);
+    };
+    const qreal left = area.left() + u(16);
+
+    if (nav.active) {
+        QRectF top(left, area.top() + u(16), u(300), u(nav.then.isEmpty() ? 178 : 232));
+        round(top, card, u(18));
+        QPainterPath shape;
+        shape.setFillRule(Qt::WindingFill);
+        const QRectF blue(top.left(), top.top(), top.width(), u(178));
+        shape.addRoundedRect(blue, u(18), u(18));
+        if (!nav.then.isEmpty())
+            shape.addRect(blue.adjusted(0, u(40), 0, 0));
+        p.setBrush(banner);
+        p.drawPath(shape);
+        paintTurn(p, QRectF(blue.left() + u(18), blue.top() + u(14), u(72), u(72)), nav.turn);
+        paintText(p, QRectF(blue.left() + u(106), blue.top() + u(14), blue.width() - u(118), u(72)), nav.distance, 46, kText, true);
+        paintWrapped(p, blue.adjusted(u(20), u(98), -u(14), 0), nav.text, 26, QColor(0xd6, 0xe8, 0xf7), 2);
+        if (!nav.then.isEmpty())
+            paintText(p, QRectF(blue.left() + u(20), blue.bottom(), blue.width() - u(32), u(54)),
+                      tr("Then: %1").arg(nav.then.left(1).toLower() + nav.then.mid(1)), 21, kDim);
+
+        const QRectF trip(left, area.bottom() - u(92), u(300), u(76));
+        round(trip, card, u(18));
+        paintText(p, QRectF(trip.left() + u(18), trip.top(), u(104), trip.height()), nav.minutes, 29, QColor(0x6f, 0xd0, 0x7c), true);
+        paintText(p, QRectF(trip.left() + u(126), trip.top() + u(8), u(114), u(32)), nav.arrival, 23, kText, true);
+        paintText(p, QRectF(trip.left() + u(126), trip.top() + u(38), u(114), u(30)), nav.left, 21, kDim);
+    } else if (!nav.message.isEmpty()) {
+        const QRectF box(left, area.top() + u(16), u(300), u(92));
+        round(box, card, u(18));
+        paintWrapped(p, box.adjusted(u(20), u(14), -u(14), 0), nav.message, 25, kText, 2);
+        if (!m_navigator->destination().isEmpty())
+            round(QRectF(left, area.bottom() - u(92), u(300), u(76)), card, u(18));
+        if (!m_navigator->destination().isEmpty())
+            paintText(p, QRectF(left + u(18), area.bottom() - u(92), u(216), u(76)), m_navigator->destination(), 24, kText, true);
+    } else if (!m_navigator->hasFix()) {
+        const QRectF box(left, area.top() + u(16), u(230), u(56));
+        round(box, card, u(28));
+        paintText(p, box, tr("Waiting for GPS"), 23, kDim, false, Qt::AlignCenter);
+    }
+
+    if (!nav.speed.isEmpty()) {
+        const QRectF box(area.right() - u(116), area.bottom() - u(66), u(100), u(48));
+        round(box, card, u(24));
+        paintText(p, box, nav.speed, 22, kText, true, Qt::AlignCenter);
+    }
+
+    for (const Hit &h : m_hits) {
+        const bool pressed = m_pressInside && m_pressed == h.button;
+        const QPointF c = h.rect.center();
+        QPen pen(kText, u(5), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+        switch (h.button) {
+        case ZoomIn:
+        case ZoomOut:
+        case Recenter:
+            round(h.rect, pressed ? kPressed : card, h.rect.width() / 2);
+            p.setPen(pen);
+            if (h.button != Recenter)
+                p.drawLine(c - QPointF(u(13), 0), c + QPointF(u(13), 0));
+            if (h.button == ZoomIn)
+                p.drawLine(c - QPointF(0, u(13)), c + QPointF(0, u(13)));
+            if (h.button == Recenter) {
+                p.setPen(Qt::NoPen);
+                p.setBrush(QColor(0x7f, 0xb4, 0xff));
+                QPainterPath arrow;
+                arrow.moveTo(c + QPointF(0, -u(18)));
+                arrow.lineTo(c + QPointF(u(14), u(15)));
+                arrow.lineTo(c + QPointF(0, u(8)));
+                arrow.lineTo(c + QPointF(-u(14), u(15)));
+                arrow.closeSubpath();
+                p.drawPath(arrow);
+            }
+            break;
+        case WhereTo: {
+            round(h.rect, pressed ? kPressed : card, h.rect.height() / 2);
+            p.setPen(QPen(kBrass, u(4), Qt::SolidLine, Qt::RoundCap));
+            p.setBrush(Qt::NoBrush);
+            const QPointF o(h.rect.left() + u(40), c.y() - u(3));
+            p.drawEllipse(o, u(11), u(11));
+            p.drawLine(o + QPointF(u(8), u(8)), o + QPointF(u(17), u(17)));
+            paintText(p, h.rect.adjusted(u(72), 0, -u(16), 0), tr("Where to?"), 28, kText, true);
+            break;
+        }
+        case EndRoute:
+            if (pressed)
+                round(h.rect, kPressed, u(18));
+            p.setPen(QPen(QColor(0xff, 0x8a, 0x80), u(5), Qt::SolidLine, Qt::RoundCap));
+            p.drawLine(c - QPointF(u(11), u(11)), c + QPointF(u(11), u(11)));
+            p.drawLine(c - QPointF(u(11), -u(11)), c + QPointF(u(11), -u(11)));
+            break;
+        default: break;
+        }
+    }
+    // The map's makers ask for this.
+    paintText(p, QRectF(area.right() - u(330), area.bottom() - u(18), u(324), u(17)),
+              QStringLiteral("© OpenStreetMap, OpenMapTiles"), 12, QColor(0xc3, 0xca, 0xd6, 170), false,
+              Qt::AlignRight | Qt::AlignVCenter);
+}
+
+void CarScreen::paintPlaces(QPainter &p)
+{
+    const QRectF m = mapArea();
+    const QRectF back = buttonRect(BackToMap);
+    const QPointF c = back.center();
+    if (m_pressInside && m_pressed == BackToMap) {
+        p.setPen(Qt::NoPen);
+        p.setBrush(kPressed);
+        p.drawRoundedRect(back, u(16), u(16));
+    }
+    p.setPen(QPen(kText, u(5), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p.drawLine(c + QPointF(u(7), -u(14)), c + QPointF(-u(7), 0));
+    p.drawLine(c + QPointF(-u(7), 0), c + QPointF(u(7), u(14)));
+    paintText(p, QRectF(back.right() + u(8), back.top(), u(400), back.height()), tr("Where to?"), 32, kText, true);
+
+    const QVariantList places = m_navigator->places();
+    if (places.isEmpty())
+        paintText(p, m, tr("Search for a place on the phone first"), 26, kDim, false, Qt::AlignCenter);
+    for (int i = 0; i < qMin(5, places.size()); ++i) {
+        const QVariantMap place = places[i].toMap();
+        const QString kind = place.value(QStringLiteral("kind")).toString();
+        const QRectF r = buttonRect(Button(Place0 + i));
+        p.setPen(Qt::NoPen);
+        p.setBrush(m_pressInside && m_pressed == Place0 + i ? kPressed : kPanel);
+        p.drawRoundedRect(r, u(16), u(16));
+        const QString name = place.value(QStringLiteral("name")).toString();
+        const QString detail = place.value(QStringLiteral("detail")).toString();
+        const bool named = kind == QLatin1String("home") || kind == QLatin1String("work");
+        p.setBrush(named ? kBrass : kFaint);
+        p.drawEllipse(QPointF(r.left() + u(34), r.center().y()), u(9), u(9));
+        const QRectF text = r.adjusted(u(66), u(7), -u(16), -u(7));
+        const bool two = named || !detail.isEmpty();
+        paintText(p, two ? QRectF(text.left(), text.top(), text.width(), u(32)) : text,
+                  !named ? name : kind == QLatin1String("home") ? tr("Home") : tr("Work"), 25, kText, true);
+        paintText(p, QRectF(text.left(), text.top() + u(31), text.width(), u(27)), named ? name : detail, 19, kDim);
+    }
+}
+
+void CarScreen::paintTurn(QPainter &p, const QRectF &r, RouteStep::Turn turn)
+{
+    using Turn = RouteStep::Turn;
+    const qreal s = r.width() / 72;
+    p.save();
+    p.translate(r.center());
+    p.scale(s, s);
+    p.setPen(QPen(kText, 9, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p.setBrush(Qt::NoBrush);
+    const auto head = [&](const QPointF &tip, qreal degrees) { // an arrowhead; 0 points up
+        p.save();
+        p.translate(tip);
+        p.rotate(degrees);
+        p.drawPolyline(QPolygonF({QPointF(-13, 13), QPointF(0, 0), QPointF(13, 13)}));
+        p.restore();
+    };
+    qreal angle = 0;
+    switch (turn) {
+    case Turn::SlightLeft: case Turn::KeepLeft: case Turn::RampLeft: angle = -40; break;
+    case Turn::Left: angle = -90; break;
+    case Turn::SharpLeft: angle = -135; break;
+    case Turn::SlightRight: case Turn::KeepRight: case Turn::RampRight: case Turn::Merge: angle = 40; break;
+    case Turn::Right: angle = 90; break;
+    case Turn::SharpRight: angle = 135; break;
+    default: break;
+    }
+    if (turn == Turn::Arrive) {
+        p.setPen(Qt::NoPen);
+        p.setBrush(kText);
+        QPainterPath pin;
+        pin.moveTo(0, 30);
+        pin.cubicTo(-6, 12, -21, 8, -21, -9);
+        pin.arcTo(QRectF(-21, -30, 42, 42), 180, -180);
+        pin.cubicTo(21, 8, 6, 12, 0, 30);
+        pin.addEllipse(QPointF(0, -9), 8, 8);
+        p.drawPath(pin);
+    } else if (turn == Turn::UTurn) {
+        QPainterPath path(QPointF(16, 30));
+        path.lineTo(16, -8);
+        path.arcTo(QRectF(-16, -24, 32, 32), 0, 180);
+        path.lineTo(-16, 20);
+        p.drawPath(path);
+        head(QPointF(-16, 22), 180);
+    } else if (turn == Turn::Roundabout) {
+        p.drawEllipse(QPointF(0, 2), 14, 14);
+        p.drawLine(QPointF(0, 32), QPointF(0, 18));
+        p.drawLine(QPointF(0, -13), QPointF(0, -28));
+        head(QPointF(0, -30), 0);
+    } else if (angle == 0) {
+        p.drawLine(QPointF(0, 30), QPointF(0, -28));
+        head(QPointF(0, -30), 0);
+    } else {
+        const qreal rad = qDegreesToRadians(angle);
+        const QPointF bend(angle < 0 ? 12 : -12, qAbs(angle) > 90 ? -18 : qAbs(angle) == 90 ? -10 : 2);
+        const QPointF tip = bend + QPointF(std::sin(rad), -std::cos(rad)) * 36;
+        p.drawPolyline(QPolygonF({QPointF(bend.x(), 30), bend, tip}));
+        head(tip, angle);
+    }
+    p.restore();
 }
 
 void CarScreen::paintArt(QPainter &p, const QRectF &r)

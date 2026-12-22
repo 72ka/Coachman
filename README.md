@@ -7,7 +7,8 @@ Android Auto does, with no Google software involved.
 
 > **Status: the first milestone is reached.** On 21 December 2026 a Commodore Callback 8020
 > put its picture on a 2023 Chevrolet Trailblazer's screen over USB. Coachman now shows a
-> home screen with music controls there. Sound, maps and calls come next.
+> home screen, a map with turn-by-turn directions and music controls there. Sound and calls
+> come next.
 >
 > **Wireless is disabled for now** while wired is being finished. The code is still built and
 > tested; configure with `-DCOACHMAN_WIRELESS=ON` to offer it in the app.
@@ -23,7 +24,8 @@ Android Auto does, with no Google software involved.
 | Wired USB: accessory protocol, FunctionFS descriptors, phone-side helper, relay | ✅ done; core and relay covered by tests |
 | Wired USB on the Callback itself | ✅ works in the car |
 | Car screen: clock, music controls (SimpMusic first, or any other MPRIS player), touch and steering-wheel media keys | 🚧 checked on a PC; new in the car |
-| Sound through Android Auto, maps (Pure Maps), calls and messages | ⏳ later |
+| Map: moving, tilted vector map, search, routes, turn-by-turn, rerouting, tiles stored along the route | 🚧 checked on a PC with real map data; new in the car |
+| Sound through Android Auto, spoken directions, traffic, calls and messages | ⏳ later |
 
 ## How a session goes
 
@@ -137,6 +139,26 @@ the screen only while it plays and SimpMusic does not. To see what is there:
 dbus-send --session --print-reply --dest=org.freedesktop.DBus / org.freedesktop.DBus.ListNames | grep mpris
 ```
 
+## Maps
+
+Coachman draws its own map, in the night colours of [Vela Maps](https://github.com/PimpinPumpkin/Vela).
+Search on the phone (**Maps**), or pick Home, Work or a recent place on the car's screen.
+**Demo drive** in the Maps page's pull-down menu follows a route without moving, to try it
+while parked. No account or key is needed:
+
+| What | From | Sent there |
+|---|---|---|
+| Map tiles | [OpenFreeMap](https://openfreemap.org) | which tiles; kept on the phone (up to 400 MB) and fetched ahead along a route |
+| Routes | [OSRM at FOSSGIS](https://routing.openstreetmap.de/about.html) | start and destination |
+| Search | [Photon by Komoot](https://photon.komoot.io) | the text, and roughly where you are (about 1 km) |
+
+These are free, shared services, so Coachman asks sparingly: a new route at most every 10
+seconds. A new route and search need a connection; a route in progress does not.
+
+How it works (`map/`): the ground is painted from vector tiles on another thread, somewhat
+larger than the screen, and each frame turns and tilts it into place. Names, the route and
+the arrow go on top. Between GPS fixes the arrow moves on along the route.
+
 ## The certificate question
 
 Cars only accept a phone that presents a certificate they trust. By default Coachman
@@ -217,6 +239,7 @@ store checks; it is meant for sideloading or Chum.
 
 ```
 core/        portable C++17 protocol library (OpenSSL only)
+map/         the map: tiles, drawing, search, routes and following them
 carui/       the car screen: drawing, touch and keys (QtGui only)
 video/       H.264 encoder and colour conversion
 tools/       coachman-fakehu (pretend car over TCP), coachman-usbhost (pretend car over USB),
@@ -230,7 +253,7 @@ rpm/         package spec
 
 1. Try the home screen and music controls in the car, on a longer drive.
 2. Sound: Bluetooth beside the USB session, or Android Auto's own audio channels.
-3. Maps from Pure Maps on the car screen.
+3. Spoken directions (needs sound), traffic, speed limits.
 4. Calls and messages.
 5. Wireless: phone → car over Bluetooth and Wi-Fi.
 
@@ -286,6 +309,9 @@ Protocol knowledge comes from these open-source projects:
 [aa-proxy-rs](https://github.com/aa-proxy/aa-proxy-rs) (wireless bootstrap) and
 [AARE](https://github.com/prototux/AARE) (phone-side roles, message order, USB framing). No code is copied from
 any of them.
+
+The map's night colours are those of [Vela Maps](https://github.com/PimpinPumpkin/Vela) (GPL-3.0). Map data
+© OpenStreetMap contributors (ODbL), in the schema of © OpenMapTiles.
 
 Not affiliated with Google. Android Auto is a trademark of Google LLC.
 

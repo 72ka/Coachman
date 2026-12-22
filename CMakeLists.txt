@@ -56,9 +56,15 @@ endif()
 # The picture for the car's screen; its tests need Qt on the PC, and are skipped without.
 find_package(Qt5 QUIET COMPONENTS Core Gui Network DBus)
 if(Qt5_FOUND)
+    add_library(coachman-map STATIC map/Route.cpp map/VectorTile.cpp map/GroundPainter.cpp
+                map/TileStore.cpp map/TileStore.h map/MapView.cpp map/MapView.h map/Navigator.cpp map/Navigator.h
+                map/Task.h)
+    target_include_directories(coachman-map PUBLIC map)
+    target_link_libraries(coachman-map PUBLIC coachman-core Qt5::Core Qt5::Gui Qt5::Network)
+    set_target_properties(coachman-map PROPERTIES AUTOMOC ON POSITION_INDEPENDENT_CODE ON)
     add_library(coachman-carui STATIC carui/CarScreen.cpp carui/CarScreen.h)
     target_include_directories(coachman-carui PUBLIC carui)
-    target_link_libraries(coachman-carui PUBLIC Qt5::Core Qt5::Gui)
+    target_link_libraries(coachman-carui PUBLIC coachman-map Qt5::Core Qt5::Gui)
     set_target_properties(coachman-carui PROPERTIES AUTOMOC ON POSITION_INDEPENDENT_CODE ON)
 endif()
 
@@ -99,6 +105,12 @@ if(COACHMAN_BUILD_TESTS)
         target_include_directories(coachman-carui-test PRIVATE app/src)
         target_link_libraries(coachman-carui-test PRIVATE coachman-encoder coachman-carui Qt5::Network Qt5::DBus)
         set_target_properties(coachman-carui-test PROPERTIES AUTOMOC ON)
+        add_executable(coachman-map-test tests/test_map.cpp)
+        target_link_libraries(coachman-map-test PRIVATE coachman-carui)
+        set_target_properties(coachman-map-test PROPERTIES AUTOMOC ON)
+        add_test(NAME coachman-map-test COMMAND coachman-map-test ${CMAKE_SOURCE_DIR}/tests/data screens)
+        set_tests_properties(coachman-map-test PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;ASAN_OPTIONS=detect_leaks=0")
         add_test(NAME coachman-carui-test COMMAND dbus-run-session -- $<TARGET_FILE:coachman-carui-test> screens)
         set_tests_properties(coachman-carui-test PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen;ASAN_OPTIONS=detect_leaks=0")
