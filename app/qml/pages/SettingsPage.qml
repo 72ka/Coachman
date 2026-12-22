@@ -145,6 +145,23 @@ Page {
                 }
             }
 
+            SectionHeader { text: "Sound" }
+            TextSwitch {
+                text: "Play music in the car"
+                description: "While connected, music comes out of the car instead of the phone. Its loudness also follows the phone's own volume, so keep that up."
+                checked: coachman.carSound
+                automaticCheck: false
+                onClicked: coachman.carSound = !coachman.carSound
+            }
+            Button {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: "Check sound without a car"
+                onClicked: {
+                    coachman.checkSound()
+                    pageStack.pop()
+                }
+            }
+
             SectionHeader { text: "Last head unit" }
             DetailItem {
                 label: "Certificate fingerprint"

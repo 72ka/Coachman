@@ -1,6 +1,7 @@
 find_package(Qt5 REQUIRED COMPONENTS Core Gui Qml Quick Network DBus Positioning)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(SAILFISHAPP REQUIRED IMPORTED_TARGET sailfishapp)
+pkg_check_modules(PULSE REQUIRED IMPORTED_TARGET libpulse)
 
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
@@ -10,6 +11,7 @@ add_executable(harbour-coachman
     src/main.cpp
     src/Controller.cpp
     src/BluetoothLink.cpp
+    src/CarSound.cpp
     src/MediaPlayer.cpp
     src/AndroidApp.cpp
     src/VideoSource.cpp
@@ -27,6 +29,7 @@ target_link_libraries(harbour-coachman PRIVATE
     coachman-carui
     Qt5::Core Qt5::Gui Qt5::Qml Qt5::Quick Qt5::Network Qt5::DBus Qt5::Positioning
     PkgConfig::SAILFISHAPP
+    PkgConfig::PULSE
 )
 
 install(TARGETS harbour-coachman RUNTIME DESTINATION bin)

@@ -15,6 +15,8 @@ namespace coachman {
 // AVStreamType / VideoResolution / VideoFPS enums
 constexpr int kStreamAudio = 1;
 constexpr int kStreamVideo = 3;
+// AudioType: what a sound channel is for
+constexpr int kAudioMedia = 3;
 constexpr int kRes480p = 1;
 constexpr int kRes720p = 2;
 constexpr int kRes1080p = 3;
@@ -34,6 +36,13 @@ struct VideoConfig
     int framesPerSecond() const { return fps == kFps60 ? 60 : 30; }
 };
 
+struct AudioConfig
+{
+    uint32_t sampleRate = 48000;
+    uint32_t bits = 16;
+    uint32_t channels = 2;
+};
+
 struct ChannelInfo
 {
     enum class Kind { Unknown, Sensor, AvOutput, Input, AvInput, Bluetooth, Navigation, Vendor };
@@ -42,6 +51,7 @@ struct ChannelInfo
     Kind kind = Kind::Unknown;
     int streamType = 0;                    // AvOutput
     int audioType = 0;                     // AvOutput (audio)
+    std::vector<AudioConfig> audioConfigs; // AvOutput (audio)
     std::vector<VideoConfig> videoConfigs; // AvOutput (video)
     uint32_t touchWidth = 0;               // Input
     uint32_t touchHeight = 0;
@@ -63,6 +73,7 @@ struct ServiceDiscovery
 
     const ChannelInfo *videoChannel() const;
     const ChannelInfo *inputChannel() const;
+    const ChannelInfo *mediaAudioChannel() const; // for music, uncompressed
 };
 
 bool parseServiceDiscovery(const uint8_t *data, size_t size, ServiceDiscovery &out);

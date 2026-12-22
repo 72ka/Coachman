@@ -5,6 +5,8 @@
 #include "coachman/Ids.h"
 #include "coachman/Protobuf.h"
 
+#include <algorithm>
+
 namespace coachman {
 
 namespace {
@@ -14,6 +16,8 @@ constexpr int kFocusProjected = 1;
 constexpr int kFocusNative = 2;
 constexpr int kFocusProjectedNoInput = 4;
 constexpr int kShutdownQuit = 1;
+constexpr uint32_t kAudioSlack = 4;           // cars acknowledge sound in bursts
+constexpr int64_t kAudioAckWaitUs = 2000000;  // then the car is taken not to acknowledge it
 
 std::string hex16(uint16_t v)
 {
@@ -102,6 +106,10 @@ bool PhoneSession::start()
     m_videoSession = 0;
     m_waitTicks = -1;
     m_recentlySent.clear();
+    m_audioChannel = -1;
+    m_audioSetUp = m_audioReady = m_audioStarted = false;
+    m_audioWaitTicks = -1;
+    m_audioSession = 0;
     setState(State::WaitingForVersion);
     return true;
 }
@@ -114,7 +122,8 @@ void PhoneSession::send(const Message &m)
         fail(err);
         return;
     }
-    const bool media = !m.control && int(m.channel) == m_videoChannel && m.id() <= AvMsg::Media;
+    const bool media = !m.control && m.id() <= AvMsg::Media
+                       && (int(m.channel) == m_videoChannel || int(m.channel) == m_audioChannel);
     const bool ping = m.channel == kControlChannel
                       && (m.id() == ControlMsg::PingRequest || m.id() == ControlMsg::PingResponse);
     if (!media && !ping) {
@@ -146,6 +155,8 @@ void PhoneSession::tick(int64_t nowUs)
     // A head unit that says "wait" and then nothing more would otherwise never get video.
     if (m_waitTicks >= 0 && ++m_waitTicks >= 2 && !m_videoReady)
         onVideoReady();
+    if (m_audioWaitTicks >= 0 && ++m_audioWaitTicks >= 2 && !m_audioReady)
+        onAudioReady();
 }
 
 void PhoneSession::sendControl(uint16_t id, const Bytes &body, bool encrypted)
@@ -180,6 +191,8 @@ void PhoneSession::handle(Message &&m)
         handleVideo(m);
     else if (int(m.channel) == m_inputChannel)
         handleInput(m);
+    else if (int(m.channel) == m_audioChannel)
+        handleAudio(m);
     else
         logUnhandled("service", m);
 }
@@ -262,6 +275,15 @@ void PhoneSession::handleControl(const Message &m)
             m_inputChannel = int(input->id);
             m_channelsToOpen.push_back(input->id);
         }
+        for (const ChannelInfo &c : m_discovery.channels) {
+            if (c.kind != ChannelInfo::Kind::AvOutput || c.isVideo())
+                continue;
+            std::string formats;
+            for (const AudioConfig &a : c.audioConfigs)
+                formats += " " + std::to_string(a.sampleRate) + "/" + std::to_string(a.bits) + "/" + std::to_string(a.channels);
+            log("sound channel " + std::to_string(c.id) + ": type " + std::to_string(c.audioType) + ", codec "
+                + std::to_string(c.streamType) + "," + formats);
+        }
         m_openIndex = 0;
         setState(State::OpeningChannels);
         openNextChannel();
@@ -285,6 +307,10 @@ void PhoneSession::handleControl(const Message &m)
         setState(State::Closed);
         break;
     case ControlMsg::AudioFocusResponse:
+        if (m_cb.audioFocus)
+            m_cb.audioFocus(int(readVarintField(m.body(), m.bodySize(), 1, 0)),
+                            readVarintField(m.body(), m.bodySize(), 2, 0) != 0);
+        break;
     case ControlMsg::NavigationFocusResponse:
     case ControlMsg::CallAvailability:
         break; // notices that need no answer
@@ -323,6 +349,18 @@ void PhoneSession::handleChannelControl(const Message &m)
         logUnhandled("channel-control", m);
         return;
     }
+    if (int(m.channel) == m_audioChannel && !m_audioSetUp) {
+        if (readVarintField(m.body(), m.bodySize(), 1, 0) != kStatusOk) {
+            log("the car refused the sound channel; sound stays on the phone");
+            m_audioChannel = -1;
+            return;
+        }
+        m_audioSetUp = true;
+        PbWriter setup;
+        setup.uint(1, AvMsg::kCodecPcm);
+        send(Message(uint8_t(m_audioChannel), AvMsg::SetupRequest, false, true, setup.data()));
+        return;
+    }
     if (m_state != State::OpeningChannels || m_openIndex >= m_channelsToOpen.size()
         || m.channel != m_channelsToOpen[m_openIndex]) {
         log("unexpected channel open response on channel " + std::to_string(m.channel));
@@ -356,6 +394,174 @@ void PhoneSession::onChannelsOpen()
     PbWriter setup;
     setup.uint(1, AvMsg::kCodecH264);
     send(Message(uint8_t(m_videoChannel), AvMsg::SetupRequest, false, true, setup.data()));
+    openAudio();
+}
+
+void PhoneSession::openAudio()
+{
+    const ChannelInfo *audio = m_cb.audioReady ? m_discovery.mediaAudioChannel() : nullptr;
+    if (!audio) {
+        if (m_cb.audioReady)
+            log("the car offers no sound channel for music");
+        return;
+    }
+    m_audioChannel = int(audio->id);
+    PbWriter req;
+    req.int64(1, 0).int64(2, int64_t(audio->id));
+    send(Message(uint8_t(audio->id), ControlMsg::ChannelOpenRequest, true, true, req.data()));
+}
+
+void PhoneSession::handleAudio(const Message &m)
+{
+    switch (m.id()) {
+    case AvMsg::SetupResponse: {
+        if (m_audioReady)
+            return;
+        int64_t status = 0;
+        int64_t preferred = -1;
+        PbReader r(m.body(), m.bodySize());
+        PbField f;
+        while (r.next(f)) {
+            if (f.number == 1)
+                status = f.asInt();
+            else if (f.number == 2)
+                m_audioMaxUnacked = uint32_t(f.varint);
+            else if (f.number == 3 && preferred < 0 && f.type == WireType::Varint)
+                preferred = f.asInt();
+        }
+        if (m_audioMaxUnacked == 0)
+            m_audioMaxUnacked = 1;
+
+        std::vector<AudioConfig> configs;
+        if (const ChannelInfo *audio = m_discovery.mediaAudioChannel())
+            configs = audio->audioConfigs;
+        if (configs.empty())
+            configs.push_back(AudioConfig());
+        m_audioConfigIndex = 0;
+        if (preferred >= 0 && size_t(preferred) < configs.size()) {
+            m_audioConfigIndex = uint32_t(preferred);
+        } else {
+            for (size_t i = 0; i < configs.size(); ++i)
+                if (configs[i].sampleRate == 48000 && configs[i].channels == 2) {
+                    m_audioConfigIndex = uint32_t(i);
+                    break;
+                }
+        }
+        m_audioConfig = configs[m_audioConfigIndex];
+        if (status == kAvSetupWait) {
+            if (m_audioWaitTicks < 0)
+                m_audioWaitTicks = 0;
+            return;
+        }
+        onAudioReady();
+        break;
+    }
+    case AvMsg::MediaAck: {
+        uint32_t acked = 0; // one receive time each, or else a count
+        PbReader r(m.body(), m.bodySize());
+        PbField f;
+        int64_t count = 1;
+        while (r.next(f)) {
+            if (f.number == 2)
+                count = f.asInt();
+            else if (f.number == 3 && f.type == WireType::Varint)
+                ++acked;
+        }
+        if (acked == 0)
+            acked = count < 1 ? 1 : uint32_t(std::min<int64_t>(count, 4096));
+        m_audioUnacked = acked >= m_audioUnacked ? 0 : m_audioUnacked - acked;
+        m_audioAcked = true;
+        break;
+    }
+    case AvMsg::AudioUnderflow:
+        if (m_cb.audioUnderflow)
+            m_cb.audioUnderflow();
+        break;
+    default:
+        logUnhandled("sound", m);
+        break;
+    }
+}
+
+void PhoneSession::onAudioReady()
+{
+    if (m_audioConfig.bits != 16 || m_audioConfig.channels < 1 || m_audioConfig.channels > 2
+        || m_audioConfig.sampleRate < 8000 || m_audioConfig.sampleRate > 192000) {
+        log("the car wants sound in a format Coachman does not make; sound stays on the phone");
+        m_audioWaitTicks = -1;
+        return;
+    }
+    m_audioReady = true;
+    log("sound: " + std::to_string(m_audioConfig.sampleRate) + " Hz, " + std::to_string(m_audioConfig.channels)
+        + " channels, up to " + std::to_string(m_audioMaxUnacked) + " messages in flight");
+    if (m_cb.audioReady)
+        m_cb.audioReady(m_audioConfig);
+}
+
+void PhoneSession::requestAudioFocus(int type)
+{
+    if (!m_audioReady || m_state == State::Closed || m_state == State::Failed)
+        return;
+    PbWriter req;
+    req.uint(1, uint64_t(type));
+    sendControl(ControlMsg::AudioFocusRequest, req.data(), true);
+}
+
+void PhoneSession::startAudio()
+{
+    if (!m_audioReady || m_audioStarted || m_state == State::Closed || m_state == State::Failed)
+        return;
+    PbWriter start;
+    start.int64(1, m_audioSession).uint(2, m_audioConfigIndex);
+    send(Message(uint8_t(m_audioChannel), AvMsg::StartIndication, false, true, start.data()));
+    m_audioStarted = true;
+    m_audioUnacked = 0;
+    m_audioAcked = m_audioUnpaced = false;
+    m_audioAckUs = -1;
+}
+
+void PhoneSession::stopAudio()
+{
+    if (!m_audioStarted)
+        return;
+    m_audioStarted = false;
+    ++m_audioSession;
+    if (m_state != State::Closed && m_state != State::Failed)
+        send(Message(uint8_t(m_audioChannel), AvMsg::StopIndication, false, true));
+}
+
+bool PhoneSession::audioHasRoom(int64_t nowUs)
+{
+    if (!m_audioStarted)
+        return false;
+    if (m_audioAcked || m_audioAckUs < 0) {
+        if (m_audioAcked && m_audioUnpaced) {
+            m_audioUnpaced = false; // it does after all
+            m_audioUnacked = 0;
+        }
+        m_audioAckUs = nowUs;
+        m_audioAcked = false;
+    }
+    if (m_audioUnpaced || m_audioUnacked < m_audioMaxUnacked + kAudioSlack)
+        return true;
+    if (nowUs - m_audioAckUs < kAudioAckWaitUs)
+        return false;
+    log("the car does not acknowledge sound; sending it as it comes");
+    m_audioUnpaced = true;
+    return true;
+}
+
+bool PhoneSession::sendAudio(uint64_t timestampUs, const uint8_t *samples, size_t size)
+{
+    if (!m_audioStarted || m_state == State::Closed || m_state == State::Failed)
+        return false;
+    Bytes body;
+    body.reserve(size + 8);
+    putU64(body, timestampUs);
+    body.insert(body.end(), samples, samples + size);
+    send(Message(uint8_t(m_audioChannel), AvMsg::MediaWithTimestamp, false, true, body));
+    ++m_audioUnacked;
+    return m_state != State::Failed;
 }
 
 void PhoneSession::handleVideo(const Message &m)
@@ -525,15 +731,6 @@ bool PhoneSession::sendVideoFrame(uint64_t timestampUs, const Bytes &accessUnit)
     send(Message(uint8_t(m_videoChannel), AvMsg::MediaWithTimestamp, false, true, body));
     ++m_unacked;
     return m_state == State::Streaming;
-}
-
-void PhoneSession::requestCarScreen()
-{
-    if (m_state != State::Streaming)
-        return;
-    PbWriter focus;
-    focus.uint(2, kFocusNative).uint(3, 0);
-    send(Message(uint8_t(m_videoChannel), AvMsg::VideoFocusRequest, false, true, focus.data()));
 }
 
 void PhoneSession::requestShutdown()

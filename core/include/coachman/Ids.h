@@ -51,9 +51,25 @@ constexpr uint16_t InputOpenResponse = 0x8006;
 constexpr uint16_t VideoFocusRequest = 0x8007;
 constexpr uint16_t VideoFocusIndication = 0x8008;
 constexpr uint16_t UpdateUiConfigRequest = 0x8009;
+constexpr uint16_t AudioUnderflow = 0x800b; // the car ran out of sound to play
 
-constexpr int kCodecH264 = 3; // MediaCodecType in SetupRequest
+constexpr int kCodecPcm = 1;  // MediaCodecType in SetupRequest
+constexpr int kCodecH264 = 3;
 } // namespace AvMsg
+
+// Who may play sound in the car: AudioFocusRequest's type and AudioFocusResponse's state.
+namespace AudioFocus {
+constexpr int Gain = 1;
+constexpr int Release = 4;
+
+constexpr int StateGain = 1;
+constexpr int StateGainTransient = 2;
+constexpr int StateLoss = 3;
+constexpr int StateLossCanDuck = 4;
+constexpr int StateLossTransient = 5;
+constexpr int StateGainMediaOnly = 6;
+constexpr int StateGuidanceOnly = 7;
+} // namespace AudioFocus
 
 namespace InputMsg {
 constexpr uint16_t InputEvent = 0x8001;

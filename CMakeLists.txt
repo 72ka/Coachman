@@ -19,6 +19,7 @@ find_package(OpenSSL REQUIRED)
 
 add_library(coachman-core STATIC
     core/src/Aoa.cpp
+    core/src/AudioStreamer.cpp
     core/src/Frame.cpp
     core/src/H264.cpp
     core/src/Messages.cpp
@@ -98,6 +99,21 @@ if(COACHMAN_BUILD_TESTS)
         add_executable(coachman-encoder-test tests/test_encoder.cpp)
         target_link_libraries(coachman-encoder-test PRIVATE coachman-encoder)
         add_test(NAME coachman-encoder-test COMMAND coachman-encoder-test encoded.h264)
+    endif()
+    # Needs a PulseAudio to try it on.
+    find_package(PkgConfig QUIET)
+    if(PKG_CONFIG_FOUND)
+        pkg_check_modules(PULSE QUIET IMPORTED_TARGET libpulse)
+    endif()
+    find_program(PULSEAUDIO_BIN pulseaudio)
+    if(Qt5_FOUND AND PULSE_FOUND AND PULSEAUDIO_BIN)
+        add_executable(coachman-sound-test tests/test_sound.cpp app/src/CarSound.cpp app/src/CarSound.h)
+        target_include_directories(coachman-sound-test PRIVATE app/src)
+        target_link_libraries(coachman-sound-test PRIVATE Qt5::Core PkgConfig::PULSE)
+        set_target_properties(coachman-sound-test PROPERTIES AUTOMOC ON)
+        add_test(NAME coachman-sound-test
+                 COMMAND sh ${CMAKE_SOURCE_DIR}/tests/with-pulseaudio.sh $<TARGET_FILE:coachman-sound-test>)
+        set_tests_properties(coachman-sound-test PROPERTIES ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
     endif()
     if(TARGET coachman-encoder AND TARGET coachman-carui)
         add_executable(coachman-carui-test tests/test_carui.cpp app/src/VideoSource.cpp app/src/VideoSource.h

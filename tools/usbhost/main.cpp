@@ -5,7 +5,7 @@
 // (running Coachman in wired mode) into a Linux PC and run this; it plays the
 // head unit side just like the car would.
 //
-//   sudo ./coachman-usbhost [--switch VID:PID] [--save got.h264] [--wait 60]
+//   sudo ./coachman-usbhost [--switch VID:PID] [--save got.h264] [--save-audio got.pcm] [--wait 60]
 //
 // Without --switch it waits for a device that is already an Android accessory
 // (18D1:2D00/2D01), which is how Coachman's "direct" mode shows up.
@@ -145,7 +145,7 @@ int main(int argc, char **argv)
 {
     setvbuf(stdout, nullptr, _IOLBF, 0);
     uint16_t switchVid = 0, switchPid = 0;
-    std::string savePath;
+    std::string savePath, audioPath;
     int waitSeconds = 60;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
@@ -156,10 +156,12 @@ int main(int argc, char **argv)
             switchPid = colon == std::string::npos ? 0 : uint16_t(std::strtoul(id.substr(colon + 1).c_str(), nullptr, 16));
         } else if (a == "--save" && i + 1 < argc) {
             savePath = argv[++i];
+        } else if (a == "--save-audio" && i + 1 < argc) {
+            audioPath = argv[++i];
         } else if (a == "--wait" && i + 1 < argc) {
             waitSeconds = std::atoi(argv[++i]);
         } else {
-            std::fprintf(stderr, "usage: %s [--switch VID:PID] [--save got.h264] [--wait SECONDS]\n", argv[0]);
+            std::fprintf(stderr, "usage: %s [--switch VID:PID] [--save got.h264] [--save-audio got.pcm] [--wait SECONDS]\n", argv[0]);
             return 2;
         }
     }
@@ -264,6 +266,11 @@ int main(int argc, char **argv)
         [](const std::string &s) { std::printf("  %s\n", s.c_str()); });
     if (save.is_open())
         hu.setVideoSink([&](const uint8_t *d, size_t n) { save.write(reinterpret_cast<const char *>(d), long(n)); });
+    std::ofstream sound;
+    if (!audioPath.empty()) {
+        sound.open(audioPath, std::ios::binary | std::ios::trunc);
+        hu.setAudioSink([&](const uint8_t *d, size_t n) { sound.write(reinterpret_cast<const char *>(d), long(n)); });
+    }
     hu.start();
 
     int lastFrames = 0;

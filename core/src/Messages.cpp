@@ -40,6 +40,15 @@ const ChannelInfo *ServiceDiscovery::inputChannel() const
     return nullptr;
 }
 
+const ChannelInfo *ServiceDiscovery::mediaAudioChannel() const
+{
+    // The codec may be left out: uncompressed is the default.
+    for (const auto &c : channels)
+        if (c.kind == ChannelInfo::Kind::AvOutput && c.audioType == kAudioMedia && c.streamType <= kStreamAudio)
+            return &c;
+    return nullptr;
+}
+
 int64_t readVarintField(const uint8_t *data, size_t size, uint32_t number, int64_t fallback)
 {
     PbReader r(data, size);
@@ -66,6 +75,20 @@ static void parseVideoConfig(const PbField &field, VideoConfig &vc)
     }
 }
 
+static void parseAudioConfig(const PbField &field, AudioConfig &ac)
+{
+    PbReader r(field.data, field.size);
+    PbField f;
+    while (r.next(f)) {
+        switch (f.number) {
+        case 1: ac.sampleRate = uint32_t(f.varint); break;
+        case 2: ac.bits = uint32_t(f.varint); break;
+        case 3: ac.channels = uint32_t(f.varint); break;
+        default: break;
+        }
+    }
+}
+
 static void parseAvChannel(const PbField &field, ChannelInfo &ch)
 {
     PbReader r(field.data, field.size);
@@ -75,6 +98,11 @@ static void parseAvChannel(const PbField &field, ChannelInfo &ch)
             ch.streamType = int(f.varint);
         else if (f.number == 2)
             ch.audioType = int(f.varint);
+        else if (f.number == 3 && f.type == WireType::LengthDelimited) {
+            AudioConfig ac;
+            parseAudioConfig(f, ac);
+            ch.audioConfigs.push_back(ac);
+        }
         else if (f.number == 4 && f.type == WireType::LengthDelimited) {
             VideoConfig vc;
             parseVideoConfig(f, vc);
@@ -181,6 +209,11 @@ Bytes encodeServiceDiscovery(const ServiceDiscovery &sd)
             av.uint(1, uint64_t(ch.streamType));
             if (ch.audioType)
                 av.uint(2, uint64_t(ch.audioType));
+            for (const auto &ac : ch.audioConfigs) {
+                PbWriter a;
+                a.uint(1, ac.sampleRate).uint(2, ac.bits).uint(3, ac.channels);
+                av.message(3, a);
+            }
             for (const auto &vc : ch.videoConfigs) {
                 PbWriter v;
                 v.uint(1, uint64_t(vc.resolution)).uint(2, uint64_t(vc.fps))

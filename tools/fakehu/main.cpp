@@ -4,9 +4,10 @@
 // coachman-fakehu: a pretend car on your PC. Listens on TCP (default 5288),
 // lets Coachman (on the phone, or coachman-phone on the PC) connect, runs the
 // full Android Auto handshake and acknowledges video. Optionally writes the
-// received H.264 to a file you can play with `ffplay out.h264`.
+// received H.264 to a file you can play with `ffplay out.h264`,
+// and the sound to one for `ffplay -f s16le -ar 48000 -ac 2 out.pcm`.
 //
-//   coachman-fakehu [--port 5288] [--save out.h264] [--reject-cert] [--720p|--1080p]
+//   coachman-fakehu [--port 5288] [--save out.h264] [--save-audio out.pcm] [--reject-cert] [--720p|--1080p]
 #include "FakeHeadUnit.h"
 
 #include "coachman/Ids.h"
@@ -41,7 +42,7 @@ int main(int argc, char **argv)
 {
     setvbuf(stdout, nullptr, _IOLBF, 0);
     uint16_t port = kWirelessDefaultPort;
-    std::string savePath;
+    std::string savePath, audioPath;
     FakeHeadUnit::Options opt;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
@@ -49,6 +50,8 @@ int main(int argc, char **argv)
             port = uint16_t(std::stoi(argv[++i]));
         else if (a == "--save" && i + 1 < argc)
             savePath = argv[++i];
+        else if (a == "--save-audio" && i + 1 < argc)
+            audioPath = argv[++i];
         else if (a == "--reject-cert")
             opt.rejectPhoneCertificate = true;
         else if (a == "--720p")
@@ -56,7 +59,7 @@ int main(int argc, char **argv)
         else if (a == "--1080p")
             opt.resolution = kRes1080p;
         else {
-            std::fprintf(stderr, "usage: %s [--port N] [--save out.h264] [--reject-cert] [--720p|--1080p]\n", argv[0]);
+            std::fprintf(stderr, "usage: %s [--port N] [--save out.h264] [--save-audio out.pcm] [--reject-cert] [--720p|--1080p]\n", argv[0]);
             return 2;
         }
     }
@@ -97,6 +100,11 @@ int main(int argc, char **argv)
                         [](const std::string &s) { std::printf("  %s\n", s.c_str()); });
         if (save.is_open())
             hu.setVideoSink([&](const uint8_t *d, size_t n) { save.write(reinterpret_cast<const char *>(d), long(n)); });
+        std::ofstream sound;
+        if (!audioPath.empty()) {
+            sound.open(audioPath, std::ios::binary | std::ios::trunc);
+            hu.setAudioSink([&](const uint8_t *d, size_t n) { sound.write(reinterpret_cast<const char *>(d), long(n)); });
+        }
         hu.start();
 
         int lastFrames = 0;

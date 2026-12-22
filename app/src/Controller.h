@@ -5,9 +5,11 @@
 //   Bluetooth bootstrap -> join car Wi-Fi -> TCP -> PhoneSession -> video.
 #pragma once
 
+#include "coachman/AudioStreamer.h"
 #include "coachman/PhoneSession.h"
 #include "coachman/WirelessBootstrap.h"
 
+#include <QElapsedTimer>
 #include <QFile>
 #include <QObject>
 #include <QSettings>
@@ -20,6 +22,7 @@
 class QTimer;
 class BluetoothLink;
 class CarScreen;
+class CarSound;
 class MediaPlayer;
 class Navigator;
 class QGeoPositionInfoSource;
@@ -56,6 +59,8 @@ class Controller : public QObject
     Q_PROPERTY(bool wirelessAvailable READ wirelessAvailable CONSTANT)
     Q_PROPERTY(bool wiredEnabled READ wiredEnabled WRITE setWiredEnabled NOTIFY settingsChanged)
     Q_PROPERTY(bool usbSwitchMode READ usbSwitchMode WRITE setUsbSwitchMode NOTIFY settingsChanged)
+    // Music plays in the car instead of on the phone while connected.
+    Q_PROPERTY(bool carSound READ carSound WRITE setCarSound NOTIFY settingsChanged)
     Q_PROPERTY(QString wiredState READ wiredState NOTIFY wiredStateChanged)
     Q_PROPERTY(QString wiredDetail READ wiredDetail NOTIFY wiredStateChanged)
 
@@ -90,6 +95,8 @@ public:
     void setWiredEnabled(bool on);
     bool usbSwitchMode() const;
     void setUsbSwitchMode(bool on);
+    bool carSound() const;
+    void setCarSound(bool on);
     QString wiredState() const;
     QString wiredDetail() const;
 
@@ -111,6 +118,8 @@ public:
     // Uses a certificate+key file already on the phone (one combined PEM, or call setCertificatePath/KeyPath).
     Q_INVOKABLE bool useCombinedPemFile(const QString &path);
     Q_INVOKABLE void checkUsbSupport();
+    // Without a car: whether the phone's music can be taken from it. The answer is in the log.
+    Q_INVOKABLE void checkSound();
     // Checks the Android Auto certificate repository and downloads a newer one if available.
     Q_INVOKABLE void checkForCertificateUpdate();
 
@@ -161,6 +170,8 @@ private:
     void endSession();
     void onSessionState(coachman::PhoneSession::State s);
     void onVideoFocus(bool focused);
+    void startSound();
+    void onSamples(const QByteArray &samples);
     void onTouch(const coachman::TouchEvent &ev);
     void keepAwake(bool on);
     void updateGps();
@@ -184,6 +195,13 @@ private:
 
     std::unique_ptr<coachman::WirelessBootstrap> m_bootstrap;
     std::unique_ptr<coachman::PhoneSession> m_session;
+    CarSound *m_sound;
+    std::unique_ptr<coachman::AudioStreamer> m_streamer;
+    coachman::AudioConfig m_audioConfig;
+    bool m_audioOffered = false; // by the car, in this session
+    QElapsedTimer m_clock;
+    bool m_checkingSound = false;
+    int m_soundPeak = 0;
     coachman::WifiDetails m_wifi;
     coachman::VideoConfig m_videoConfig;
 

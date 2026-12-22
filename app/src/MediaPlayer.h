@@ -33,6 +33,8 @@ public:
 
 public slots:
     void playPause();
+    bool pause(); // false if nothing was playing
+    void play();
     void next();
     void previous();
     void refreshPosition(); // MPRIS does not announce it

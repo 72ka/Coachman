@@ -159,9 +159,9 @@ void CarScreen::layout()
 {
     m_hits.clear();
     const QRectF &a = m_area;
-    const qreal part = a.height() / 4;
-    const Button nav[] = {NavHome, NavMaps, NavMusic, NavCar};
-    for (int i = 0; i < 4; ++i)
+    const qreal part = a.height() / 3;
+    const Button nav[] = {NavHome, NavMaps, NavMusic};
+    for (int i = 0; i < 3; ++i)
         m_hits.append({nav[i], QRectF(a.left(), a.top() + i * part, u(104), part), true});
 
     if (m_page == Page::Maps && m_navigator) {
@@ -297,7 +297,6 @@ void CarScreen::activate(Button b)
     }
     case NavMusic:
     case OpenMusic: setPage(Page::Music); break;
-    case NavCar: emit showCar(); break;
     case Previous: emit previous(); break;
     case PlayPause: emit playPause(); break;
     case Next: emit next(); break;
@@ -376,7 +375,7 @@ void CarScreen::paintRail(QPainter &p)
 {
     p.fillRect(QRectF(m_area.left(), m_area.top(), u(104), m_area.height()), QColor(0, 0, 0, 70));
     for (const Hit &h : m_hits) {
-        if (h.button != NavHome && h.button != NavMaps && h.button != NavMusic && h.button != NavCar)
+        if (h.button != NavHome && h.button != NavMaps && h.button != NavMusic)
             continue;
         const bool current = (h.button == NavHome && m_page == Page::Home)
                              || (h.button == NavMaps && (m_page == Page::Maps || m_page == Page::Places))
@@ -411,7 +410,7 @@ void CarScreen::paintRail(QPainter &p)
             path.lineTo(o + QPointF(-u(21), u(24)));
             path.closeSubpath();
             p.drawPath(path);
-        } else if (h.button == NavMusic) {
+        } else {
             p.drawEllipse(o + QPointF(-u(12), u(15)), u(9), u(7));
             p.drawEllipse(o + QPointF(u(15), u(10)), u(9), u(7));
             path.moveTo(o + QPointF(-u(7), u(15)));
@@ -424,26 +423,9 @@ void CarScreen::paintRail(QPainter &p)
             path.lineTo(o + QPointF(-u(3), u(15)));
             path.closeSubpath();
             p.drawPath(path);
-        } else {
-            path.moveTo(o + QPointF(-u(28), u(12)));
-            path.lineTo(o + QPointF(-u(28), -u(2)));
-            path.lineTo(o + QPointF(-u(19), -u(6)));
-            path.lineTo(o + QPointF(-u(12), -u(19)));
-            path.lineTo(o + QPointF(u(10), -u(19)));
-            path.lineTo(o + QPointF(u(20), -u(6)));
-            path.lineTo(o + QPointF(u(28), -u(2)));
-            path.lineTo(o + QPointF(u(28), u(12)));
-            path.closeSubpath();
-            p.drawPath(path);
-            p.setBrush(kInk);
-            p.drawEllipse(o + QPointF(-u(15), u(12)), u(9), u(9));
-            p.drawEllipse(o + QPointF(u(15), u(12)), u(9), u(9));
-            p.setBrush(c);
-            p.drawEllipse(o + QPointF(-u(15), u(12)), u(6), u(6));
-            p.drawEllipse(o + QPointF(u(15), u(12)), u(6), u(6));
         }
         paintText(p, QRectF(h.rect.left(), o.y() + u(28), h.rect.width(), u(28)),
-                  h.button == NavHome ? tr("Home") : h.button == NavMaps ? tr("Maps") : h.button == NavMusic ? tr("Music") : tr("Car"), 19, c, current,
+                  h.button == NavHome ? tr("Home") : h.button == NavMaps ? tr("Maps") : tr("Music"), 19, c, current,
                   Qt::AlignCenter);
     }
 }

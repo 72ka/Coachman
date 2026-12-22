@@ -123,11 +123,10 @@ static void press(CarScreen &s, CarScreen::Button b, qreal scale = 1, QPointF of
 static void testScreen(const QDir &out, const QImage &art)
 {
     CarScreen s;
-    int plays = 0, nexts = 0, previouses = 0, cars = 0;
+    int plays = 0, nexts = 0, previouses = 0;
     QObject::connect(&s, &CarScreen::playPause, [&] { ++plays; });
     QObject::connect(&s, &CarScreen::next, [&] { ++nexts; });
     QObject::connect(&s, &CarScreen::previous, [&] { ++previouses; });
-    QObject::connect(&s, &CarScreen::showCar, [&] { ++cars; });
 
     const QSize sizes[] = {QSize(800, 480), QSize(1280, 720), QSize(1920, 1080)};
     s.setDisplay(sizes[0], QSize(0, 0), sizes[0]);
@@ -160,12 +159,11 @@ static void testScreen(const QDir &out, const QImage &art)
     s.setDisplay(sizes[0], QSize(0, 0), QSize());
     for (CarScreen::Page page : {CarScreen::Page::Home, CarScreen::Page::Music}) {
         s.setPage(page);
-        plays = nexts = previouses = cars = 0;
+        plays = nexts = previouses = 0;
         press(s, CarScreen::PlayPause);
         press(s, CarScreen::Next);
         press(s, CarScreen::Previous); // disabled
-        press(s, CarScreen::NavCar);
-        CHECK(plays == 1 && nexts == 1 && previouses == 0 && cars == 1);
+        CHECK(plays == 1 && nexts == 1 && previouses == 0);
         CHECK(s.page() == page);
     }
     // sliding off a button cancels it
@@ -179,7 +177,7 @@ static void testScreen(const QDir &out, const QImage &art)
 
     // a car that shows only the middle 800x380 and counts touches from there
     s.setDisplay(sizes[0], QSize(0, 100), QSize(800, 380));
-    CHECK(s.buttonRect(CarScreen::NavHome).top() >= 50 && s.buttonRect(CarScreen::NavCar).bottom() < 430.01);
+    CHECK(s.buttonRect(CarScreen::NavHome).top() >= 50 && s.buttonRect(CarScreen::NavMusic).bottom() < 430.01);
     CHECK(picture(s, sizes[0]).save(out.filePath("home-margins.png")));
     press(s, CarScreen::Next, 1, QPointF(0, 50));
     CHECK(nexts == 2);

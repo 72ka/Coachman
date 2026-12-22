@@ -44,7 +44,7 @@ public:
     enum class Page { Home, Maps, Places, Music };
     enum class Touch { Down, Move, Up, Cancel };
     enum Button {
-        None, NavHome, NavMaps, NavMusic, NavCar, OpenMusic, Previous, PlayPause, Next,
+        None, NavHome, NavMaps, NavMusic, OpenMusic, Previous, PlayPause, Next,
         ZoomIn, ZoomOut, Recenter, WhereTo, EndRoute, BackToMap,
         Place0, Place1, Place2, Place3, Place4 // must stay in a row
     };
@@ -72,7 +72,6 @@ signals:
     void playPause();
     void next();
     void previous();
-    void showCar(); // go back to the car's own screen
 
 private:
     struct Hit

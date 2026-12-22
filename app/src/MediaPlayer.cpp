@@ -356,6 +356,20 @@ void MediaPlayer::playPause()
         call(m_shown.playing ? QStringLiteral("Pause") : QStringLiteral("Play"));
 }
 
+bool MediaPlayer::pause()
+{
+    if (m_current.isEmpty() || !m_shown.playing)
+        return false;
+    call(QStringLiteral("Pause"));
+    return true;
+}
+
+void MediaPlayer::play()
+{
+    if (!m_shown.playing)
+        call(QStringLiteral("Play"));
+}
+
 void MediaPlayer::open()
 {
     if (m_opening)

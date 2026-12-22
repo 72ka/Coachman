@@ -7,8 +7,8 @@ Android Auto does, with no Google software involved.
 
 > **Status: the first milestone is reached.** On 21 December 2026 a Commodore Callback 8020
 > put its picture on a 2023 Chevrolet Trailblazer's screen over USB. Coachman now shows a
-> home screen, a map with turn-by-turn directions and music controls there. Sound and calls
-> come next.
+> home screen, a map with turn-by-turn directions and music controls there, and sends the
+> phone's music to the car's speakers (new, not yet tried in the car). Calls come next.
 >
 > **Wireless is disabled for now** while wired is being finished. The code is still built and
 > tested; configure with `-DCOACHMAN_WIRELESS=ON` to offer it in the app.
@@ -25,7 +25,8 @@ Android Auto does, with no Google software involved.
 | Wired USB on the Callback itself | ✅ works in the car |
 | Car screen: clock, music controls (SimpMusic first, or any other MPRIS player), touch and steering-wheel media keys | 🚧 checked on a PC; new in the car |
 | Map: moving, tilted vector map, search, routes, turn-by-turn, rerouting, tiles stored along the route | 🚧 checked on a PC with real map data; new in the car |
-| Sound through Android Auto, spoken directions, traffic, calls and messages | ⏳ later |
+| Music through the car's speakers, over Android Auto's own sound channel | 🚧 checked on a PC with a real PulseAudio; new in the car |
+| Spoken directions, traffic, calls and messages | ⏳ later |
 
 ## How a session goes
 
@@ -139,6 +140,25 @@ the screen only while it plays and SimpMusic does not. To see what is there:
 dbus-send --session --print-reply --dest=org.freedesktop.DBus / org.freedesktop.DBus.ListNames | grep mpris
 ```
 
+## Sound
+
+While connected, the phone's music plays in the car and the phone's speaker is silent.
+**Settings → Play music in the car** turns this off; **Check sound without a car**, beside
+it, tells in the log whether the music can be caught while something plays.
+
+* The car is asked for its speakers when there is something to hear, and has them back 3
+  seconds after it ends. If the car takes them (radio, a call), the player is paused; after a
+  call it plays on. Unplugging pauses it too.
+* The car sets the loudness, but the phone's own media volume counts as well: keep it up.
+* Calls, ringtones and alarms stay on the phone.
+
+How it works (`app/src/CarSound.cpp`): Coachman adds an output named `coachman` to PulseAudio
+(`module-pipe-sink`), moves the music to it, Android apps' included, and reads it from a pipe.
+The microphone is not involved. The log names each stream it finds, with its role and group.
+
+`coachman-fakehu --save-audio out.pcm` and `coachman-usbhost --save-audio out.pcm` keep what
+the pretend car hears: `ffplay -f s16le -ar 48000 -ac 2 out.pcm`.
+
 ## Maps
 
 Coachman draws its own map, in the night colours of [Vela Maps](https://github.com/PimpinPumpkin/Vela).
@@ -251,9 +271,9 @@ rpm/         package spec
 
 ## Next steps
 
-1. Try the home screen and music controls in the car, on a longer drive.
-2. Sound: Bluetooth beside the USB session, or Android Auto's own audio channels.
-3. Spoken directions (needs sound), traffic, speed limits.
+1. Try the sound in the car.
+2. A longer drive with the home screen and music controls.
+3. Spoken directions, traffic, speed limits.
 4. Calls and messages.
 5. Wireless: phone → car over Bluetooth and Wi-Fi.
 

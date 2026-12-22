@@ -128,6 +128,20 @@ void FakeHeadUnit::handle(Message &&m)
             vc.dpi = 140;
             video.videoConfigs.push_back(vc);
             sd.channels = {input, sensor, video};
+            if (m_opt.offersAudio) {
+                ChannelInfo speech; // cars have more than one; the phone must find the right one
+                speech.id = kAudioChannel + 1;
+                speech.kind = ChannelInfo::Kind::AvOutput;
+                speech.streamType = kStreamAudio;
+                speech.audioType = 1;
+                speech.audioConfigs = {{16000, 16, 1}};
+                ChannelInfo audio = speech;
+                audio.id = kAudioChannel;
+                audio.audioType = kAudioMedia;
+                audio.audioConfigs = {{48000, 16, 2}};
+                sd.channels.push_back(speech);
+                sd.channels.push_back(audio);
+            }
             sd.headUnitName = "Coachman Test Head Unit";
             sd.carModel = "Test Car";
             sd.carYear = "2026";
@@ -135,6 +149,13 @@ void FakeHeadUnit::handle(Message &&m)
             sd.model = "fakehu";
             sd.swVersion = "1.0";
             send(Message(kControlChannel, ControlMsg::ServiceDiscoveryResponse, false, true, encodeServiceDiscovery(sd)));
+            break;
+        }
+        case ControlMsg::AudioFocusRequest: {
+            const int type = int(readVarintField(m.body(), m.bodySize(), 1, 0));
+            m_stats.focusRequests.push_back(type);
+            if (m_opt.answersFocus)
+                setAudioFocus(type == AudioFocus::Release ? AudioFocus::StateLoss : AudioFocus::StateGain, false);
             break;
         }
         case ControlMsg::PingRequest:
@@ -159,9 +180,11 @@ void FakeHeadUnit::handle(Message &&m)
     }
 
     if (m.control && id == ControlMsg::ChannelOpenRequest) {
-        ++m_stats.channelsOpened;
+        const bool refused = m.channel == kAudioChannel && m_opt.refusesAudio;
+        if (!refused)
+            ++m_stats.channelsOpened;
         PbWriter resp;
-        resp.int64(1, 0);
+        resp.int64(1, refused ? -1 : 0);
         send(Message(m.channel, ControlMsg::ChannelOpenResponse, true, true, resp.data()));
         return;
     }
@@ -181,10 +204,7 @@ void FakeHeadUnit::handle(Message &&m)
             break;
         }
         case AvMsg::VideoFocusRequest:
-            // Focus is already granted after setup, like OpenAuto does.
-            if (readVarintField(m.body(), m.bodySize(), 2, 1) == 2)
-                setFocus(false); // the phone gives the screen back
-            break;
+            break; // granted already after setup, like OpenAuto does
         case AvMsg::StartIndication:
             m_stats.videoStarted = true;
             break;
@@ -208,6 +228,49 @@ void FakeHeadUnit::handle(Message &&m)
         }
         default:
             log("fakehu: unhandled video message " + std::to_string(id));
+            break;
+        }
+        return;
+    }
+
+    if (m.channel == kAudioChannel) {
+        switch (id) {
+        case AvMsg::SetupRequest: {
+            if (readVarintField(m.body(), m.bodySize(), 1, 0) != AvMsg::kCodecPcm)
+                fail("phone set up sound with a codec that is not PCM");
+            PbWriter resp;
+            resp.int64(1, 2).uint(2, m_opt.maxUnacked).uint(3, 0);
+            send(Message(kAudioChannel, AvMsg::SetupResponse, false, true, resp.data()));
+            break;
+        }
+        case AvMsg::StartIndication:
+            if (m_stats.audioStarted)
+                fail("phone started sound twice");
+            m_stats.audioStarted = true;
+            ++m_stats.audioStarts;
+            log("sound starts");
+            break;
+        case AvMsg::StopIndication:
+            m_stats.audioStarted = false;
+            log("sound stops");
+            break;
+        case AvMsg::MediaWithTimestamp:
+            if (!m_stats.audioStarted)
+                fail("phone sent sound without starting it");
+            ++m_stats.audioMessages;
+            if (m.bodySize() > 8) {
+                m_stats.audioBytes += m.bodySize() - 8;
+                if (m_audioSink)
+                    m_audioSink(m.body() + 8, m.bodySize() - 8);
+            }
+            if (m_opt.acksAudio) {
+                PbWriter ack;
+                ack.int64(1, 0).uint(2, 1);
+                send(Message(kAudioChannel, AvMsg::MediaAck, false, true, ack.data()));
+            }
+            break;
+        default:
+            log("fakehu: unhandled sound message " + std::to_string(id));
             break;
         }
         return;
@@ -258,6 +321,18 @@ void FakeHeadUnit::setFocus(bool focused)
     PbWriter ind;
     ind.uint(1, focused ? 1 : 2).boolean(2, false);
     send(Message(kVideoChannel, AvMsg::VideoFocusIndication, false, true, ind.data()));
+}
+
+void FakeHeadUnit::setAudioFocus(int state, bool unsolicited)
+{
+    PbWriter ind;
+    ind.uint(1, uint64_t(state)).boolean(2, unsolicited);
+    send(Message(kControlChannel, ControlMsg::AudioFocusResponse, false, true, ind.data()));
+}
+
+void FakeHeadUnit::sendAudioUnderflow()
+{
+    send(Message(kAudioChannel, AvMsg::AudioUnderflow, false, true));
 }
 
 void FakeHeadUnit::requestShutdown()

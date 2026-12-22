@@ -8,6 +8,7 @@
 #include "Relay.h"
 
 #include "coachman/Aoa.h"
+#include "coachman/AudioStreamer.h"
 
 #include "coachman/Frame.h"
 #include "coachman/H264.h"
@@ -37,6 +38,7 @@
 #include <cstring>
 #include <ctime>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <thread>
 #include <string>
@@ -137,10 +139,16 @@ struct Rig
     bool focused = false;
     VideoConfig configured;
     std::string failure;
+    std::vector<AudioConfig> audio; // one for each time the sound was ready
+    std::unique_ptr<AudioStreamer> streamer;
+    int64_t now = 0;
+    bool playing = false; // the music player
+    int pauses = 0, resumes = 0;
     PhoneSession phone;
     FakeHeadUnit hu;
 
-    explicit Rig(size_t chunk = 1 << 20, bool reject = false, bool wait = false)
+    explicit Rig(size_t chunk = 1 << 20, bool reject = false, bool wait = false,
+                 const std::function<void(FakeHeadUnit::Options &)> &change = {})
         : link(chunk),
           phone(PhoneSession::Config{certs().phoneCert, certs().phoneKey, "Test Callback", "Sailfish OS", "test-id"},
                 PhoneSession::Callbacks{
@@ -152,11 +160,56 @@ struct Rig
                     [this](const TouchEvent &ev) { touches.push_back(ev); },
                     [this](const KeyEvent &ev) { keys.push_back(ev); },
                     [this](const std::string &why) { failure = why; },
+                    [this](const AudioConfig &ac) { onAudio(ac); },
+                    [this](int state, bool unsolicited) { streamer->onFocus(state, unsolicited, now); },
+                    [this] { streamer->onUnderflow(now); },
                 }),
-          hu(FakeHeadUnit::Options{certs().huCert, certs().huKey, reject, 2, kRes720p, wait},
+          hu(options(reject, wait, change),
              [this](const Bytes &b) { link.toPhone.insert(link.toPhone.end(), b.begin(), b.end()); },
              [this](const std::string &s) { huLog.push_back(s); })
     {
+    }
+
+    static FakeHeadUnit::Options options(bool reject, bool wait, const std::function<void(FakeHeadUnit::Options &)> &change)
+    {
+        FakeHeadUnit::Options opt{certs().huCert, certs().huKey, reject, 2, kRes720p, wait};
+        if (change)
+            change(opt);
+        return opt;
+    }
+
+    void onAudio(const AudioConfig &ac)
+    {
+        audio.push_back(ac);
+        AudioStreamer::Callbacks cb;
+        cb.requestFocus = [this](int type) { phone.requestAudioFocus(type); };
+        cb.start = [this] { phone.startAudio(); };
+        cb.stop = [this] { phone.stopAudio(); };
+        cb.hasRoom = [this](int64_t t) { return phone.audioHasRoom(t); };
+        cb.send = [this](uint64_t ts, const uint8_t *d, size_t n) { phone.sendAudio(ts, d, n); };
+        cb.pausePlayer = [this] {
+            const bool was = playing;
+            pauses += was;
+            playing = false;
+            return was;
+        };
+        cb.resumePlayer = [this] {
+            ++resumes;
+            playing = true;
+        };
+        cb.log = [this](const std::string &l) { phoneLog.push_back(l); };
+        streamer.reset(new AudioStreamer(ac, cb));
+    }
+
+    // Time passes: what the phone plays arrives 20 ms at a time, silence while the player rests.
+    void play(int ms)
+    {
+        for (int t = 0; t < ms; t += 20) {
+            const Bytes pcm(48000 / 50 * 4, playing ? 0x11 : 0);
+            now += 20000;
+            streamer->feed(pcm.data(), pcm.size(), now);
+            link.pump(phone, hu);
+        }
     }
 
     void connect()
@@ -600,7 +653,7 @@ static void runFullSession(size_t chunk)
     CHECK(rig.hu.stats().versionAgreed);
     CHECK(rig.hu.stats().tlsEstablished);
     CHECK(rig.hu.stats().phoneName == "Test Callback");
-    CHECK(rig.hu.stats().channelsOpened == 2); // video + input
+    CHECK(rig.hu.stats().channelsOpened == 3); // video, input and music
     CHECK(rig.hu.stats().bindingRequested);
     CHECK(rig.hu.stats().videoStarted);
     CHECK(rig.phone.state() == PhoneSession::State::Streaming);
@@ -637,7 +690,7 @@ static void runFullSession(size_t chunk)
     CHECK(rig.keys.size() == 2 && rig.keys[0].code == 87 && rig.keys[0].down && !rig.keys[1].down);
     CHECK(rig.touches.size() == 1); // a key is not a touch
 
-    rig.phone.requestCarScreen();
+    rig.hu.setFocus(false); // the driver goes to the car's own screen
     rig.link.pump(rig.phone, rig.hu);
     CHECK(!rig.focused);
     CHECK(!rig.phone.canSendVideo());
@@ -659,6 +712,116 @@ static void runFullSession(size_t chunk)
 
     if (g_failures)
         rig.dumpLogs();
+}
+
+TEST(sound_plays_in_the_car)
+{
+    Rig rig;
+    rig.connect();
+    const auto &hu = rig.hu.stats();
+    CHECK(rig.audio.size() == 1 && rig.audio[0].sampleRate == 48000 && rig.audio[0].channels == 2);
+    rig.play(1000);
+    CHECK(hu.focusRequests.empty()); // the car keeps its radio while the phone is silent
+
+    rig.playing = true;
+    rig.play(10000);
+    CHECK(hu.focusRequests == std::vector<int>{AudioFocus::Gain});
+    CHECK(hu.audioStarts == 1 && hu.audioStarted);
+    CHECK(hu.audioBytes == size_t(hu.audioMessages) * 8192); // as the official phone cuts it
+    CHECK(hu.audioBytes > 48000u * 4 * 97 / 10); // all of it but what is on its way
+    rig.playing = false;
+    rig.play(2000);
+    CHECK(hu.audioStarted); // a pause between songs
+    rig.play(2000);
+    CHECK(!hu.audioStarted);
+    CHECK(hu.focusRequests == (std::vector<int>{AudioFocus::Gain, AudioFocus::Release}));
+
+    rig.playing = true;
+    rig.play(1000);
+    CHECK(hu.audioStarts == 2 && hu.audioStarted);
+    CHECK(rig.pauses == 0 && hu.error.empty() && rig.failure.empty());
+    CHECK(rig.phone.state() == PhoneSession::State::Streaming);
+    if (g_failures)
+        rig.dumpLogs();
+}
+
+TEST(sound_gives_way_to_the_car)
+{
+    Rig rig;
+    rig.connect();
+    const auto &hu = rig.hu.stats();
+    rig.playing = true;
+    rig.play(1000);
+
+    rig.hu.setAudioFocus(AudioFocus::StateLossTransient, true); // a call
+    rig.link.pump(rig.phone, rig.hu);
+    CHECK(rig.pauses == 1 && !hu.audioStarted);
+    rig.playing = true; // the player takes a moment to obey
+    rig.play(300);
+    rig.playing = false;
+    rig.play(5000);
+    CHECK(hu.focusRequests.size() == 1 && !hu.audioStarted); // we do not ask for it back
+    rig.hu.setAudioFocus(AudioFocus::StateGain, true);
+    rig.link.pump(rig.phone, rig.hu);
+    CHECK(rig.resumes == 1);
+    rig.play(1000);
+    CHECK(hu.audioStarted);
+
+    rig.hu.setAudioFocus(AudioFocus::StateLoss, true); // the driver chose the radio
+    rig.link.pump(rig.phone, rig.hu);
+    CHECK(rig.pauses == 2 && !hu.audioStarted);
+    rig.play(5000);
+    CHECK(rig.resumes == 1);
+    const size_t asked = hu.focusRequests.size();
+    rig.playing = true; // and later music on the phone again
+    rig.play(1000);
+    CHECK(hu.focusRequests.size() == asked + 1 && hu.audioStarted);
+
+    rig.hu.setAudioFocus(AudioFocus::StateLossCanDuck, true); // the car talks over it
+    rig.link.pump(rig.phone, rig.hu);
+    CHECK(rig.pauses == 2 && hu.audioStarted);
+    CHECK(hu.error.empty());
+}
+
+TEST(sound_with_awkward_cars)
+{
+    // never answers: play anyway, after asking again
+    Rig mute(1 << 20, false, false, [](FakeHeadUnit::Options &o) { o.answersFocus = false; });
+    mute.connect();
+    mute.playing = true;
+    mute.play(2000);
+    CHECK(!mute.hu.stats().audioStarted);
+    mute.play(12000);
+    CHECK(mute.hu.stats().audioStarted && mute.hu.stats().error.empty());
+
+    // says no: stop asking, and pause
+    Rig no(1 << 20, false, false, [](FakeHeadUnit::Options &o) { o.answersFocus = false; });
+    no.connect();
+    no.playing = true;
+    for (int i = 0; i < 5; ++i) {
+        no.play(1000);
+        if (!no.hu.stats().focusRequests.empty() && no.playing)
+            no.hu.setAudioFocus(AudioFocus::StateLoss, false);
+        no.link.pump(no.phone, no.hu);
+        no.play(1100);
+    }
+    CHECK(no.pauses == 1 && !no.hu.stats().audioStarted);
+
+    // does not acknowledge sound: go on without
+    Rig quiet(1 << 20, false, false, [](FakeHeadUnit::Options &o) { o.acksAudio = false; });
+    quiet.connect();
+    quiet.playing = true;
+    quiet.play(10000);
+    CHECK(quiet.hu.stats().audioMessages > 150);
+
+    // refuses the channel, or has none: the picture is not affected
+    for (bool refuses : {true, false}) {
+        Rig none(1 << 20, false, false, [&](FakeHeadUnit::Options &o) { (refuses ? o.refusesAudio : o.offersAudio) = refuses; });
+        none.connect();
+        CHECK(none.audio.empty() && none.failure.empty());
+        CHECK(none.phone.state() == PhoneSession::State::Streaming && none.phone.canSendVideo());
+        CHECK(none.hu.stats().channelsOpened == 2);
+    }
 }
 
 TEST(full_session_with_fake_head_unit)

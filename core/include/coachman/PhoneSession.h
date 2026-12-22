@@ -19,6 +19,10 @@
 //   VIDEO_FOCUS_INDICATION   ->
 //                            <-        codec config, frames...
 //   MEDIA_ACK                ->
+//
+// The car's music channel is opened beside this, and whatever becomes of it, the
+// picture goes on. Sound is sent only while there is some: AUDIO_FOCUS_REQUEST,
+// START, samples, STOP (see AudioStreamer).
 #pragma once
 
 #include "coachman/Frame.h"
@@ -67,6 +71,9 @@ public:
         std::function<void(const TouchEvent &)> touch;
         std::function<void(const KeyEvent &)> key;
         std::function<void(const std::string &)> failed;
+        std::function<void(const AudioConfig &)> audioReady; // the car takes sound like this
+        std::function<void(int state, bool unsolicited)> audioFocus; // AudioFocus::State…
+        std::function<void()> audioUnderflow;
     };
 
     PhoneSession(Config config, Callbacks callbacks);
@@ -80,8 +87,15 @@ public:
     bool sendCodecConfig(const Bytes &spsPps);
     bool sendVideoFrame(uint64_t timestampUs, const Bytes &accessUnit);
     bool canSendVideo() const;
+
+    // Sound, once audioReady was called: 16-bit little-endian samples.
+    void requestAudioFocus(int type); // AudioFocus::Gain or Release
+    void startAudio();
+    void stopAudio();
+    bool audioHasRoom(int64_t nowUs); // the car has kept up; nowUs is any steady clock
+    bool sendAudio(uint64_t timestampUs, const uint8_t *samples, size_t size);
+
     void requestShutdown();
-    void requestCarScreen(); // asks the car to show its own screen; the session goes on
 
     State state() const { return m_state; }
     static const char *stateName(State s);
@@ -97,6 +111,9 @@ private:
     void handleChannelControl(const Message &m);
     void handleVideo(const Message &m);
     void handleInput(const Message &m);
+    void handleAudio(const Message &m);
+    void openAudio();
+    void onAudioReady();
 
     void send(const Message &m);
     void sendControl(uint16_t id, const Bytes &body, bool encrypted);
@@ -136,6 +153,20 @@ private:
     uint32_t m_maxUnacked = 1;
     uint32_t m_unacked = 0;
     bool m_focused = false;
+
+    int m_audioChannel = -1;
+    AudioConfig m_audioConfig;
+    uint32_t m_audioConfigIndex = 0;
+    bool m_audioSetUp = false; // the channel is open and SETUP is sent
+    bool m_audioReady = false;
+    bool m_audioStarted = false;
+    int m_audioWaitTicks = -1;
+    int32_t m_audioSession = 0;
+    uint32_t m_audioMaxUnacked = 1;
+    uint32_t m_audioUnacked = 0;
+    bool m_audioAcked = false;    // since the last look
+    bool m_audioUnpaced = false;  // the car does not acknowledge sound
+    int64_t m_audioAckUs = -1;
 };
 
 } // namespace coachman

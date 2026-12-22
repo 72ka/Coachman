@@ -4,6 +4,7 @@
 
 #include "BluetoothLink.h"
 #include "CarScreen.h"
+#include "CarSound.h"
 #include "MediaPlayer.h"
 #include "Navigator.h"
 #include "UsbLink.h"
@@ -72,8 +73,10 @@ Controller::Controller(QObject *parent)
       m_screen(new CarScreen(this)),
       m_media(new MediaPlayer(QDBusConnection::sessionBus(), m_net, QStringLiteral("com.maxrave.simpmusic"), this)),
       m_navigator(new Navigator(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/tiles"),
-                                m_net, &m_settings, this))
+                                m_net, &m_settings, this)),
+      m_sound(new CarSound(this))
 {
+    m_clock.start();
     openLogFile();
     log(QStringLiteral("Coachman " COACHMAN_VERSION "; wired %1, show up as %2; wireless %3")
             .arg(wiredEnabled() ? QStringLiteral("on") : QStringLiteral("off"),
@@ -122,13 +125,15 @@ Controller::Controller(QObject *parent)
     m_video->setReady([this] { return m_session && m_session->canSendVideo(); });
 
     connect(m_screen, &CarScreen::changed, m_video, &VideoSource::update);
-    connect(m_screen, &CarScreen::playPause, m_media, &MediaPlayer::playPause);
+    connect(m_screen, &CarScreen::playPause, this, [this] {
+        if (m_streamer)
+            m_streamer->onPlayPressed();
+        m_media->playPause();
+    });
     connect(m_screen, &CarScreen::next, m_media, &MediaPlayer::next);
     connect(m_screen, &CarScreen::previous, m_media, &MediaPlayer::previous);
-    connect(m_screen, &CarScreen::showCar, this, [this] {
-        if (m_session)
-            m_session->requestCarScreen();
-    });
+    connect(m_sound, &CarSound::logLine, this, &Controller::log);
+    connect(m_sound, &CarSound::pcm, this, &Controller::onSamples);
     connect(m_media, &MediaPlayer::changed, m_screen, &CarScreen::setNowPlaying);
     connect(m_media, &MediaPlayer::artChanged, m_screen, &CarScreen::setArt);
     connect(m_media, &MediaPlayer::logLine, this, &Controller::log);
@@ -158,6 +163,7 @@ Controller::Controller(QObject *parent)
 Controller::~Controller()
 {
     m_video->stop();
+    m_sound->stop();
     keepAwake(false);
 }
 
@@ -215,6 +221,8 @@ void Controller::onTick()
         m_bootstrap->tick(now);
     if (m_session)
         m_session->tick(now * 1000);
+    if (m_streamer)
+        m_streamer->tick(m_clock.nsecsElapsed() / 1000);
     ++m_ticks;
     if (m_video->isRunning()) {
         m_screen->tick();
@@ -844,12 +852,108 @@ void Controller::startSession(Transport transport)
         QTimer::singleShot(0, this, [this] { closeHeadUnitLink(); });
     };
 
+    cb.audioReady = [this](const coachman::AudioConfig &ac) {
+        m_audioConfig = ac;
+        m_audioOffered = true;
+        startSound();
+    };
+    cb.audioFocus = [this](int state, bool unsolicited) {
+        if (m_streamer)
+            m_streamer->onFocus(state, unsolicited, m_clock.nsecsElapsed() / 1000);
+    };
+    cb.audioUnderflow = [this] {
+        if (m_streamer)
+            m_streamer->onUnderflow(m_clock.nsecsElapsed() / 1000);
+    };
+
+    m_streamer.reset();
+    m_audioOffered = false;
     m_lastCodecConfig.clear();
     m_needKeyframe = true;
     m_session.reset(new PhoneSession(cfg, cb));
     m_session->start();
     keepAwake(true);
     updateGps();
+}
+
+// The car takes sound: catch the phone's, and send it whenever there is some.
+void Controller::startSound()
+{
+    if (!m_audioOffered || !carSound()) {
+        log(QStringLiteral("Sound: off in Settings, or not offered by the car; it stays on the phone"));
+        return;
+    }
+    m_checkingSound = false;
+    coachman::AudioStreamer::Callbacks cb;
+    cb.requestFocus = [this](int type) { m_session->requestAudioFocus(type); };
+    cb.start = [this] { m_session->startAudio(); };
+    cb.stop = [this] { m_session->stopAudio(); };
+    cb.hasRoom = [this](int64_t now) { return m_session->audioHasRoom(now); };
+    cb.send = [this](uint64_t ts, const uint8_t *data, size_t size) { m_session->sendAudio(ts, data, size); };
+    cb.pausePlayer = [this] { return m_media->pause(); };
+    cb.resumePlayer = [this] { m_media->play(); };
+    cb.log = [this](const std::string &s) { log(QString::fromStdString(s)); };
+    m_streamer.reset(new coachman::AudioStreamer(m_audioConfig, cb));
+    m_sound->start(int(m_audioConfig.sampleRate), int(m_audioConfig.channels));
+}
+
+void Controller::onSamples(const QByteArray &samples)
+{
+    if (m_checkingSound) {
+        for (int i = 0; i + 1 < samples.size(); i += 2)
+            m_soundPeak = qMax(m_soundPeak, qAbs(int(qint16(quint8(samples[i]) | (quint8(samples[i + 1]) << 8)))));
+    } else if (m_session && m_streamer) {
+        m_streamer->feed(reinterpret_cast<const uint8_t *>(samples.constData()), size_t(samples.size()),
+                         m_clock.nsecsElapsed() / 1000);
+    }
+}
+
+bool Controller::carSound() const
+{
+    return m_settings.value(QStringLiteral("carSound"), true).toBool();
+}
+
+void Controller::setCarSound(bool on)
+{
+    if (on == carSound())
+        return;
+    m_settings.setValue(QStringLiteral("carSound"), on);
+    emit settingsChanged();
+    if (on && m_session && m_audioOffered) {
+        startSound();
+    } else if (!on && !m_checkingSound) {
+        m_sound->stop();
+        if (m_streamer)
+            m_streamer->finish(m_clock.nsecsElapsed() / 1000);
+        m_streamer.reset();
+    }
+}
+
+void Controller::checkSound()
+{
+    if (m_checkingSound || m_sound->isRunning()) {
+        log(QStringLiteral("Sound check: the car is using it right now"));
+        return;
+    }
+    m_checkingSound = true;
+    m_soundPeak = 0;
+    log(QStringLiteral("Sound check: listening for 4 seconds; the phone should go quiet while music plays"));
+    m_sound->start(48000, 2);
+    QTimer::singleShot(4000, this, [this] {
+        if (!m_checkingSound)
+            return; // the car came in between
+        m_checkingSound = false;
+        const int streams = m_sound->streams();
+        m_sound->stop();
+        if (m_soundPeak > 0)
+            log(QStringLiteral("Sound check: good, the music can go to the car (loudest %1%)")
+                    .arg(qMax(1, m_soundPeak * 100 / 32768)));
+        else if (streams > 0)
+            log(QStringLiteral("Sound check: caught %1 stream(s), but only silence. Was music playing, and the phone's "
+                               "volume up?").arg(streams));
+        else
+            log(QStringLiteral("Sound check: found nothing to catch. Play music on the phone, then try again"));
+    });
 }
 
 void Controller::onTouch(const coachman::TouchEvent &ev)
@@ -1025,6 +1129,16 @@ void Controller::onSocketClosed()
 void Controller::endSession()
 {
     m_video->stop();
+    if (!m_checkingSound) {
+        // Unplugged while playing: pause, as Android does, before the phone's speaker has it back.
+        const bool playing = m_streamer && m_streamer->active() && m_media->pause();
+        if (playing)
+            m_sound->stopLater(800);
+        else
+            m_sound->stop();
+    }
+    m_streamer.reset();
+    m_audioOffered = false;
     m_session.reset();
     keepAwake(false);
     updateGps();
