@@ -22,7 +22,7 @@ Android Auto does, with no Google software involved.
 | Sailfish app: Bluetooth via BlueZ, joining the car Wi-Fi via ConnMan, video encoded with the bundled OpenH264, Silica UI | ✅ runs on a Commodore Callback 8020 and shows its picture in a 2023 Chevrolet Trailblazer over USB; 🚧 wireless |
 | Wired USB: accessory protocol, FunctionFS descriptors, phone-side helper, relay | ✅ done; core and relay covered by tests |
 | Wired USB on the Callback itself | ✅ works in the car |
-| Car screen: clock, music controls (any MPRIS player, such as Balladeer), touch and steering-wheel media keys | 🚧 checked on a PC; new in the car |
+| Car screen: clock, music controls (SimpMusic first, or any other MPRIS player), touch and steering-wheel media keys | 🚧 checked on a PC; new in the car |
 | Sound through Android Auto, maps (Pure Maps), calls and messages | ⏳ later |
 
 ## How a session goes
@@ -124,6 +124,18 @@ The picture is encoded in software with [OpenH264](https://github.com/cisco/open
 licence), built into the app. Sailfish's hardware encoder element, `droidvenc`, only accepts
 camera buffers, so it cannot encode a picture the app draws. The picture is a bouncing-ball
 test pattern for now.
+
+## Music
+
+The car screen controls players over MPRIS. Sailfish's Android AppSupport offers Android
+players there too, so **SimpMusic** (`com.maxrave.simpmusic`) appears as
+`org.mpris.MediaPlayer2.AppSupport.com.maxrave.simpmusic`. Coachman prefers it, and starts it
+through its launcher entry when play is pressed and no player runs. Another player takes over
+the screen only while it plays and SimpMusic does not. To see what is there:
+
+```sh
+dbus-send --session --print-reply --dest=org.freedesktop.DBus / org.freedesktop.DBus.ListNames | grep mpris
+```
 
 ## The certificate question
 

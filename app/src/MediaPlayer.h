@@ -2,13 +2,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Follows and controls the phone's music apps over MPRIS (session D-Bus).
-// Picks the one that is playing, or else the last one that was.
+// Sailfish's Android AppSupport offers Android players there too, each as
+// org.mpris.MediaPlayer2.AppSupport.<package>.
+// Picks the one that is playing; among equals the preferred Android app, then the
+// last one that played. If none runs, play starts the preferred app.
 #pragma once
 
+#include "AndroidApp.h"
 #include "CarScreen.h" // NowPlaying
 
 #include <QDBusConnection>
 #include <QDBusContext>
+#include <QElapsedTimer>
 #include <QHash>
 #include <QImage>
 #include <QObject>
@@ -20,7 +25,9 @@ class MediaPlayer : public QObject, protected QDBusContext
 {
     Q_OBJECT
 public:
-    MediaPlayer(const QDBusConnection &bus, QNetworkAccessManager *net, QObject *parent = nullptr);
+    MediaPlayer(const QDBusConnection &bus, QNetworkAccessManager *net, const QString &preferredPackage,
+                QObject *parent = nullptr);
+    void setLauncherDirs(const QStringList &dirs); // for the tests
 
     const NowPlaying &nowPlaying() const { return m_shown; }
 
@@ -29,6 +36,7 @@ public slots:
     void next();
     void previous();
     void refreshPosition(); // MPRIS does not announce it
+    void findPreferred();   // it may have been installed since
 
 signals:
     void changed(const NowPlaying &np);
@@ -54,10 +62,13 @@ private:
     void remove(const QString &service);
     void fetch(const QString &service);
     void apply(const QString &service, const QVariantMap &props);
-    QString serviceOfSender() const;
+    QStringList servicesOfSender() const;
     void choose();
     void publish();
-    void loadArt(const QString &url);
+    void loadArt(const QString &url, const QString &title);
+    void loadArtFile(const QString &path, int tries);
+    void open();
+    void playIfOpened();
     void call(const QString &method);
 
     QDBusConnection m_bus;
@@ -66,5 +77,12 @@ private:
     QString m_current;
     NowPlaying m_shown;
     QString m_artUrl;
+    QString m_artTitle;
+    int m_artRequest = 0;
+    QString m_package;
+    QStringList m_launcherDirs = AndroidApp::launcherDirs();
+    AndroidApp m_preferred;
+    bool m_opening = false; // started from the car; play as soon as it is there
+    QElapsedTimer m_openedAt;
     qint64 m_order = 0;
 };

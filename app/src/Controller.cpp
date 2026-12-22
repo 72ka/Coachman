@@ -68,7 +68,7 @@ Controller::Controller(QObject *parent)
       m_usb(new UsbLink(this)),
       m_net(new QNetworkAccessManager(this)),
       m_screen(new CarScreen(this)),
-      m_media(new MediaPlayer(QDBusConnection::sessionBus(), m_net, this))
+      m_media(new MediaPlayer(QDBusConnection::sessionBus(), m_net, QStringLiteral("com.maxrave.simpmusic"), this))
 {
     openLogFile();
     log(QStringLiteral("Coachman " COACHMAN_VERSION "; wired %1, show up as %2; wireless %3")
@@ -903,6 +903,7 @@ void Controller::onVideoFocus(bool focused)
         m_screen->setDisplay(QSize(m_videoConfig.width(), m_videoConfig.height()), margin, touch);
         log(QStringLiteral("Car screen: margins %1x%2, touch %3x%4, %5 dpi")
                 .arg(margin.width()).arg(margin.height()).arg(touch.width()).arg(touch.height()).arg(m_videoConfig.dpi));
+        m_media->findPreferred();
         m_media->refreshPosition();
         QString err;
         if (m_video->start(m_videoConfig.width(), m_videoConfig.height(), m_videoConfig.framesPerSecond(), &err))

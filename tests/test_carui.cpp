@@ -77,9 +77,11 @@ public:
     QString title = QStringLiteral("First song");
     QString art;
 public slots:
-    void PlayPause()
+    void Play() { set(true); }
+    void Pause() { set(false); }
+    void set(bool on)
     {
-        playing = !playing;
+        playing = on;
         announce({{QStringLiteral("PlaybackStatus"), status()}});
     }
     void Next()
@@ -182,6 +184,24 @@ static void testScreen(const QDir &out, const QImage &art)
     press(s, CarScreen::Next, 1, QPointF(0, 50));
     CHECK(nexts == 2);
 
+    s.setNowPlaying(NowPlaying()); // nothing runs, but SimpMusic is installed
+    s.setPage(CarScreen::Page::Home);
+    s.setDisplay(sizes[0], QSize(0, 0), QSize());
+    NowPlaying off;
+    off.canOpen = true;
+    off.player = QStringLiteral("SimpMusic");
+    s.setNowPlaying(off);
+    CHECK(picture(s, sizes[0]).save(out.filePath("home-open.png")));
+    const int playsBefore = plays;
+    press(s, CarScreen::PlayPause);
+    CHECK(plays == playsBefore + 1);
+    off.opening = true;
+    s.setNowPlaying(off);
+    press(s, CarScreen::PlayPause); // once is enough
+    CHECK(plays == playsBefore + 1);
+    plays = playsBefore;
+    s.setNowPlaying(np);
+
     CHECK(s.key(87, true) && s.key(87, false) && nexts == 3);
     CHECK(s.key(126, true) && plays == 1); // PLAY while playing does nothing
     CHECK(s.key(127, true) && plays == 2); // PAUSE
@@ -230,7 +250,7 @@ static void testMusic(const QImage &art, const QDir &out)
     CHECK(theirs.registerObject("/org/mpris/MediaPlayer2", &object, QDBusConnection::ExportAdaptors));
 
     QNetworkAccessManager net;
-    MediaPlayer media(QDBusConnection::sessionBus(), &net);
+    MediaPlayer media(QDBusConnection::sessionBus(), &net, QStringLiteral("com.maxrave.simpmusic"));
     QImage got;
     QObject::connect(&media, &MediaPlayer::artChanged, [&](const QImage &i) { got = i; });
     CHECK(!media.nowPlaying().available);
@@ -253,6 +273,55 @@ static void testMusic(const QImage &art, const QDir &out)
     CHECK(got.isNull());
 }
 
+// SimpMusic as Android AppSupport shows it: started from its launcher entry, one art
+// file for every song, and sharing a connection with another Android player.
+static void testAndroid(const QImage &art, const QDir &out)
+{
+    const QString dir = QDir(out).absoluteFilePath("launchers");
+    QDir().mkpath(dir);
+    const QString mark = dir + "/started", artFile = dir + "/cover.png";
+    QFile::remove(mark);
+    QFile::remove(artFile);
+    QFile f(dir + "/apkd_launcher_com_maxrave_simpmusic-main.desktop");
+    CHECK(f.open(QIODevice::WriteOnly));
+    f.write("[Desktop Entry]\nName=SimpMusic\nExec=touch \"" + mark.toUtf8()
+            + "\" %U\nX-apkd-packageName=com.maxrave.simpmusic\n[Desktop Action x]\nExec=false\n");
+    f.close();
+    CHECK(!AndroidApp::find("com.maxrave", {dir}).installed());
+    CHECK(AndroidApp::find("com.maxrave.simpmusic", {dir}).exec == "touch \"" + mark + "\"");
+
+    QDBusConnection bridge = QDBusConnection::connectToBus(QDBusConnection::SessionBus, "bridge");
+    QObject object;
+    auto *player = new FakePlayer(&object, bridge);
+    player->art = QUrl::fromLocalFile(artFile).toString();
+    CHECK(bridge.registerObject("/org/mpris/MediaPlayer2", &object, QDBusConnection::ExportAdaptors));
+
+    QNetworkAccessManager net;
+    MediaPlayer media(QDBusConnection::sessionBus(), &net, "com.maxrave.simpmusic");
+    media.setLauncherDirs({dir});
+    QImage got;
+    QObject::connect(&media, &MediaPlayer::artChanged, [&](const QImage &i) { got = i; });
+    CHECK(!media.nowPlaying().available && media.nowPlaying().canOpen && media.nowPlaying().player == "SimpMusic");
+
+    media.playPause();
+    CHECK(media.nowPlaying().opening);
+    CHECK(waitFor([&] { return QFile::exists(mark); }));
+    CHECK(bridge.registerService("org.mpris.MediaPlayer2.AppSupport.com.maxrave.simpmusic"));
+    CHECK(waitFor([&] { return media.nowPlaying().playing; })); // by itself, once it is there
+    CHECK(media.nowPlaying().player == "SimpMusic" && !media.nowPlaying().opening);
+    CHECK(got.isNull());
+    CHECK(art.save(artFile)); // the picture comes late
+    CHECK(waitFor([&] { return !got.isNull(); }));
+
+    CHECK(bridge.registerService("org.mpris.MediaPlayer2.AppSupport.org.videolan.vlc"));
+    waitFor([] { return false; }, 200);
+    CHECK(media.nowPlaying().player == "SimpMusic");
+    media.next(); // announced on the shared connection
+    CHECK(waitFor([&] { return media.nowPlaying().title == "Second song"; }));
+    media.playPause();
+    CHECK(waitFor([&] { return !media.nowPlaying().playing; }));
+}
+
 int main(int argc, char **argv)
 {
     QGuiApplication app(argc, argv);
@@ -269,6 +338,7 @@ int main(int argc, char **argv)
     testScreen(out, art);
     testVideo(out);
     testMusic(art, out);
+    testAndroid(art, out);
     std::printf("%d failed\n", g_failed);
     return g_failed ? 1 : 0;
 }

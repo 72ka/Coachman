@@ -14,6 +14,7 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QTimer>
 #include <QUrl>
 
 namespace {
@@ -22,6 +23,8 @@ const QString kPath = QStringLiteral("/org/mpris/MediaPlayer2");
 const QString kRootIf = QStringLiteral("org.mpris.MediaPlayer2");
 const QString kPlayerIf = QStringLiteral("org.mpris.MediaPlayer2.Player");
 const QString kPropsIf = QStringLiteral("org.freedesktop.DBus.Properties");
+const QString kAndroid = QStringLiteral("AppSupport.");
+constexpr int kOpenMs = 60000; // AppSupport itself may have to start first
 constexpr qint64 kMaxArtBytes = 8 * 1024 * 1024;
 
 QVariantMap toMap(const QVariant &v)
@@ -55,13 +58,15 @@ QImage readArt(QIODevice *device)
 }
 } // namespace
 
-MediaPlayer::MediaPlayer(const QDBusConnection &bus, QNetworkAccessManager *net, QObject *parent)
-    : QObject(parent), m_bus(bus), m_net(net)
+MediaPlayer::MediaPlayer(const QDBusConnection &bus, QNetworkAccessManager *net, const QString &preferredPackage,
+                         QObject *parent)
+    : QObject(parent), m_bus(bus), m_net(net), m_package(preferredPackage)
 {
+    findPreferred();
     m_bus.connect(QStringLiteral("org.freedesktop.DBus"), QStringLiteral("/org/freedesktop/DBus"),
                   QStringLiteral("org.freedesktop.DBus"), QStringLiteral("NameOwnerChanged"), this,
                   SLOT(onOwnerChanged(QString, QString, QString)));
-    // Without a service name, these match every player; serviceOfSender() tells which.
+    // Without a service name, these match every player; servicesOfSender() tells which.
     m_bus.connect(QString(), kPath, kPropsIf, QStringLiteral("PropertiesChanged"), this,
                   SLOT(onPropertiesChanged(QString, QVariantMap, QStringList)));
     m_bus.connect(QString(), kPath, kPlayerIf, QStringLiteral("Seeked"), this, SLOT(onSeeked(qlonglong)));
@@ -72,6 +77,18 @@ MediaPlayer::MediaPlayer(const QDBusConnection &bus, QNetworkAccessManager *net,
     for (const QString &name : names)
         if (name.startsWith(kPrefix))
             add(name, m_bus.interface()->serviceOwner(name));
+}
+
+void MediaPlayer::setLauncherDirs(const QStringList &dirs)
+{
+    m_launcherDirs = dirs;
+    findPreferred();
+}
+
+void MediaPlayer::findPreferred()
+{
+    m_preferred = AndroidApp::find(m_package, m_launcherDirs);
+    publish();
 }
 
 void MediaPlayer::onOwnerChanged(const QString &name, const QString &, const QString &after)
@@ -88,7 +105,15 @@ void MediaPlayer::add(const QString &service, const QString &owner)
     Player p;
     p.owner = owner;
     p.identity = service.mid(kPrefix.size());
+    if (p.identity.startsWith(kAndroid)) {
+        const AndroidApp app = AndroidApp::find(p.identity.mid(kAndroid.size()), m_launcherDirs);
+        p.identity = app.name.isEmpty() ? p.identity.mid(kAndroid.size()) : app.name;
+    }
     m_players.insert(service, p);
+    if (service.startsWith(kPrefix + kAndroid)) { // named by its launcher, as on the phone
+        fetch(service);
+        return;
+    }
 
     QDBusMessage msg = QDBusMessage::createMethodCall(service, kPath, kPropsIf, QStringLiteral("Get"));
     msg << kRootIf << QStringLiteral("Identity");
@@ -125,31 +150,38 @@ void MediaPlayer::fetch(const QString &service)
     });
 }
 
-QString MediaPlayer::serviceOfSender() const
+QStringList MediaPlayer::servicesOfSender() const
 {
     const QString owner = message().service();
+    QStringList out;
     for (auto it = m_players.constBegin(); it != m_players.constEnd(); ++it)
         if (it->owner == owner)
-            return it.key();
-    return QString();
+            out.append(it.key());
+    return out;
 }
 
 void MediaPlayer::onPropertiesChanged(const QString &interface, const QVariantMap &changed, const QStringList &gone)
 {
-    const QString service = serviceOfSender();
-    if (service.isEmpty() || interface != kPlayerIf)
+    const QStringList services = servicesOfSender();
+    if (interface != kPlayerIf)
         return;
-    if (!gone.isEmpty())
-        fetch(service); // changed, without the new value
-    apply(service, changed);
+    // One program may speak for several players (Android ones, say): ask each what is new.
+    // Do the same for properties said to have changed without the new value.
+    if (services.size() > 1 || !gone.isEmpty())
+        for (const QString &s : services)
+            fetch(s);
+    if (services.size() == 1)
+        apply(services.first(), changed);
 }
 
 void MediaPlayer::onSeeked(qlonglong positionUs)
 {
-    const QString service = serviceOfSender();
-    if (service.isEmpty())
+    const QStringList services = servicesOfSender();
+    if (services.size() != 1) {
+        refreshPosition();
         return;
-    m_players[service].positionMs = positionUs / 1000;
+    }
+    m_players[services.first()].positionMs = positionUs / 1000;
     publish();
 }
 
@@ -173,19 +205,22 @@ void MediaPlayer::apply(const QString &service, const QVariantMap &changed)
     choose();
     if (service == m_current)
         refreshPosition();
+    playIfOpened();
 }
 
 void MediaPlayer::choose()
 {
+    const QString preferred = kPrefix + kAndroid + m_package;
     QString best;
     bool bestPlaying = false;
     qint64 bestOrder = -1;
     for (auto it = m_players.constBegin(); it != m_players.constEnd(); ++it) {
         const bool playing = it->props.value(QStringLiteral("PlaybackStatus")).toString() == QLatin1String("Playing");
-        if (best.isEmpty() || (playing && !bestPlaying) || (playing == bestPlaying && it->lastPlayed > bestOrder)) {
+        const qint64 order = it.key() == preferred ? m_order + 1 : it->lastPlayed;
+        if (best.isEmpty() || (playing && !bestPlaying) || (playing == bestPlaying && order > bestOrder)) {
             best = it.key();
             bestPlaying = playing;
-            bestOrder = it->lastPlayed;
+            bestOrder = order;
         }
     }
     if (best != m_current) {
@@ -201,6 +236,9 @@ void MediaPlayer::publish()
 {
     NowPlaying np;
     QString artUrl;
+    np.player = m_preferred.name;
+    np.canOpen = m_preferred.installed();
+    np.opening = m_opening;
     const auto it = m_players.constFind(m_current);
     if (it != m_players.constEnd()) {
         const QVariantMap meta = it->props.value(QStringLiteral("Metadata")).toMap();
@@ -222,7 +260,7 @@ void MediaPlayer::publish()
         m_shown = np;
         emit changed(np);
     }
-    loadArt(artUrl);
+    loadArt(artUrl, np.title);
 }
 
 void MediaPlayer::refreshPosition()
@@ -246,15 +284,32 @@ void MediaPlayer::refreshPosition()
     });
 }
 
-void MediaPlayer::loadArt(const QString &url)
+void MediaPlayer::loadArtFile(const QString &path, int tries)
 {
-    if (url == m_artUrl)
+    QFile file(path);
+    const QImage art = file.open(QIODevice::ReadOnly) ? readArt(&file) : QImage();
+    emit artChanged(art);
+    if (tries <= 0)
+        return;
+    // The title may arrive before its picture is written, and the file name may stay the same.
+    const int request = m_artRequest;
+    QTimer::singleShot(1000, this, [this, path, tries, request] {
+        if (request == m_artRequest)
+            loadArtFile(path, tries - 1);
+    });
+}
+
+void MediaPlayer::loadArt(const QString &url, const QString &title)
+{
+    const QUrl u(url);
+    const bool local = u.isLocalFile() || url.startsWith(QLatin1Char('/'));
+    if (url == m_artUrl && (!local || title == m_artTitle))
         return;
     m_artUrl = url;
-    const QUrl u(url);
-    if (u.isLocalFile() || url.startsWith(QLatin1Char('/'))) {
-        QFile file(u.isLocalFile() ? u.toLocalFile() : url);
-        emit artChanged(file.open(QIODevice::ReadOnly) ? readArt(&file) : QImage());
+    m_artTitle = title;
+    ++m_artRequest;
+    if (local) {
+        loadArtFile(u.isLocalFile() ? u.toLocalFile() : url, 2);
         return;
     }
     emit artChanged(QImage());
@@ -295,7 +350,46 @@ void MediaPlayer::call(const QString &method)
 
 void MediaPlayer::playPause()
 {
-    call(QStringLiteral("PlayPause"));
+    if (m_current.isEmpty())
+        open();
+    else
+        call(m_shown.playing ? QStringLiteral("Pause") : QStringLiteral("Play"));
+}
+
+void MediaPlayer::open()
+{
+    if (m_opening)
+        return;
+    findPreferred();
+    if (!m_preferred.installed()) {
+        emit logLine(QStringLiteral("Music: %1 is not installed").arg(m_package));
+        return;
+    }
+    emit logLine(QStringLiteral("Music: opening %1").arg(m_preferred.name));
+    if (!m_preferred.start()) {
+        emit logLine(QStringLiteral("Music: could not run ") + m_preferred.exec);
+        return;
+    }
+    m_opening = true;
+    m_openedAt.start();
+    publish();
+    QTimer::singleShot(kOpenMs, this, [this] {
+        if (!m_opening || m_openedAt.elapsed() < kOpenMs - 1000)
+            return;
+        m_opening = false;
+        emit logLine(QStringLiteral("Music: %1 has nothing to play yet; choose a song on the phone").arg(m_preferred.name));
+        publish();
+    });
+}
+
+void MediaPlayer::playIfOpened()
+{
+    if (!m_opening || m_current != kPrefix + kAndroid + m_package)
+        return;
+    m_opening = false;
+    if (!m_shown.playing)
+        call(QStringLiteral("Play"));
+    publish();
 }
 
 void MediaPlayer::next()

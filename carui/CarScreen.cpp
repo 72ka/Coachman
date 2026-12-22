@@ -48,7 +48,7 @@ QPainterPath triangle(qreal x0, qreal x1, qreal cy, qreal h) // points from x0 t
 bool NowPlaying::operator==(const NowPlaying &o) const
 {
     return available == o.available && playing == o.playing && canNext == o.canNext && canPrevious == o.canPrevious
-           && player == o.player && title == o.title && artist == o.artist && album == o.album
+           && canOpen == o.canOpen && opening == o.opening && player == o.player && title == o.title && artist == o.artist && album == o.album
            && lengthMs == o.lengthMs && positionMs == o.positionMs;
 }
 
@@ -135,6 +135,7 @@ void CarScreen::layout()
         m_hits.append({nav[i], QRectF(a.left(), a.top() + i * third, u(104), third), true});
 
     const bool on = m_np.available;
+    const bool play = on || (m_np.canOpen && !m_np.opening);
     if (m_page == Page::Home) {
         const QRectF card(a.left() + u(124), a.bottom() - u(290), a.width() - u(144), u(270));
         // Right of the picture: the title on top, the controls at the bottom.
@@ -142,7 +143,7 @@ void CarScreen::layout()
         const qreal gap = (card.right() - u(20) - x) / 3;
         const qreal y = card.bottom() - u(116);
         m_hits.append({Previous, QRectF(x, y, gap, u(100)), on && m_np.canPrevious});
-        m_hits.append({PlayPause, QRectF(x + gap, y, gap, u(100)), on});
+        m_hits.append({PlayPause, QRectF(x + gap, y, gap, u(100)), play});
         m_hits.append({Next, QRectF(x + 2 * gap, y, gap, u(100)), on && m_np.canNext});
         m_hits.append({OpenMusic, card, true}); // last: the controls lie on top of it
     } else {
@@ -150,7 +151,7 @@ void CarScreen::layout()
         const qreal gap = (a.right() - u(20) - x) / 3;
         const qreal y = a.bottom() - u(150);
         m_hits.append({Previous, QRectF(x, y, gap, u(130)), on && m_np.canPrevious});
-        m_hits.append({PlayPause, QRectF(x + gap, y, gap, u(130)), on});
+        m_hits.append({PlayPause, QRectF(x + gap, y, gap, u(130)), play});
         m_hits.append({Next, QRectF(x + 2 * gap, y, gap, u(130)), on && m_np.canNext});
     }
 }
@@ -340,6 +341,20 @@ void CarScreen::paintRail(QPainter &p)
     }
 }
 
+QString CarScreen::headline() const
+{
+    if (m_np.available && !m_np.title.isEmpty())
+        return m_np.title;
+    return m_np.player.isEmpty() ? tr("No music yet") : m_np.player;
+}
+
+QString CarScreen::subline() const
+{
+    if (m_np.available)
+        return m_np.title.isEmpty() ? tr("Choose a song on the phone") : m_np.artist;
+    return m_np.opening ? tr("Opening…") : m_np.canOpen ? tr("Press play to open it") : tr("Start it on the phone");
+}
+
 void CarScreen::paintHome(QPainter &p)
 {
     const QLocale locale = QLocale::system();
@@ -356,11 +371,9 @@ void CarScreen::paintHome(QPainter &p)
     p.drawRoundedRect(card, u(18), u(18));
     paintArt(p, QRectF(card.left() + u(20), card.top() + u(20), u(230), u(230)));
     const QRectF text(card.left() + u(276), card.top() + u(30), card.width() - u(300), u(100));
-    const bool on = m_np.available;
-    paintText(p, QRectF(text.left(), text.top(), text.width(), u(44)),
-              !on ? tr("No music yet") : m_np.title.isEmpty() ? m_np.player : m_np.title, 32, kText, true);
+    paintText(p, QRectF(text.left(), text.top(), text.width(), u(44)), headline(), 32, kText, true);
     paintText(p, QRectF(text.left(), text.top() + u(48), text.width(), u(34)),
-              on ? m_np.artist : tr("Start it on the phone"), 24, kDim);
+              subline(), 24, kDim);
     paintControl(p, Previous);
     paintControl(p, PlayPause);
     paintControl(p, Next);
@@ -376,9 +389,9 @@ void CarScreen::paintMusic(QPainter &p)
     const qreal w = m_area.right() - u(24) - x;
     qreal y = m_area.center().y() - u(180);
     const bool on = m_np.available;
-    if (on)
+    if (on && !m_np.title.isEmpty())
         paintText(p, QRectF(x, y, w, u(28)), m_np.player, 20, kBrass);
-    QString title = !on ? tr("No music yet") : m_np.title.isEmpty() ? tr("Nothing playing") : m_np.title;
+    QString title = headline();
     QFont f = p.font();
     f.setPixelSize(qMax(1, qRound(u(34))));
     f.setBold(true);
@@ -394,7 +407,7 @@ void CarScreen::paintMusic(QPainter &p)
         }
     }
     paintText(p, QRectF(x, y + u(36), w, u(48)), title, 34, kText, true);
-    paintText(p, QRectF(x, y + u(88), w, u(36)), on ? m_np.artist : tr("Start it on the phone"), 25, kDim);
+    paintText(p, QRectF(x, y + u(88), w, u(36)), subline(), 25, kDim);
     paintText(p, QRectF(x, y + u(124), w, u(30)), m_np.album, 21, kFaint);
 
     if (showsProgress()) {

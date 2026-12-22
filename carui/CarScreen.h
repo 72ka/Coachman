@@ -21,6 +21,8 @@ struct NowPlaying
     bool playing = false;
     bool canNext = false;
     bool canPrevious = false;
+    bool canOpen = false; // none runs, but play can start one (named by player)
+    bool opening = false;
     QString player;
     QString title;
     QString artist;
@@ -82,6 +84,8 @@ private:
     void paintRail(QPainter &p);
     void paintHome(QPainter &p);
     void paintMusic(QPainter &p);
+    QString headline() const;
+    QString subline() const;
     void paintArt(QPainter &p, const QRectF &r);
     void paintControl(QPainter &p, Button b);
     void paintText(QPainter &p, const QRectF &r, const QString &text, qreal size, const QColor &color,

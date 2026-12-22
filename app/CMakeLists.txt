@@ -11,6 +11,7 @@ add_executable(harbour-coachman
     src/Controller.cpp
     src/BluetoothLink.cpp
     src/MediaPlayer.cpp
+    src/AndroidApp.cpp
     src/VideoSource.cpp
     src/WifiJoiner.cpp
     src/UsbLink.cpp
