@@ -7,9 +7,12 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 # The protocol core and its tests build on any Linux PC.
 # The Sailfish app needs the Sailfish SDK (Qt 5, Silica, GStreamer).
+set(COACHMAN_VERSION "${PROJECT_VERSION}-dev" CACHE STRING "Version shown in the log")
 option(COACHMAN_BUILD_APP "Build the Sailfish OS app" OFF)
 option(COACHMAN_BUILD_TESTS "Build the protocol tests" ON)
 option(COACHMAN_BUILD_TOOLS "Build the PC tools (fake head units over TCP and USB, phone CLI)" ON)
+# Off while wired Android Auto is being made to work; the code stays built and tested.
+option(COACHMAN_WIRELESS "Offer wireless Android Auto in the app" OFF)
 option(COACHMAN_BUILD_USBD "Build coachman-usbd, the phone's root helper for wired Android Auto" ON)
 
 find_package(OpenSSL REQUIRED)

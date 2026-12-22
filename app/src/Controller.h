@@ -48,6 +48,8 @@ class Controller : public QObject
     // Version string of the downloaded Android Auto certificate, empty if none yet.
     Q_PROPERTY(QString androidAutoVersion READ androidAutoVersion NOTIFY settingsChanged)
     Q_PROPERTY(QString keyUrl READ keyUrl WRITE setKeyUrl NOTIFY settingsChanged)
+    // False while wireless Android Auto is left out of the app (COACHMAN_WIRELESS).
+    Q_PROPERTY(bool wirelessAvailable READ wirelessAvailable CONSTANT)
     Q_PROPERTY(bool wiredEnabled READ wiredEnabled WRITE setWiredEnabled NOTIFY settingsChanged)
     Q_PROPERTY(bool usbSwitchMode READ usbSwitchMode WRITE setUsbSwitchMode NOTIFY settingsChanged)
     Q_PROPERTY(QString wiredState READ wiredState NOTIFY wiredStateChanged)
@@ -79,6 +81,7 @@ public:
     QString androidAutoVersion() const;
     void setCertUrl(const QString &url);
     void setKeyUrl(const QString &url);
+    bool wirelessAvailable() const;
     bool wiredEnabled() const;
     void setWiredEnabled(bool on);
     bool usbSwitchMode() const;

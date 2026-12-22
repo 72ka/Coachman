@@ -65,6 +65,10 @@ Controller::Controller(QObject *parent)
       m_net(new QNetworkAccessManager(this))
 {
     openLogFile();
+    log(QStringLiteral("Coachman " COACHMAN_VERSION "; wired %1, show up as %2; wireless %3")
+            .arg(wiredEnabled() ? QStringLiteral("on") : QStringLiteral("off"),
+                 usbSwitchMode() ? QStringLiteral("a phone first") : QStringLiteral("an accessory right away"),
+                 wirelessAvailable() ? QStringLiteral("on") : QStringLiteral("disabled in this version")));
     m_tick->setInterval(1000);
     connect(m_tick, &QTimer::timeout, this, &Controller::onTick);
     m_tick->start();
@@ -113,7 +117,7 @@ Controller::Controller(QObject *parent)
     if (wiredEnabled())
         m_usb->setEnabled(true, usbSwitchMode());
 
-    QTimer::singleShot(0, this, [this] {
+    if (wirelessAvailable()) QTimer::singleShot(0, this, [this] {
         QString err;
         if (m_bt->registerProfile(&err))
             log(QStringLiteral("Ready for wireless Android Auto"));
@@ -663,6 +667,8 @@ QVariantList Controller::pairedDevices() const
 
 void Controller::connectWireless(const QString &devicePath)
 {
+    if (!wirelessAvailable())
+        return;
     if (!haveCertificate()) {
         setStatus(QStringLiteral("Add a phone certificate in Settings"), false);
         return;
@@ -926,6 +932,11 @@ void Controller::stop()
     setStatus(haveCertificate() ? QStringLiteral("Ready") : QStringLiteral("Add a phone certificate in Settings"), false);
 }
 
+bool Controller::wirelessAvailable() const
+{
+    return COACHMAN_WIRELESS;
+}
+
 bool Controller::wiredEnabled() const
 {
     return m_settings.value(QStringLiteral("wiredEnabled"), false).toBool();
@@ -949,14 +960,15 @@ void Controller::setWiredEnabled(bool on)
 
 bool Controller::usbSwitchMode() const
 {
-    return m_settings.value(QStringLiteral("usbSwitchMode"), false).toBool();
+    // Not the older "usbSwitchMode" key: that one was off by default, which real cars ignore.
+    return m_settings.value(QStringLiteral("usbPhoneFirst"), true).toBool();
 }
 
 void Controller::setUsbSwitchMode(bool on)
 {
     if (on == usbSwitchMode())
-        return; // the settings page sets this when it opens
-    m_settings.setValue(QStringLiteral("usbSwitchMode"), on);
+        return;
+    m_settings.setValue(QStringLiteral("usbPhoneFirst"), on);
     emit settingsChanged();
     if (wiredEnabled())
         m_usb->setEnabled(true, on); // re-applies with the new mode

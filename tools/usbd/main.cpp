@@ -22,13 +22,15 @@
 //   ffs        FunctionFS: we answer the car's accessory requests ourselves.
 //   accessory  the Android kernel's f_accessory driver (/dev/usb_accessory).
 // Modes:
-//   direct     show up as an accessory (18D1:2D00) from the start; most head
-//              units then go straight to Android Auto.
-//   switch     show up as the phone first and switch when the car asks (ffs only).
+//   switch     show up as the phone first and switch when the car asks, as an
+//              Android phone does (ffs only).
+//   direct     show up as an accessory (18D1:2D00) from the start.
+// If the car says nothing in one mode, the other is tried (see LinkWatch.h).
 //
 //   coachman-usbd [--backend auto|ffs|accessory] [--uid 100000] [--keep-usb-moded]
 //   coachman-usbd --probe        print what this phone's kernel supports, then exit
 #include "Gadget.h"
+#include "LinkWatch.h"
 #include "Relay.h"
 
 #include "coachman/Aoa.h"
@@ -49,6 +51,7 @@
 
 #include <cctype>
 #include <cerrno>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -235,6 +238,8 @@ private:
     void reenumerate();
     void acceptData();
     void checkRelay();
+    void watchLink();
+    const char *identity() const { return m_watch.accessoryIds() ? "an accessory" : "a phone"; }
     void pollAccessory();
 
     std::string m_backendPref;
@@ -256,7 +261,8 @@ private:
     int m_wifiOut = -1;
     std::string m_backend; // "ffs" or "accessory" while enabled
     bool m_switchMode = false;
-    bool m_accessoryIds = true;
+    bool m_canSwitch = false; // the kernel passes us the car's accessory requests
+    LinkWatch m_watch;
 
     const std::string m_ffsDir = "/run/coachman/ffs";
     bool m_mounted = false;
@@ -318,6 +324,9 @@ bool Daemon::enable(bool switchMode)
     }
     m_portState.clear();
 
+    m_canSwitch = false;
+    m_watch.enable(switchMode, switchMode);
+
     std::string err;
     bool ok = false;
     if (m_backendPref == "ffs" || m_backendPref == "auto") {
@@ -330,7 +339,7 @@ bool Daemon::enable(bool switchMode)
     if (!ok && (m_backendPref == "accessory" || m_backendPref == "auto")) {
         if (switchMode)
             log("the kernel accessory driver only supports direct mode; using direct");
-        m_switchMode = false;
+        m_switchMode = m_canSwitch = false;
         ok = startAccessory(err);
         if (!ok)
             log("accessory driver: " + err);
@@ -340,6 +349,7 @@ bool Daemon::enable(bool switchMode)
         setState(State::Error, "could not set up USB accessory mode: " + err);
         return false;
     }
+    m_watch.enable(m_switchMode, m_canSwitch);
     setState(State::Waiting, "plug the phone into the car (" + m_backend + ", " + (m_switchMode ? "switch" : "direct") + ")");
     return true;
 }
@@ -356,9 +366,10 @@ bool Daemon::makeGadget(uint16_t vendor, uint16_t product, const char *type, std
 bool Daemon::startFfs(std::string &error)
 {
     m_backend = "ffs";
-    m_accessoryIds = !m_switchMode;
-    const uint16_t vid = m_accessoryIds ? aoa::kGoogleVendorId : (m_havePrevious ? m_previous.vendor : 0x2931);
-    const uint16_t pid = m_accessoryIds ? aoa::kAccessoryProductId : (m_havePrevious ? m_previous.product : 0x0a02);
+    m_canSwitch = true;
+    const bool accessory = !m_switchMode;
+    const uint16_t vid = accessory ? aoa::kGoogleVendorId : (m_havePrevious ? m_previous.vendor : 0x2931);
+    const uint16_t pid = accessory ? aoa::kAccessoryProductId : (m_havePrevious ? m_previous.product : 0x0a02);
     if (!makeGadget(vid, pid, "ffs", error))
         return false;
 
@@ -390,6 +401,7 @@ bool Daemon::startFfs(std::string &error)
             error = std::string("writing descriptors: ") + std::strerror(errno);
             return false;
         }
+        m_canSwitch = false;
         log("FunctionFS without control-request access (direct mode only)");
     }
     const Bytes strings = aoa::functionFsStrings("Android Accessory Interface");
@@ -461,6 +473,7 @@ void Daemon::linkUp()
         }
     }
     m_link = true;
+    log(std::string("the car sees ") + identity());
     setState(State::Connected, "car connected over USB");
 }
 
@@ -468,7 +481,13 @@ void Daemon::linkDown()
 {
     if (m_relay)
         m_relay->stop();
+    const bool relayed = bool(m_relay);
+    const size_t fromCar = relayed ? m_relay->bytesFromCar() : 0;
+    const size_t toCar = relayed ? m_relay->bytesToCar() : 0;
     m_relay.reset(); // joins; endpoint reads fail once the link is gone
+    m_watch.linkLost();
+    if (relayed)
+        log("link ended: " + std::to_string(fromCar) + " bytes from the car, " + std::to_string(toCar) + " to it");
     for (int *fd : {&m_ep1, &m_ep2, &m_acc}) {
         if (*fd >= 0)
             ::close(*fd);
@@ -488,9 +507,9 @@ void Daemon::reenumerate()
     // also fails any endpoint read the relay is blocked in.
     m_gadget.unbind();
     linkDown();
-    if (m_backend == "ffs" && m_switchMode)
-        m_gadget.setIds(m_accessoryIds ? aoa::kGoogleVendorId : (m_havePrevious ? m_previous.vendor : 0x2931),
-                        m_accessoryIds ? aoa::kAccessoryProductId : (m_havePrevious ? m_previous.product : 0x0a02));
+    if (m_backend == "ffs" && m_canSwitch)
+        m_gadget.setIds(m_watch.accessoryIds() ? aoa::kGoogleVendorId : (m_havePrevious ? m_previous.vendor : 0x2931),
+                        m_watch.accessoryIds() ? aoa::kAccessoryProductId : (m_havePrevious ? m_previous.product : 0x0a02));
     ::usleep(200 * 1000);
     std::string err;
     if (!m_gadget.bind(m_udc, err))
@@ -551,7 +570,7 @@ void Daemon::handleEp0()
             if (m_aoa.startRequested()) {
                 m_aoa.clearStart();
                 log("car asked for accessory mode: " + m_aoa.describe());
-                m_accessoryIds = true;
+                m_watch.accessoryRequested();
                 reenumerate();
             }
             break;
@@ -612,10 +631,35 @@ void Daemon::checkRelay()
         return;
     std::fprintf(stderr, "relay ended (%zu bytes from car, %zu to car)\n", m_relay->bytesFromCar(), m_relay->bytesToCar());
     // The Android Auto session is over. Make the car start a new one.
+    m_watch.sessionEnded(m_relay->bytesFromCar() > 0);
     if (!m_backend.empty())
         reenumerate();
     else
         linkDown();
+}
+
+void Daemon::watchLink()
+{
+    if (m_backend.empty())
+        return;
+    const int64_t now = std::chrono::duration_cast<std::chrono::milliseconds>(
+                            std::chrono::steady_clock::now().time_since_epoch()).count();
+    switch (m_watch.poll(now, m_portState != "not attached", bool(m_relay),
+                         m_relay ? m_relay->bytesFromCar() : 0)) {
+    case LinkWatch::Action::None:
+        break;
+    case LinkWatch::Action::Retry:
+        log(std::string("the car accepted the phone but has said nothing; reconnecting as ") + identity() + " (try "
+            + std::to_string(m_watch.retries()) + " of " + std::to_string(LinkWatch::kMaxRetries) + ")");
+        reenumerate();
+        break;
+    case LinkWatch::Action::GiveUp:
+        log("the car still says nothing; unplug the phone, restart the car's screen and try again");
+        break;
+    case LinkWatch::Action::Unplugged:
+        reenumerate(); // show the preferred identity again for the next plug-in
+        break;
+    }
 }
 
 void Daemon::handleControl(const std::string &line)
@@ -760,6 +804,7 @@ int Daemon::run()
         pollWifi();
         pollAccessory();
         checkRelay();
+        watchLink();
     }
 
     disable();

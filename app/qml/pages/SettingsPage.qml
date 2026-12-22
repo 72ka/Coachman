@@ -130,11 +130,11 @@ Page {
                 label: "Show up to the car as"
                 currentIndex: coachman.usbSwitchMode ? 1 : 0
                 menu: ContextMenu {
-                    MenuItem { text: "Accessory right away" }
-                    MenuItem { text: "Phone first, then switch" }
+                    // Set from clicks only, so that opening this page cannot change the mode.
+                    MenuItem { text: "Accessory right away"; onClicked: coachman.usbSwitchMode = false }
+                    MenuItem { text: "Phone first, then switch"; onClicked: coachman.usbSwitchMode = true }
                 }
-                description: "Try the other one if the car does not react when you plug in."
-                onCurrentIndexChanged: coachman.usbSwitchMode = currentIndex === 1
+                description: "Phone first is what Android phones do. If the car says nothing, Coachman tries the other by itself."
             }
             Button {
                 anchors.horizontalCenter: parent.horizontalCenter

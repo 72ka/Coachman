@@ -4,6 +4,7 @@
 // Host-side tests for the protocol core. Run: ctest, or ./coachman-tests
 #include "FakeHeadUnit.h"
 #include "Gadget.h"
+#include "LinkWatch.h"
 #include "Relay.h"
 
 #include "coachman/Aoa.h"
@@ -969,6 +970,54 @@ TEST(usb_relay_carries_a_full_session)
     ::close(car[0]);
     ::close(car[1]);
     ::close(app[1]);
+}
+
+TEST(link_watch_tries_the_other_identity_when_the_car_is_silent)
+{
+    using A = LinkWatch::Action;
+    LinkWatch w;
+    w.enable(true, true);
+    CHECK(!w.accessoryIds());
+    CHECK(w.poll(0, true, true, 0) == A::None);
+    CHECK(w.poll(29999, true, true, 0) == A::None); // the car may be asking its driver
+    CHECK(w.poll(30000, true, true, 0) == A::Retry);
+    CHECK(w.accessoryIds());
+    CHECK(w.poll(31000, true, true, 0) == A::None);
+    CHECK(w.poll(43000, true, true, 0) == A::Retry);
+    CHECK(!w.accessoryIds());
+    CHECK(w.poll(44000, true, true, 0) == A::None);
+    CHECK(w.poll(74000, true, true, 0) == A::Retry);
+    CHECK(w.poll(75000, true, true, 0) == A::None);
+    CHECK(w.poll(87000, true, true, 0) == A::GiveUp);
+    CHECK(w.poll(200000, true, true, 0) == A::None); // reported once
+
+    CHECK(w.poll(201000, false, false, 0) == A::None);
+    CHECK(w.poll(206000, false, false, 0) == A::Unplugged);
+    CHECK(!w.accessoryIds() && w.retries() == 0);
+    CHECK(w.poll(300000, false, false, 0) == A::None);
+}
+
+TEST(link_watch_leaves_a_talking_car_alone)
+{
+    using A = LinkWatch::Action;
+    LinkWatch w;
+    w.enable(true, true);
+    CHECK(w.poll(0, true, true, 0) == A::None);
+    w.accessoryRequested();
+    CHECK(w.accessoryIds());
+    CHECK(w.poll(500, false, false, 0) == A::None); // dropping off the bus is not unplugging
+    CHECK(w.poll(1500, true, true, 0) == A::None);
+    CHECK(w.accessoryIds());
+    CHECK(w.poll(2000, true, true, 10) == A::None);
+    CHECK(w.poll(900000, true, true, 10) == A::None);
+    w.sessionEnded(true);
+    CHECK(!w.accessoryIds());
+
+    w.enable(true, false); // a kernel that cannot switch stays an accessory
+    CHECK(w.accessoryIds());
+    CHECK(w.poll(0, true, true, 0) == A::None);
+    CHECK(w.poll(12000, true, true, 0) == A::Retry);
+    CHECK(w.accessoryIds());
 }
 
 int main()

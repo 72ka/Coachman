@@ -40,6 +40,7 @@ cd build
 cmake .. \
     -DCMAKE_INSTALL_PREFIX=%{_prefix} \
     -DCMAKE_BUILD_TYPE=Release \
+    -DCOACHMAN_VERSION=%{version}-%{release} \
     -DCOACHMAN_BUILD_APP=ON \
     -DCOACHMAN_BUILD_TESTS=OFF \
     -DCOACHMAN_BUILD_TOOLS=OFF \

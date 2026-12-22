@@ -29,6 +29,7 @@ Page {
                 onClicked: pageStack.push(Qt.resolvedUrl("DirectConnectDialog.qml"))
             }
             MenuItem {
+                visible: coachman.wirelessAvailable || coachman.busy || coachman.streaming
                 text: coachman.busy || coachman.streaming ? "Stop" : "Connect to car"
                 onClicked: {
                     if (coachman.busy || coachman.streaming)
@@ -102,7 +103,7 @@ Page {
 
             Button {
                 anchors.horizontalCenter: parent.horizontalCenter
-                visible: !coachman.busy && !coachman.streaming
+                visible: coachman.wirelessAvailable && !coachman.busy && !coachman.streaming
                 text: "Connect to car"
                 onClicked: pageStack.push(Qt.resolvedUrl("CarPickerPage.qml"))
             }

@@ -16,6 +16,10 @@ add_executable(harbour-coachman
     src/UsbLink.cpp
     certificates.qrc
 )
+target_compile_definitions(harbour-coachman PRIVATE
+    COACHMAN_VERSION="${COACHMAN_VERSION}"
+    COACHMAN_WIRELESS=$<BOOL:${COACHMAN_WIRELESS}>
+)
 target_link_libraries(harbour-coachman PRIVATE
     coachman-core
     coachman-encoder

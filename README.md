@@ -8,6 +8,9 @@ Android Auto does, with no Google software involved.
 > **Status: first milestone, in progress.** The goal right now is to get through the
 > wireless handshake and show a moving test picture on a real car screen. Maps, music
 > and calls come after that works.
+>
+> **Wireless is disabled for now** while wired is being finished. The code is still built and
+> tested; configure with `-DCOACHMAN_WIRELESS=ON` to offer it in the app.
 
 ## What works today
 
@@ -75,10 +78,12 @@ car ──USB──> coachman-usbd (root helper) ──/run/coachman/usbd.data�
   phone as a USB device; staying at `not attached` or `powered` means it never did.
 * It uses **FunctionFS** if the kernel has it (and then answers the car's accessory
   requests itself), or else the Android kernel's **f_accessory** driver.
-* **Show up to the car as** (Settings): *Accessory right away* presents 18D1:2D00 from
-  the start, which most head units take straight to Android Auto. *Phone first, then
-  switch* behaves like an Android phone: it waits for the car's accessory requests, then
-  reconnects as an accessory.
+* **Show up to the car as** (Settings): *Phone first, then switch* (the default) behaves
+  like an Android phone: it waits for the car's accessory requests, then reconnects as an
+  accessory. *Accessory right away* presents 18D1:2D00 from the start.
+* If the car accepts the phone but sends nothing (12 seconds as an accessory, 30 as a
+  phone), Coachman reconnects the other way, up to three times. The log says how many
+  bytes went each way.
 
 ### Checking the Callback's kernel
 
@@ -100,7 +105,7 @@ USB cable:
 1. On the phone: turn on **Wired (USB)** in Coachman.
 2. Plug the phone into your Linux PC.
 3. On the PC: `sudo ./coachman-usbhost --save got.h264`
-   (with *Phone first, then switch*: add `--switch VID:PID`, the phone's IDs from `lsusb`).
+   (with *Phone first, then switch*, the default: add `--switch VID:PID`, the phone's IDs from `lsusb`).
 4. `ffplay got.h264` shows what the "car" received.
 
 ## The log
