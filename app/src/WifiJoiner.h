@@ -1,7 +1,8 @@
 // Coachman — Android Auto projection for Sailfish OS
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Joins the car's Wi-Fi through ConnMan (Sailfish's network manager).
+// Joins the car's Wi-Fi through ConnMan (Sailfish's network manager), which lets only
+// privileged programs do so: the root helper coachman-usbd makes the call for us.
 // If Sailfish's own agent already owns passphrase prompts, the system shows
 // its usual password dialog instead; the app displays the key to type.
 #pragma once
@@ -10,6 +11,9 @@
 #include <QDBusObjectPath>
 #include <QObject>
 #include <QVariantMap>
+
+#include <functional>
+#include <utility>
 
 class QTimer;
 
@@ -24,6 +28,16 @@ public:
     void cancel();
     QString passphrase() const { return m_passphrase; }
 
+    // Joins servicePath with the passphrase as a privileged caller, or with an empty path
+    // turns Wi-Fi on. Returns false if the helper is not running.
+    void setHelper(std::function<bool(const QString &servicePath, const QString &passphrase)> helper)
+    {
+        m_helper = std::move(helper);
+    }
+
+public slots:
+    void onHelperResult(const QString &error); // empty = the connection is up
+
 signals:
     void progress(const QString &message);
     void joined(const QString &ipv4);
@@ -35,6 +49,7 @@ private:
     void findAndConnect();
     void poll();
     void finish();
+    std::function<bool(const QString &, const QString &)> m_helper;
     QString m_ssid;
     QString m_passphrase;
     QString m_servicePath;

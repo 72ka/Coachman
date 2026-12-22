@@ -16,7 +16,7 @@ Android Auto does, with no Google software involved.
 | Protocol core (framing, TLS, version, service discovery, channels, video setup, acks, touch, ping, shutdown) | ✅ done, covered by tests |
 | Wireless bootstrap messages (Bluetooth RFCOMM: where to connect, car Wi-Fi details) | ✅ done, covered by tests |
 | Fake head unit + PC phone tool, streaming real H.264 end to end over TCP | ✅ done, checked on every push |
-| Sailfish app: Bluetooth via BlueZ, joining the car Wi-Fi via ConnMan, GStreamer test pattern, Silica UI | 🚧 written, **not yet built or run on a device** |
+| Sailfish app: Bluetooth via BlueZ, joining the car Wi-Fi via ConnMan, test picture encoded with the bundled OpenH264, Silica UI | 🚧 runs on a Commodore Callback 8020; a 2023 Chevrolet Trailblazer accepts it over USB (certificate, channels and video setup) |
 | Wired USB: accessory protocol, FunctionFS descriptors, phone-side helper, relay | ✅ done; core and relay covered by tests |
 | Wired USB on the Callback itself | 🚧 depends on the phone's kernel; run the USB check below |
 | Car UI: maps (Pure Maps), music (MPRIS), calls and messages | ⏳ later |
@@ -109,6 +109,13 @@ The app's log is also saved on the phone as `~/Documents/coachman-log.txt` (the 
 as `coachman-log-previous.txt`), and the pulley menu has **Copy log**.
 **Save log** keeps a dated copy in Documents that later runs do not overwrite.
 
+## Video
+
+The picture is encoded in software with [OpenH264](https://github.com/cisco/openh264) (BSD
+licence), built into the app. Sailfish's hardware encoder element, `droidvenc`, only accepts
+camera buffers, so it cannot encode a picture the app draws. The picture is a bouncing-ball
+test pattern for now.
+
 ## The certificate question
 
 Cars only accept a phone that presents a certificate they trust. By default Coachman
@@ -175,6 +182,7 @@ devel-su pkcon install-local harbour-coachman-*.aarch64.rpm
 With the [Sailfish SDK](https://docs.sailfishos.org/Tools/Sailfish_SDK/):
 
 ```sh
+tools/fetch-openh264.sh                            # the H.264 encoder Coachman bundles
 sfdk config target=SailfishOS-<version>-aarch64   # or armv7hl, to match the phone
 sfdk build
 sfdk deploy --sdk                                  # or copy the RPM from RPMS/ to the phone

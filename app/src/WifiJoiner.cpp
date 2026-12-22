@@ -93,6 +93,8 @@ void WifiJoiner::join(const QString &ssid, const QString &passphrase)
             emit progress(QStringLiteral("Sailfish will ask for the Wi-Fi password; enter the key shown in Coachman"));
     }
 
+    if (m_helper)
+        m_helper(QString(), QString()); // turn Wi-Fi on; we may lack the right to
     QDBusMessage power = QDBusMessage::createMethodCall(kConnman, kWifiTech, "net.connman.Technology", "SetProperty");
     power << QStringLiteral("Powered") << QVariant::fromValue(QDBusVariant(true));
     bus().call(power);
@@ -152,6 +154,9 @@ void WifiJoiner::findAndConnect()
     }
 
     emit progress(QStringLiteral("Joining \"%1\"").arg(m_ssid));
+    m_pollTimer->start();
+    if (m_helper && m_helper(m_servicePath, m_passphrase))
+        return; // onHelperResult() and poll() take it from here
     QDBusMessage connectMsg = QDBusMessage::createMethodCall(kConnman, m_servicePath, "net.connman.Service", "Connect");
     auto *watcher = new QDBusPendingCallWatcher(bus().asyncCall(connectMsg, 60000), this);
     connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w) {
@@ -161,7 +166,15 @@ void WifiJoiner::findAndConnect()
             && r.error().name() != QLatin1String("net.connman.Error.InProgress"))
             emit progress(QStringLiteral("Wi-Fi: ") + r.error().message());
     });
-    m_pollTimer->start();
+}
+
+void WifiJoiner::onHelperResult(const QString &error)
+{
+    if (!m_active || error.isEmpty())
+        return; // poll() sees the connection come up
+    m_active = false;
+    m_pollTimer->stop();
+    emit failed(QStringLiteral("Could not join \"%1\": %2").arg(m_ssid, error), kStatusNetworkUnavailable);
 }
 
 void WifiJoiner::poll()

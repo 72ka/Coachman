@@ -10,9 +10,11 @@
 //
 //   /run/coachman/usbd.ctl   line commands from the app:
 //                              enable [direct|switch] | disable | status | probe
+//                              wifi-on | wifi-join <connman service> <hex passphrase>
 //                            replies/events:
 //                              state <idle|waiting|connected|error> <detail>
 //                              log <text>
+//                              wifi ok | wifi error <text>
 //                              probe <line> ... probe-end
 //   /run/coachman/usbd.data  raw Android Auto bytes, once the state is "connected"
 //
@@ -31,6 +33,7 @@
 
 #include "coachman/Aoa.h"
 
+#include <grp.h>
 #include <linux/usb/functionfs.h>
 #include <poll.h>
 #include <signal.h>
@@ -39,10 +42,12 @@
 #include <sys/stat.h>
 #include <sys/utsname.h>
 #include <sys/un.h>
+#include <sys/wait.h>
 #include <endian.h>
 #include <fcntl.h>
 #include <unistd.h>
 
+#include <cctype>
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
@@ -73,6 +78,59 @@ std::string shell(const std::string &cmd)
     while (!out.empty() && out.back() == '\n')
         out.pop_back();
     return out;
+}
+
+// Runs dbus-send as root with the group "privileged", which ConnMan requires of
+// whoever changes or joins a network. Returns its pid; its output goes to *output.
+pid_t connmanCall(const std::vector<std::string> &args, int *output)
+{
+    int fds[2];
+    if (::pipe2(fds, O_CLOEXEC) != 0)
+        return -1;
+    const group *g = ::getgrnam("privileged");
+    const pid_t pid = ::fork();
+    if (pid == 0) {
+        ::dup2(fds[1], 1);
+        ::dup2(fds[1], 2);
+        if (g && ::setgid(g->gr_gid) != 0)
+            ::_exit(126);
+        std::vector<char *> argv;
+        for (const auto &a : args)
+            argv.push_back(const_cast<char *>(a.c_str()));
+        argv.push_back(nullptr);
+        ::execvp("dbus-send", argv.data());
+        ::_exit(127);
+    }
+    ::close(fds[1]);
+    if (pid < 0) {
+        ::close(fds[0]);
+        return -1;
+    }
+    *output = fds[0];
+    return pid;
+}
+
+// Waits for connmanCall(); returns "" on success, else why not.
+std::string connmanResult(pid_t pid, int output)
+{
+    std::string text;
+    char buf[512];
+    ssize_t n;
+    while ((n = ::read(output, buf, sizeof buf)) > 0 || (n < 0 && errno == EINTR))
+        if (n > 0)
+            text.append(buf, size_t(n));
+    ::close(output);
+    int status = 0;
+    while (::waitpid(pid, &status, 0) < 0 && errno == EINTR) {
+    }
+    if (WIFEXITED(status) && WEXITSTATUS(status) == 0)
+        return std::string();
+    if (WIFEXITED(status) && WEXITSTATUS(status) == 127)
+        return "dbus-send is not installed";
+    for (char &c : text)
+        if (c == '\n' || c == '\r')
+            c = ' ';
+    return text.empty() ? "dbus-send failed" : text;
 }
 
 int listenUnix(const std::string &path)
@@ -168,6 +226,8 @@ private:
     bool startAccessory(std::string &error);
     void stopBackend();
     void watchPort();
+    void wifiJoin(const std::string &args);
+    void pollWifi();
     bool makeGadget(uint16_t vendor, uint16_t product, const char *type, std::string &error);
     void handleEp0();
     void linkUp();
@@ -192,6 +252,8 @@ private:
     bool m_stoppedUsbModed = false;
     std::string m_udc;
     std::string m_portState; // last logged
+    pid_t m_wifiPid = -1;    // the running "Connect" call
+    int m_wifiOut = -1;
     std::string m_backend; // "ffs" or "accessory" while enabled
     bool m_switchMode = false;
     bool m_accessoryIds = true;
@@ -569,9 +631,75 @@ void Daemon::handleControl(const std::string &line)
         for (const auto &l : probe())
             send("probe " + l);
         send("probe-end");
+    } else if (line == "wifi-on") {
+        int out;
+        const pid_t pid = connmanCall({"dbus-send", "--system", "--print-reply", "--reply-timeout=3000",
+                                       "--dest=net.connman", "/net/connman/technology/wifi",
+                                       "net.connman.Technology.SetProperty", "string:Powered",
+                                       "variant:boolean:true"}, &out);
+        if (pid > 0) // it fails with "already enabled" when Wi-Fi is on, which is fine
+            connmanResult(pid, out);
+    } else if (line.rfind("wifi-join ", 0) == 0) {
+        wifiJoin(line.substr(10));
     } else {
-        send("log unknown command: " + line);
+        send("log unknown command: " + line.substr(0, line.find(' ')));
     }
+}
+
+void Daemon::wifiJoin(const std::string &args)
+{
+    const size_t sp = args.find(' ');
+    const std::string path = args.substr(0, sp);
+    const std::string hex = sp == std::string::npos ? std::string() : args.substr(sp + 1);
+    static const std::string prefix = "/net/connman/service/wifi_";
+    bool ok = path.rfind(prefix, 0) == 0 && hex.size() % 2 == 0;
+    for (size_t i = prefix.size(); ok && i < path.size(); ++i)
+        ok = std::isalnum(static_cast<unsigned char>(path[i])) || path[i] == '_';
+    std::string passphrase;
+    for (size_t i = 0; ok && i < hex.size(); i += 2) {
+        ok = std::isxdigit(static_cast<unsigned char>(hex[i])) && std::isxdigit(static_cast<unsigned char>(hex[i + 1]));
+        if (ok)
+            passphrase.push_back(char(std::strtoul(hex.substr(i, 2).c_str(), nullptr, 16)));
+    }
+    if (!ok || passphrase.find('\0') != std::string::npos) {
+        send("wifi error bad request");
+        return;
+    }
+    if (m_wifiPid > 0) {
+        ::kill(m_wifiPid, SIGTERM);
+        connmanResult(m_wifiPid, m_wifiOut);
+        m_wifiPid = -1;
+    }
+    int out;
+    if (!passphrase.empty()) {
+        // Set beforehand, so that Sailfish does not ask for it on screen.
+        const pid_t pid = connmanCall({"dbus-send", "--system", "--print-reply", "--reply-timeout=3000",
+                                       "--dest=net.connman", path, "net.connman.Service.SetProperty",
+                                       "string:Passphrase", "variant:string:" + passphrase}, &out);
+        const std::string error = pid > 0 ? connmanResult(pid, out) : "could not start dbus-send";
+        if (!error.empty()) {
+            send("wifi error setting the password: " + error);
+            return;
+        }
+    }
+    m_wifiPid = connmanCall({"dbus-send", "--system", "--print-reply", "--reply-timeout=60000", "--dest=net.connman",
+                             path, "net.connman.Service.Connect"}, &m_wifiOut);
+    if (m_wifiPid <= 0)
+        send("wifi error could not start dbus-send");
+}
+
+void Daemon::pollWifi()
+{
+    if (m_wifiPid <= 0)
+        return;
+    siginfo_t info{};
+    if (::waitid(P_PID, id_t(m_wifiPid), &info, WEXITED | WNOHANG | WNOWAIT) == 0 && info.si_pid == 0)
+        return; // still connecting
+    std::string error = connmanResult(m_wifiPid, m_wifiOut);
+    m_wifiPid = -1;
+    if (error.find("AlreadyConnected") != std::string::npos || error.find("InProgress") != std::string::npos)
+        error.clear();
+    send(error.empty() ? "wifi ok" : "wifi error " + error);
 }
 
 int Daemon::run()
@@ -629,6 +757,7 @@ int Daemon::run()
             }
         }
         watchPort();
+        pollWifi();
         pollAccessory();
         checkRelay();
     }

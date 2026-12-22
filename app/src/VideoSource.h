@@ -6,6 +6,8 @@
 // rendered off-screen.
 #pragma once
 
+#include "H264Encoder.h"
+
 #include <QByteArray>
 #include <QObject>
 #include <QString>
@@ -19,15 +21,14 @@ public:
     explicit VideoSource(QObject *parent = nullptr);
     ~VideoSource();
 
-    // Tries the phone's hardware encoder first, then software encoders.
     bool start(int width, int height, int fps, QString *error);
     void stop();
     bool isRunning() const { return m_pipeline != nullptr; }
-    QString encoderName() const { return m_encoder; }
+    QString takeError(); // an error since the last call, if any
     void requestKeyframe();
 
     // Called on a GStreamer thread.
-    void deliver(const QByteArray &accessUnit, qint64 ptsUs);
+    void encode(const uint8_t *const planes[3], const int strides[3], qint64 ptsUs);
 
 signals:
     // Delivered on the GStreamer thread; connect with Qt::QueuedConnection.
@@ -36,5 +37,5 @@ signals:
 private:
     GstElement *m_pipeline = nullptr;
     GstElement *m_sink = nullptr;
-    QString m_encoder;
+    coachman::H264Encoder m_encoder;
 };

@@ -173,4 +173,6 @@ private:
     QString m_lastTouch;
     QByteArray m_lastCodecConfig;
     bool m_needKeyframe = true;
+    int m_framesSent = 0;
+    int m_framesDropped = 0;
 };

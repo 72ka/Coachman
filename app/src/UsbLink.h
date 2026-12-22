@@ -22,6 +22,9 @@ public:
     // first and switch when the car asks, instead of as an accessory right away.
     void setEnabled(bool enabled, bool switchMode);
     void probe();
+    // Asks the root helper to join a ConnMan Wi-Fi service, or with an empty path
+    // to turn Wi-Fi on. False if the helper is not there. See wifiResult().
+    bool joinWifi(const QString &servicePath, const QString &passphrase);
     bool helperRunning() const;
     QString state() const { return m_state; }
     QString detail() const { return m_detail; }
@@ -35,6 +38,7 @@ signals:
     void dataReceived(const QByteArray &data);
     void carDisconnected();
     void logLine(const QString &line);
+    void wifiResult(const QString &error); // empty = joined
 
 private:
     void connectControl();

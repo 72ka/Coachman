@@ -18,12 +18,15 @@ add_executable(harbour-coachman
 )
 target_link_libraries(harbour-coachman PRIVATE
     coachman-core
+    coachman-encoder
     Qt5::Core Qt5::Gui Qt5::Qml Qt5::Quick Qt5::Network Qt5::DBus
     PkgConfig::SAILFISHAPP PkgConfig::GST
 )
 
 install(TARGETS harbour-coachman RUNTIME DESTINATION bin)
 install(FILES ${CMAKE_SOURCE_DIR}/rpm/coachman-usbd.service DESTINATION lib/systemd/system)
+install(FILES ${CMAKE_SOURCE_DIR}/third_party/openh264/LICENSE DESTINATION share/harbour-coachman
+        RENAME LICENSE.openh264)
 install(DIRECTORY qml DESTINATION share/harbour-coachman)
 install(FILES ${CMAKE_SOURCE_DIR}/harbour-coachman.desktop DESTINATION share/applications)
 foreach(size 86x86 108x108 128x128 172x172)

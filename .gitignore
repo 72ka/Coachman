@@ -7,3 +7,4 @@ RPMS/
 !app/certs/shared-key.pem
 .sfdk/
 
+third_party/

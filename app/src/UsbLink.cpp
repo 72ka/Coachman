@@ -103,6 +103,18 @@ void UsbLink::probe()
     sendCommand(QStringLiteral("probe"));
 }
 
+bool UsbLink::joinWifi(const QString &servicePath, const QString &passphrase)
+{
+    if (!helperRunning())
+        return false;
+    if (servicePath.isEmpty())
+        sendCommand(QStringLiteral("wifi-on"));
+    else // hex, so any passphrase survives the line protocol
+        sendCommand(QStringLiteral("wifi-join ") + servicePath + QLatin1Char(' ')
+                    + QString::fromLatin1(passphrase.toUtf8().toHex()));
+    return true;
+}
+
 void UsbLink::handleLine(const QString &line)
 {
     if (line.startsWith(QLatin1String("state "))) {
@@ -116,6 +128,10 @@ void UsbLink::handleLine(const QString &line)
             openData();
     } else if (line.startsWith(QLatin1String("log "))) {
         emit logLine(QStringLiteral("USB: ") + line.mid(4));
+    } else if (line == QLatin1String("wifi ok")) {
+        emit wifiResult(QString());
+    } else if (line.startsWith(QLatin1String("wifi error "))) {
+        emit wifiResult(line.mid(11));
     } else if (line.startsWith(QLatin1String("probe "))) {
         emit logLine(QStringLiteral("  ") + line.mid(6));
     } else if (line == QLatin1String("probe-end")) {

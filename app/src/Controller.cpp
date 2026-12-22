@@ -84,6 +84,11 @@ Controller::Controller(QObject *parent)
     connect(m_wifiJoiner, &WifiJoiner::progress, this, &Controller::log);
     connect(m_wifiJoiner, &WifiJoiner::joined, this, &Controller::onWifiJoined);
     connect(m_wifiJoiner, &WifiJoiner::failed, this, &Controller::onWifiFailed);
+    // ConnMan lets only privileged programs join networks: the root helper does it for us.
+    m_wifiJoiner->setHelper([this](const QString &servicePath, const QString &passphrase) {
+        return m_usb->joinWifi(servicePath, passphrase);
+    });
+    connect(m_usb, &UsbLink::wifiResult, m_wifiJoiner, &WifiJoiner::onHelperResult);
 
     connect(m_socket, &QTcpSocket::connected, this, &Controller::onSocketConnected);
     connect(m_socket, &QTcpSocket::readyRead, this, &Controller::onSocketData);
@@ -178,6 +183,9 @@ void Controller::onTick()
         m_bootstrap->tick(now);
     if (m_session)
         m_session->tick(now * 1000);
+    const QString videoError = m_video->takeError();
+    if (!videoError.isEmpty())
+        log(QStringLiteral("Video: ") + videoError);
 }
 
 void Controller::setStatus(const QString &status, bool busy)
@@ -826,13 +834,15 @@ void Controller::onVideoFocus(bool focused)
     if (focused && !m_video->isRunning()) {
         QString err;
         if (m_video->start(m_videoConfig.width(), m_videoConfig.height(), m_videoConfig.framesPerSecond(), &err))
-            log(QStringLiteral("Encoding %1x%2 with %3").arg(m_videoConfig.width()).arg(m_videoConfig.height())
-                    .arg(m_video->encoderName()));
+            log(QStringLiteral("Encoding %1x%2").arg(m_videoConfig.width()).arg(m_videoConfig.height()));
         else
             log(QStringLiteral("Video: ") + err);
         m_needKeyframe = true;
         m_lastCodecConfig.clear();
+        m_framesSent = m_framesDropped = 0;
     } else if (!focused) {
+        if (m_video->isRunning())
+            log(QStringLiteral("Video paused: %1 frames sent, %2 dropped").arg(m_framesSent).arg(m_framesDropped));
         m_video->stop();
     }
     emit statusChanged();
@@ -863,10 +873,13 @@ void Controller::onAccessUnit(const QByteArray &data, qint64 ptsUs)
         return;
     if (!m_session->sendVideoFrame(quint64(ptsUs), au.picture)) {
         // The car has not caught up; drop this frame and restart from a keyframe.
+        ++m_framesDropped;
         m_needKeyframe = true;
         m_video->requestKeyframe();
         return;
     }
+    if (++m_framesSent == 1)
+        log(QStringLiteral("First picture sent to the car"));
     if (au.keyframe)
         m_needKeyframe = false;
 }
