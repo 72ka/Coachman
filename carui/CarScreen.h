@@ -63,6 +63,8 @@ public:
     void setNowPlaying(const NowPlaying &np);
     void setArt(const QImage &art);
     void setNavigator(Navigator *navigator); // without one there is no map
+    void setMenuAtBottom(bool on); // instead of on the left
+    void setMapOnHome(bool on);    // beside the music; or else a large clock and the music
 
     void paint(QImage *image); // image: video size, Format_RGB32
     void touch(Touch phase, int x, int y);
@@ -119,7 +121,10 @@ private:
     QVariantList shownResults() const;
     void paintTurn(QPainter &p, const QRectF &r, RouteStep::Turn turn, const QColor &color);
     int paintWrapped(QPainter &p, const QRectF &r, const QString &text, qreal size, const QColor &color, int lines);
-    QRectF mapArea() const;
+    QRectF menuArea() const;
+    QRectF pageArea() const; // all but the menu
+    bool dash() const { return m_navigator && m_mapOnHome; } // the home screen has the map
+    int rows() const { return m_menuAtBottom ? 4 : 5; }      // of results at a time
     bool navigating() const { return m_navigator && m_navigator->navigating(); }
     QString headline() const;
     QString subline() const;
@@ -133,6 +138,8 @@ private:
     QSize m_touchSize;
     QRectF m_area; // the visible part
     qreal m_unit = 1;
+    bool m_menuAtBottom = false;
+    bool m_mapOnHome = true;
     Page m_page = Page::Home;
     QVector<Hit> m_hits;
     Button m_pressed = None;

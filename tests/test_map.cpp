@@ -514,6 +514,79 @@ int main(int argc, char **argv)
     save("dash.png");
     press(CarScreen::OpenMap);
     CHECK(screen.page() == CarScreen::Page::Maps);
+    // The menu at the bottom: every button is on the page, and none on another.
+    const LatLon begin = fromWorld(Route::fromOsrm(osrm, nullptr).at(0));
+    nav.setPosition(begin.lat, begin.lon, 6, -1, 0);
+    NowPlaying np;
+    np.available = np.playing = np.canNext = np.canPrevious = true;
+    np.player = "SimpMusic";
+    np.title = "A Song With Quite a Long Title Indeed";
+    np.artist = "The Band";
+    np.album = "The Album";
+    np.lengthMs = 200000;
+    np.positionMs = 60000;
+    screen.setNowPlaying(np);
+    const auto check = [&](const char *name) {
+        settleFar();
+        save(name);
+        const QRectF home = screen.buttonRect(CarScreen::NavHome);
+        CHECK(home.bottom() == image.height() && home.top() > image.height() * 0.8);
+        QVector<QRectF> all;
+        for (int b = CarScreen::Previous; b < CarScreen::Key0 + 40; ++b) {
+            const QRectF r = screen.buttonRect(CarScreen::Button(b));
+            if (r.isEmpty() || b == CarScreen::OpenMap)
+                continue; // that lies under the others
+            CHECK(QRectF(0, 0, image.width(), home.top()).contains(r));
+            for (const QRectF &o : all)
+                CHECK(!o.intersects(r));
+            all.append(r);
+        }
+        CHECK(!all.isEmpty());
+    };
+    screen.setMenuAtBottom(true);
+    screen.setPage(CarScreen::Page::Home);
+    check("bottom-dash.png");
+    screen.setMapOnHome(false);
+    CHECK(screen.buttonRect(CarScreen::OpenMap).isEmpty());
+    check("bottom-home.png");
+    screen.setMapOnHome(true);
+    screen.setPage(CarScreen::Page::Music);
+    check("bottom-music.png");
+    screen.setPage(CarScreen::Page::Places);
+    check("bottom-places.png");
+    press(CarScreen::SearchField);
+    check("bottom-keyboard.png");
+    press(CarScreen::Back);
+    press(CarScreen::Button(CarScreen::Category0 + 1));
+    CHECK(waitFor([&] { return !nav.searching(); }));
+    check("bottom-results.png");
+    press(CarScreen::Button(CarScreen::Result0));
+    QJsonObject three = QJsonDocument::fromJson(variant(osrm, false)).object();
+    QJsonArray routes = three["routes"].toArray();
+    routes.append(routes[1]);
+    three["routes"] = routes;
+    nav.usePlan(QJsonDocument(three).toJson());
+    check("bottom-plan.png");
+    press(CarScreen::StartRoute);
+    nav.useLimits("{\"edges\":[{\"speed_limit\":40,\"length\":3.5}]}", 0, 3500);
+    check("bottom-driving.png");
+    press(CarScreen::WhereTo);
+    press(CarScreen::Button(CarScreen::Category0 + 1));
+    CHECK(waitFor([&] { return !nav.searching(); }));
+    press(CarScreen::Button(CarScreen::Result0));
+    nav.usePlan(QJsonDocument(three).toJson());
+    CHECK(screen.page() == CarScreen::Page::Plan && nav.plan().asStop && nav.plan().options.size() == 3);
+    check("bottom-plan-stop.png");
+    press(CarScreen::Back);
+    press(CarScreen::NavHome);
+    check("bottom-dash-driving.png");
+    screen.setMenuAtBottom(false);
+    screen.setMapOnHome(false);
+    settleFar();
+    save("home-plain.png");
+    screen.setPage(CarScreen::Page::Music);
+    settleFar();
+    save("music-left.png");
     std::printf("%d failed\n", g_failed);
     return g_failed ? 1 : 0;
 }

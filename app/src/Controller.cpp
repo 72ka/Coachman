@@ -149,6 +149,8 @@ Controller::Controller(QObject *parent)
     connect(m_media, &MediaPlayer::logLine, this, &Controller::log);
     m_screen->setNowPlaying(m_media->nowPlaying());
     m_screen->setNavigator(m_navigator);
+    m_screen->setMenuAtBottom(menuAtBottom());
+    m_screen->setMapOnHome(mapOnHome());
     connect(m_navigator, &Navigator::logLine, this, &Controller::log);
     connect(m_navigator, &Navigator::speak, this, &Controller::speak);
     m_speechTimer->setInterval(20);
@@ -996,6 +998,30 @@ void Controller::onSamples(const QByteArray &samples)
         m_streamer->feed(reinterpret_cast<const uint8_t *>(samples.constData()), size_t(samples.size()),
                          m_clock.nsecsElapsed() / 1000);
     }
+}
+
+bool Controller::menuAtBottom() const
+{
+    return m_settings.value(QStringLiteral("menuAtBottom"), false).toBool();
+}
+
+void Controller::setMenuAtBottom(bool on)
+{
+    m_settings.setValue(QStringLiteral("menuAtBottom"), on);
+    m_screen->setMenuAtBottom(on);
+    emit settingsChanged();
+}
+
+bool Controller::mapOnHome() const
+{
+    return m_settings.value(QStringLiteral("mapOnHome"), true).toBool();
+}
+
+void Controller::setMapOnHome(bool on)
+{
+    m_settings.setValue(QStringLiteral("mapOnHome"), on);
+    m_screen->setMapOnHome(on);
+    emit settingsChanged();
 }
 
 bool Controller::carSound() const

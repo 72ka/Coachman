@@ -63,6 +63,8 @@ class Controller : public QObject
     Q_PROPERTY(bool wiredEnabled READ wiredEnabled WRITE setWiredEnabled NOTIFY settingsChanged)
     Q_PROPERTY(bool usbSwitchMode READ usbSwitchMode WRITE setUsbSwitchMode NOTIFY settingsChanged)
     // Music plays in the car instead of on the phone while connected.
+    Q_PROPERTY(bool menuAtBottom READ menuAtBottom WRITE setMenuAtBottom NOTIFY settingsChanged)
+    Q_PROPERTY(bool mapOnHome READ mapOnHome WRITE setMapOnHome NOTIFY settingsChanged)
     Q_PROPERTY(bool carSound READ carSound WRITE setCarSound NOTIFY settingsChanged)
     Q_PROPERTY(QString wiredState READ wiredState NOTIFY wiredStateChanged)
     Q_PROPERTY(QString wiredDetail READ wiredDetail NOTIFY wiredStateChanged)
@@ -98,6 +100,10 @@ public:
     void setWiredEnabled(bool on);
     bool usbSwitchMode() const;
     void setUsbSwitchMode(bool on);
+    bool menuAtBottom() const;
+    void setMenuAtBottom(bool on);
+    bool mapOnHome() const;
+    void setMapOnHome(bool on);
     bool carSound() const;
     void setCarSound(bool on);
     QString wiredState() const;

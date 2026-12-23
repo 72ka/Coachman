@@ -145,6 +145,22 @@ Page {
                 }
             }
 
+            SectionHeader { text: "Car screen" }
+            TextSwitch {
+                text: "Menu bar at the bottom"
+                description: "Instead of on the left."
+                checked: coachman.menuAtBottom
+                automaticCheck: false
+                onClicked: coachman.menuAtBottom = !coachman.menuAtBottom
+            }
+            TextSwitch {
+                text: "Map and music on the home screen"
+                description: "Side by side. Off: a large clock and the music."
+                checked: coachman.mapOnHome
+                automaticCheck: false
+                onClicked: coachman.mapOnHome = !coachman.mapOnHome
+            }
+
             SectionHeader { text: "Sound" }
             TextSwitch {
                 text: "Play music in the car"

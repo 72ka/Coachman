@@ -164,7 +164,8 @@ the pretend car hears: `ffplay -f s16le -ar 48000 -ac 2 out.pcm`.
 Coachman draws its own map and works like the one in stock Android Auto, without Google:
 no account, no key, and nothing is sent to a Google server.
 
-* **Home** shows the map with the next turn, beside the music. **Maps** has all of it.
+* **Home** shows the map with the next turn, beside the music (Settings can leave out the map, and
+  move the menu bar to the bottom). **Maps** has all of it.
 * **Where to?** Type an address (only while the car stands still), or tap Gas, Food, Coffee,
   Groceries, Parking or Hotels, or a recent place. During a drive these look along the route.
 * **Before a drive** up to three routes are on the map with their times; tap one, then Start.
