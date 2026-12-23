@@ -6,6 +6,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QStringList>
 
 #include <algorithm>
 #include <limits>
@@ -94,8 +95,10 @@ QString describe(const RouteStep &s, const QString &towards)
     case Turn::Roundabout:
         text = s.exit > 0 ? tr("At the roundabout, take exit %1").arg(s.exit) : tr("Enter the roundabout");
         break;
-    case Turn::Arrive: return tr("Arrive at your destination");
+    case Turn::Arrive: return s.stop ? tr("Arrive at your stop") : tr("Arrive at your destination");
     }
+    if (!s.exitName.isEmpty())
+        text = tr("Take exit %1").arg(s.exitName);
     if (!s.road.isEmpty())
         return tr("%1 onto %2").arg(text, s.road);
     return towards.isEmpty() ? text : tr("%1 towards %2").arg(text, towards);
@@ -105,17 +108,31 @@ QString describe(const RouteStep &s, const QString &towards)
 
 Route Route::fromOsrm(const QByteArray &json, QString *error)
 {
-    Route r;
-    const QJsonObject root = QJsonDocument::fromJson(json).object();
-    const QJsonObject route = root.value(QStringLiteral("routes")).toArray().first().toObject();
-    const QVector<LatLon> points = decodePolyline(route.value(QStringLiteral("geometry")).toString(), 1e6);
-    if (points.size() < 2) {
-        if (error) {
-            const QString why = root.value(QStringLiteral("message")).toString();
-            *error = why.isEmpty() ? tr("No route found") : why;
-        }
-        return r;
+    const QVector<Route> all = allFromOsrm(json, error);
+    return all.isEmpty() ? Route() : all.first();
+}
+
+static int arrowsOf(const QJsonArray &indications)
+{
+    int bits = 0;
+    for (const QJsonValue &v : indications) {
+        const QString s = v.toString();
+        if (s == QLatin1String("none") || s == QLatin1String("straight"))
+            bits |= 1 << int(Turn::Straight);
+        else if (s.startsWith(QLatin1String("merge")))
+            bits |= 1 << int(Turn::Straight);
+        else
+            bits |= 1 << int(turnOf(QStringLiteral("turn"), s));
     }
+    return bits ? bits : 1 << int(Turn::Straight);
+}
+
+static Route routeFromOsrm(const QJsonObject &route)
+{
+    Route r;
+    const QVector<LatLon> points = decodePolyline(route.value(QStringLiteral("geometry")).toString(), 1e6);
+    if (points.size() < 2)
+        return r;
     r.seconds = route.value(QStringLiteral("duration")).toDouble();
     double sum = 0;
     for (int i = 0; i < points.size(); ++i) {
@@ -128,9 +145,15 @@ Route Route::fromOsrm(const QByteArray &json, QString *error)
     // The steps' own lengths add up to the server's total; ours may differ a little.
     const double total = route.value(QStringLiteral("distance")).toDouble();
     const double scale = total > 0 ? sum / total : 1;
-    double at = 0;
-    for (const QJsonValue &leg : route.value(QStringLiteral("legs")).toArray()) {
-        for (const QJsonValue &v : leg.toObject().value(QStringLiteral("steps")).toArray()) {
+    double at = 0, seconds = 0;
+    QStringList roads;
+    const QJsonArray legs = route.value(QStringLiteral("legs")).toArray();
+    for (int l = 0; l < legs.size(); ++l) {
+        const QJsonObject leg = legs[l].toObject();
+        for (const QString &road : leg.value(QStringLiteral("summary")).toString().split(QStringLiteral(", ")))
+            if (!road.isEmpty() && !roads.contains(road))
+                roads.append(road);
+        for (const QJsonValue &v : leg.value(QStringLiteral("steps")).toArray()) {
             const QJsonObject o = v.toObject();
             const QJsonObject m = o.value(QStringLiteral("maneuver")).toObject();
             const QString type = m.value(QStringLiteral("type")).toString();
@@ -138,13 +161,32 @@ Route Route::fromOsrm(const QByteArray &json, QString *error)
             s.turn = turnOf(type, m.value(QStringLiteral("modifier")).toString());
             s.exit = m.value(QStringLiteral("exit")).toInt();
             s.start = at * scale;
+            r.pace.append(QPointF(s.start, seconds));
             at += o.value(QStringLiteral("distance")).toDouble();
+            seconds += o.value(QStringLiteral("duration")).toDouble();
             s.road = o.value(QStringLiteral("name")).toString();
             const QString ref = o.value(QStringLiteral("ref")).toString().section(QLatin1Char(';'), 0, 0).trimmed();
             if (s.road.isEmpty())
                 s.road = ref;
+            if (type == QLatin1String("off ramp"))
+                s.exitName = o.value(QStringLiteral("exits")).toString().section(QLatin1Char(';'), 0, 0).trimmed();
+            bool choice = false;
+            for (const QJsonValue &lane : o.value(QStringLiteral("intersections")).toArray().first().toObject()
+                                              .value(QStringLiteral("lanes")).toArray()) {
+                RouteStep::Lane x;
+                x.good = lane.toObject().value(QStringLiteral("valid")).toBool();
+                x.arrows = arrowsOf(lane.toObject().value(QStringLiteral("indications")).toArray());
+                choice = choice || !x.good;
+                s.lanes.append(x);
+            }
+            if (!choice || s.lanes.size() > 8)
+                s.lanes.clear();
+            if (s.turn == Turn::Arrive && l + 1 < legs.size()) {
+                s.stop = true;
+                r.stops.append(s.start);
+            }
             // Not worth telling the driver: the road merely changes its name, or a roundabout ends.
-            const bool quiet = type.startsWith(QLatin1String("exit r"))
+            const bool quiet = type.startsWith(QLatin1String("exit r")) || (s.turn == Turn::Depart && l > 0)
                                || (s.turn == Turn::Straight
                                    && (type == QLatin1String("new name") || type == QLatin1String("turn")
                                        || type == QLatin1String("notification") || type == QLatin1String("continue")));
@@ -154,7 +196,96 @@ Route Route::fromOsrm(const QByteArray &json, QString *error)
             r.steps.append(s);
         }
     }
+    r.pace.append(QPointF(sum, seconds > 0 ? seconds : r.seconds));
+    r.summary = QStringList(roads.mid(0, 2)).join(QStringLiteral(", "));
     return r;
+}
+
+QVector<Route> Route::allFromOsrm(const QByteArray &json, QString *error)
+{
+    QVector<Route> out;
+    const QJsonObject root = QJsonDocument::fromJson(json).object();
+    for (const QJsonValue &v : root.value(QStringLiteral("routes")).toArray()) {
+        const Route r = routeFromOsrm(v.toObject());
+        if (!r.isEmpty())
+            out.append(r);
+    }
+    if (out.isEmpty() && error) {
+        const QString why = root.value(QStringLiteral("message")).toString();
+        *error = why.isEmpty() ? tr("No route found") : why;
+    }
+    return out;
+}
+
+double Route::secondsAt(double metres) const
+{
+    for (int i = 1; i < pace.size(); ++i) {
+        const QPointF a = pace[i - 1], b = pace[i];
+        if (metres < b.x() || i + 1 == pace.size())
+            return b.x() > a.x() ? a.y() + (b.y() - a.y()) * qBound(0.0, (metres - a.x()) / (b.x() - a.x()), 1.0) : b.y();
+    }
+    return 0;
+}
+
+int Route::limitAt(double metres) const
+{
+    int limit = 0;
+    for (const auto &l : limits) {
+        if (l.first > metres)
+            break;
+        limit = l.second;
+    }
+    return limit;
+}
+
+QByteArray Route::shape(double from, double to) const
+{
+    QByteArray out;
+    qint64 last[2] = {0, 0};
+    const auto add = [&](const QPointF &world) {
+        const LatLon p = fromWorld(world);
+        const qint64 now[2] = {qRound64(p.lat * 1e6), qRound64(p.lon * 1e6)};
+        for (int i = 0; i < 2; ++i) {
+            const qint64 d = now[i] - last[i];
+            quint64 bits = quint64(d) << 1;
+            if (d < 0)
+                bits = ~bits;
+            for (; bits >= 32; bits >>= 5)
+                out.append(char((bits & 31) + 32 + 63));
+            out.append(char(bits + 63));
+            last[i] = now[i];
+        }
+    };
+    from = qBound(0.0, from, metres());
+    to = qBound(from, to, metres());
+    add(at(from));
+    for (int i = segmentAt(from) + 1; i < line.size() && along[i] < to; ++i)
+        add(line[i]);
+    add(at(to));
+    return out;
+}
+
+bool Route::addLimits(const QByteArray &json, double from, double to)
+{
+    const QJsonArray edges = QJsonDocument::fromJson(json).object().value(QStringLiteral("edges")).toArray();
+    double km = 0;
+    for (const QJsonValue &e : edges)
+        km += e.toObject().value(QStringLiteral("length")).toDouble();
+    if (km <= 0)
+        return false;
+    while (!limits.isEmpty() && limits.last().first >= from)
+        limits.removeLast();
+    double at = from;
+    const double scale = (qMin(to, metres()) - from) / km;
+    for (const QJsonValue &e : edges) {
+        // "unlimited", as on a German motorway, is text: no limit to show.
+        const int limit = e.toObject().value(QStringLiteral("speed_limit")).toInt();
+        if (limits.isEmpty() || limits.last().second != limit)
+            limits.append(qMakePair(at, limit));
+        at += e.toObject().value(QStringLiteral("length")).toDouble() * scale;
+    }
+    limits.append(qMakePair(at, 0)); // unknown from there on, for now
+    return true;
 }
 
 int Route::segmentAt(double metres) const
@@ -220,7 +351,7 @@ void RouteFollower::update(const LatLon &pos, double accuracy, double course)
 const RouteStep *RouteFollower::next(int skip) const
 {
     for (const RouteStep &s : m_route.steps)
-        if (s.turn != Turn::Depart && (s.start > m_along + 5 || s.turn == Turn::Arrive) && skip-- == 0)
+        if (s.turn != Turn::Depart && (s.start > m_along + 5 || (s.turn == Turn::Arrive && !s.stop)) && skip-- == 0)
             return &s;
     return nullptr;
 }
@@ -233,5 +364,5 @@ double RouteFollower::metresToNext() const
 
 double RouteFollower::secondsLeft() const
 {
-    return m_route.metres() > 0 ? m_route.seconds * metresLeft() / m_route.metres() : 0;
+    return active() ? qMax(0.0, m_route.secondsAt(m_route.metres()) - m_route.secondsAt(m_along)) : 0;
 }

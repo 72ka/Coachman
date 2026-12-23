@@ -206,6 +206,30 @@ void TileStore::download(const TileKey &key, bool keepInMemory)
     });
 }
 
+void TileStore::findStored(const QVector<TileKey> &keys, const QStringList &kinds,
+                           const std::function<void(const QVector<Found> &)> &answer)
+{
+    const auto found = QSharedPointer<QVector<Found>>::create();
+    QVector<QPair<TileKey, QString>> files;
+    for (const TileKey &k : keys)
+        files.append(qMakePair(k, path(k)));
+    Task::run(&m_pool, this,
+              [found, files, kinds] {
+                  for (const auto &file : files) {
+                      QFile f(file.second);
+                      if (!f.open(QIODevice::ReadOnly))
+                          continue;
+                      const double side = 1.0 / (1 << file.first.z);
+                      for (const VectorTile::Poi &p : VectorTile::pois(qUncompress(f.readAll()))) {
+                          const QStringList kind = p.kind.split(QLatin1Char(' '));
+                          if (std::any_of(kinds.constBegin(), kinds.constEnd(), [&](const QString &k) { return kind.contains(k); }))
+                              found->append({p.text, (QPointF(file.first.x, file.first.y) + p.at) * side});
+                      }
+                  }
+              },
+              [found, answer] { answer(*found); });
+}
+
 void TileStore::prefetch(const QVector<TileKey> &keys)
 {
     if (!m_net)

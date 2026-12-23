@@ -10,7 +10,10 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QTimer>
+#include <QSet>
 #include <QUrlQuery>
+
+#include <algorithm>
 
 namespace {
 constexpr int kRecent = 8;
@@ -18,7 +21,11 @@ constexpr qint64 kRerouteMs = 10000; // the servers are shared: do not ask more 
 constexpr int kPrefetchTiles = 500;
 
 const char kRouter[] = "https://routing.openstreetmap.de/routed-car/route/v1/driving/";
-const char kGeocoder[] = "https://photon.komoot.io/api/";
+const char kGeocoder[] = "https://photon.komoot.io/";
+const char kGeocoder2[] = "https://nominatim.openstreetmap.org/search";
+const char kLimits[] = "https://valhalla1.openstreetmap.de/trace_attributes";
+constexpr double kLimitsMetres = 40000; // asked for at a time
+constexpr double kNearRoute = 2500;     // metres off the route still count as along it
 
 QNetworkRequest request(const QUrl &url)
 {
@@ -48,6 +55,13 @@ LatLon placeAt(const QVariantMap &place)
     return p;
 }
 
+QString minutesText(double seconds)
+{
+    const int minutes = qMax(1, qRound(seconds / 60));
+    return minutes < 60 ? Navigator::tr("%1 min").arg(minutes)
+                        : Navigator::tr("%1 h %2").arg(minutes / 60).arg(minutes % 60, 2, 10, QLatin1Char('0'));
+}
+
 QString timeOfDay(const QDateTime &t)
 {
     const QLocale locale = QLocale::system();
@@ -69,6 +83,10 @@ Navigator::Navigator(const QString &tileDir, QNetworkAccessManager *net, QSettin
     last.lon = m_settings->value(QStringLiteral("map/lon")).toDouble();
     m_pos = last; // enough to search nearby
     m_map.setStart(last);
+    updateColours();
+    auto *sun = new QTimer(this);
+    connect(sun, &QTimer::timeout, this, &Navigator::updateColours);
+    sun->start(60000);
 }
 
 QString Navigator::distanceText(double metres, bool miles)
@@ -90,7 +108,8 @@ NavState Navigator::state() const
     NavState s;
     const bool miles = usesMiles();
     if (m_map.hasFix() && m_speed >= 0)
-        s.speed = miles ? tr("%1 mph").arg(qRound(m_speed * 2.23694)) : tr("%1 km/h").arg(qRound(m_speed * 3.6));
+        s.speed = QString::number(qRound(m_speed * (miles ? 2.23694 : 3.6)));
+    s.speedUnit = miles ? tr("mph") : tr("km/h");
     s.message = m_message;
     if (!m_follower.active())
         return s;
@@ -99,13 +118,19 @@ NavState Navigator::state() const
         s.turn = step->turn;
         s.text = step->text;
         s.distance = distanceText(m_follower.metresToNext(), miles);
+        if (m_follower.metresToNext() < 1200)
+            s.lanes = step->lanes;
         const RouteStep *after = m_follower.next(1);
         if (after && after->start - step->start < 250)
             s.then = after->text;
     }
+    if (m_follower.onRoute())
+        if (const int limit = m_follower.route().limitAt(m_follower.along())) {
+            s.limit = miles ? qRound(limit / 1.609344 / 5) * 5 : limit;
+            s.speeding = m_speed * 3.6 > limit + (miles ? 5 : 4);
+        }
     const double seconds = m_follower.secondsLeft();
-    const int minutes = qMax(1, qRound(seconds / 60));
-    s.minutes = minutes < 60 ? tr("%1 min").arg(minutes) : tr("%1 h %2").arg(minutes / 60).arg(minutes % 60, 2, 10, QLatin1Char('0'));
+    s.minutes = minutesText(seconds);
     s.arrival = timeOfDay(QDateTime::currentDateTime().addSecs(qRound(seconds)));
     s.left = distanceText(m_follower.metresLeft(), miles);
     return s;
@@ -148,10 +173,29 @@ void Navigator::applyFix(const LatLon &pos, double accuracy, double course, doub
     m_follower.update(pos, accuracy, speed > 2 ? course : -1);
     m_map.setFix(pos, accuracy, course, speed);
 
+    const auto say = [this](const QString &text) {
+        if (!text.isEmpty() && voice())
+            emit speak(text);
+    };
+    if (m_planning && m_plans.isEmpty() && m_planRequest == 0)
+        requestPlan(); // it waited for a position
+    if (driving) {
+        while (!m_stops.isEmpty() && !m_follower.route().stops.isEmpty()
+               && m_follower.along() > m_follower.route().stops.first() - 30) {
+            emit logLine(QStringLiteral("Map: reached a stop"));
+            m_stops.removeFirst();
+            m_follower.route().stops.removeFirst();
+        }
+        if (m_follower.onRoute() && !m_follower.arrived())
+            say(m_guidance.update(m_follower, speed, usesMiles()));
+        requestLimits();
+    }
+
     if (m_wantRoute) {
         requestRoute();
     } else if (driving && m_follower.arrived()) {
         emit logLine(QStringLiteral("Map: arrived"));
+        say(tr("You have arrived at %1.").arg(Guidance::spokenRoad(destination())));
         stop();
         m_message = tr("You have arrived");
         QTimer::singleShot(20000, this, [this] {
@@ -202,7 +246,16 @@ void Navigator::go(const QVariantMap &place)
     stop();
     m_destination = place;
     m_wantRoute = true;
+    remember(place);
 
+    if (m_map.hasFix())
+        requestRoute();
+    else
+        setMessage(tr("Waiting for GPS"));
+}
+
+void Navigator::remember(const QVariantMap &place)
+{
     QVariantMap entry = place;
     entry.insert(QStringLiteral("kind"), QStringLiteral("recent"));
     QVariantList recent = m_settings->value(QStringLiteral("map/recent")).toList();
@@ -214,16 +267,29 @@ void Navigator::go(const QVariantMap &place)
         recent.removeLast();
     m_settings->setValue(QStringLiteral("map/recent"), recent);
     emit placesChanged();
+}
 
-    if (m_map.hasFix())
-        requestRoute();
-    else
-        setMessage(tr("Waiting for GPS"));
+QUrl Navigator::routeUrl(const QVector<LatLon> &points, int alternatives) const
+{
+    QStringList at;
+    for (const LatLon &p : points)
+        at.append(QString::number(p.lon, 'f', 6) + QLatin1Char(',') + QString::number(p.lat, 'f', 6));
+    QUrl url(QString::fromLatin1(kRouter) + at.join(QLatin1Char(';')));
+    QUrlQuery q;
+    q.addQueryItem(QStringLiteral("overview"), QStringLiteral("full"));
+    q.addQueryItem(QStringLiteral("geometries"), QStringLiteral("polyline6"));
+    q.addQueryItem(QStringLiteral("steps"), QStringLiteral("true"));
+    if (alternatives > 0)
+        q.addQueryItem(QStringLiteral("alternatives"), QString::number(alternatives));
+    if (m_speed > 3 && m_course >= 0) // go on the way we are going
+        q.addQueryItem(QStringLiteral("bearings"), QStringLiteral("%1,60").arg(qRound(m_course) % 360)
+                                                       + QString(points.size() - 1, QLatin1Char(';')));
+    url.setQuery(q);
+    return url;
 }
 
 void Navigator::requestRoute()
 {
-    const LatLon to = placeAt(m_destination);
     m_wantRoute = false;
     m_routing = true;
     m_lastRouteMs = QDateTime::currentMSecsSinceEpoch();
@@ -231,18 +297,12 @@ void Navigator::requestRoute()
         setMessage(tr("Finding a route…"));
     if (!m_net)
         return;
-    const auto coordinate = [](double v) { return QString::number(v, 'f', 6); };
-    QUrl url(QString::fromLatin1(kRouter) + coordinate(m_pos.lon) + QLatin1Char(',') + coordinate(m_pos.lat)
-             + QLatin1Char(';') + coordinate(to.lon) + QLatin1Char(',') + coordinate(to.lat));
-    QUrlQuery q;
-    q.addQueryItem(QStringLiteral("overview"), QStringLiteral("full"));
-    q.addQueryItem(QStringLiteral("geometries"), QStringLiteral("polyline6"));
-    q.addQueryItem(QStringLiteral("steps"), QStringLiteral("true"));
-    if (m_speed > 3 && m_course >= 0) // go on the way we are going
-        q.addQueryItem(QStringLiteral("bearings"), QStringLiteral("%1,60;").arg(qRound(m_course) % 360));
-    url.setQuery(q);
+    QVector<LatLon> points{m_pos};
+    for (const QVariantMap &stop : m_stops)
+        points.append(placeAt(stop));
+    points.append(placeAt(m_destination));
     const int id = ++m_routeRequest;
-    QNetworkReply *reply = m_net->get(request(url));
+    QNetworkReply *reply = m_net->get(request(routeUrl(points, 0)));
     QTimer::singleShot(20000, reply, &QNetworkReply::abort);
     connect(reply, &QNetworkReply::finished, this, [this, reply, id] {
         reply->deleteLater();
@@ -275,7 +335,16 @@ void Navigator::useRoute(const QByteArray &osrm)
             setMessage(error);
         return;
     }
+    adopt(route, m_follower.active());
+}
+
+void Navigator::adopt(const Route &route, bool rerouted)
+{
     m_follower.start(route);
+    m_guidance.start(destination(), rerouted);
+    ++m_limitsRequest;
+    m_limitsTo = 0;
+    m_limitsRetryMs = 0;
     if (m_demo) {
         m_demoAlong = 0;
         m_demoTimer->start();
@@ -289,6 +358,7 @@ void Navigator::useRoute(const QByteArray &osrm)
     emit logLine(QStringLiteral("Map: route of %1 km, %2 min, %3 turns").arg(route.metres() / 1000, 0, 'f', 1)
                      .arg(qRound(route.seconds / 60)).arg(route.steps.size()));
     prefetchAlong();
+    requestLimits();
     emit changed();
 }
 
@@ -321,7 +391,9 @@ void Navigator::stop()
 {
     ++m_routeRequest; // forget an answer still on its way
     m_wantRoute = m_routing = false;
+    ++m_limitsRequest;
     m_destination.clear();
+    m_stops.clear();
     m_demoTimer->stop();
     m_follower.clear();
     m_message.clear();
@@ -329,9 +401,278 @@ void Navigator::stop()
     emit changed();
 }
 
+// ---- before a drive ----
+
+void Navigator::planRoute(const QVariantMap &place, bool asStop)
+{
+    if (!placeAt(place).valid())
+        return;
+    m_planning = true;
+    m_planAsStop = asStop && m_follower.active();
+    m_planPlace = place;
+    requestPlan();
+}
+
+void Navigator::switchPlan()
+{
+    if (m_planning && m_follower.active()) {
+        m_planAsStop = !m_planAsStop;
+        requestPlan();
+    }
+}
+
+void Navigator::requestPlan()
+{
+    const int id = ++m_planRequest;
+    m_plans.clear();
+    m_planChosen = 0;
+    m_map.setChoices(m_plans, 0);
+    if (!m_map.hasFix()) {
+        m_planRequest = 0;
+        m_planMessage = tr("Waiting for GPS");
+        emit planChanged();
+        return;
+    }
+    m_planMessage = tr("Finding routes…");
+    emit planChanged();
+    if (!m_net)
+        return;
+    QVector<LatLon> points{m_pos, placeAt(m_planPlace)};
+    if (m_planAsStop) {
+        for (const QVariantMap &stop : m_stops)
+            points.append(placeAt(stop));
+        points.append(placeAt(m_destination));
+    }
+    ask(request(routeUrl(points, m_planAsStop ? 0 : 3)), [this, id](bool ok, const QByteArray &body) {
+        if (id != m_planRequest || !m_planning)
+            return;
+        if (ok || body.contains("\"code\"")) {
+            usePlan(body);
+        } else {
+            m_planMessage = tr("No connection to the route server");
+            emit planChanged();
+        }
+    });
+}
+
+void Navigator::usePlan(const QByteArray &osrm)
+{
+    QString error;
+    m_plans = Route::allFromOsrm(osrm, &error).mid(0, 3);
+    m_planMessage = m_plans.isEmpty() ? error : QString();
+    m_planChosen = 0;
+    m_map.setChoices(m_plans, 0);
+    emit planChanged();
+}
+
+PlanState Navigator::plan() const
+{
+    PlanState s;
+    s.active = m_planning;
+    s.asStop = m_planAsStop;
+    s.canSwitch = m_follower.active();
+    s.place = m_planPlace.value(QStringLiteral("name")).toString();
+    s.detail = m_planPlace.value(QStringLiteral("detail")).toString();
+    s.message = m_planMessage;
+    s.chosen = m_planChosen;
+    for (const Route &r : m_plans) {
+        PlanState::Option o;
+        o.minutes = minutesText(r.seconds);
+        o.distance = distanceText(r.metres(), usesMiles());
+        o.via = r.summary;
+        if (m_planAsStop) {
+            const double more = r.seconds - m_follower.secondsLeft();
+            o.minutes = more < 60 ? tr("No detour") : tr("+%1").arg(minutesText(more));
+        }
+        s.options.append(o);
+    }
+    return s;
+}
+
+void Navigator::choosePlan(int index)
+{
+    if (index < 0 || index >= m_plans.size())
+        return;
+    m_planChosen = index;
+    m_map.setChoices(m_plans, index);
+    emit planChanged();
+}
+
+void Navigator::startPlan()
+{
+    if (!m_planning || m_plans.isEmpty())
+        return;
+    const Route route = m_plans[m_planChosen];
+    const QVariantMap place = m_planPlace;
+    const bool asStop = m_planAsStop;
+    cancelPlan();
+    if (asStop) {
+        ++m_routeRequest; // forget another route on its way
+        m_routing = false;
+        m_stops.prepend(place);
+    } else {
+        stop();
+        m_destination = place;
+    }
+    remember(place);
+    adopt(route, asStop);
+}
+
+void Navigator::cancelPlan()
+{
+    m_planning = false;
+    ++m_planRequest;
+    m_plans.clear();
+    m_planMessage.clear();
+    m_map.setChoices(m_plans, 0);
+    emit planChanged();
+}
+
+// ---- speed limits ----
+
+void Navigator::requestLimits()
+{
+    const Route &r = m_follower.route();
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    if (!m_net || !m_follower.active() || m_limitsTo >= r.metres() || m_follower.along() < m_limitsTo - 5000
+        || now < m_limitsRetryMs)
+        return;
+    const double from = qMax(m_limitsTo, m_follower.along()), to = qMin(from + kLimitsMetres, r.metres());
+    const double before = m_limitsTo;
+    m_limitsTo = to;
+    const QJsonObject question{
+        {QStringLiteral("encoded_polyline"), QString::fromLatin1(r.shape(from, to))},
+        {QStringLiteral("costing"), QStringLiteral("auto")},
+        {QStringLiteral("shape_match"), QStringLiteral("walk_or_snap")},
+        {QStringLiteral("filters"),
+         QJsonObject{{QStringLiteral("action"), QStringLiteral("include")},
+                     {QStringLiteral("attributes"), QJsonArray{QStringLiteral("edge.speed_limit"), QStringLiteral("edge.length")}}}}};
+    QNetworkRequest req = request(QUrl(QString::fromLatin1(kLimits)));
+    req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+    const int id = m_limitsRequest;
+    QNetworkReply *reply = m_net->post(req, QJsonDocument(question).toJson(QJsonDocument::Compact));
+    QTimer::singleShot(20000, reply, &QNetworkReply::abort);
+    connect(reply, &QNetworkReply::finished, this, [this, reply, id, from, to, before] {
+        reply->deleteLater();
+        if (id != m_limitsRequest)
+            return; // for another route
+        if (reply->error() == QNetworkReply::NoError && m_follower.route().addLimits(reply->readAll(), from, to)) {
+            emit changed();
+            return;
+        }
+        emit logLine(QStringLiteral("Map: no speed limits: ") + reply->errorString());
+        m_limitsTo = before;
+        m_limitsRetryMs = QDateTime::currentMSecsSinceEpoch() + 120000;
+    });
+}
+
+// ---- how it looks and sounds ----
+
+bool Navigator::voice() const
+{
+    return m_settings->value(QStringLiteral("map/voice"), true).toBool();
+}
+
+void Navigator::setVoice(bool on)
+{
+    if (on == voice())
+        return;
+    m_settings->setValue(QStringLiteral("map/voice"), on);
+    emit changed();
+}
+
+int Navigator::colours() const
+{
+    return m_settings->value(QStringLiteral("map/colours"), 0).toInt();
+}
+
+void Navigator::setColours(int mode)
+{
+    if (mode == colours())
+        return;
+    m_settings->setValue(QStringLiteral("map/colours"), mode);
+    updateColours();
+    emit changed();
+}
+
+void Navigator::updateColours()
+{
+    const int mode = colours();
+    const double now = double(QDateTime::currentMSecsSinceEpoch()) / 1000;
+    m_map.setDay(mode == 1 || (mode == 0 && m_pos.valid() && sunElevation(m_pos, now) > -2));
+}
+
 // ---- places ----
 
-void Navigator::search(const QString &text)
+void Navigator::ask(const QNetworkRequest &req, const std::function<void(bool, const QByteArray &)> &answer)
+{
+    QNetworkReply *reply = m_net->get(req);
+    QTimer::singleShot(15000, reply, &QNetworkReply::abort);
+    connect(reply, &QNetworkReply::finished, this, [reply, answer] {
+        reply->deleteLater();
+        answer(reply->error() == QNetworkReply::NoError, reply->readAll());
+    });
+}
+
+const QVector<Navigator::Category> &Navigator::categories()
+{
+    static const QVector<Category> all{
+        {"gas", "Gas", "Gas station", "amenity:fuel", "fuel"},
+        {"food", "Food", "Restaurant", "amenity:restaurant amenity:fast_food", "restaurant fast_food"},
+        {"coffee", "Coffee", "Coffee shop", "amenity:cafe", "cafe"},
+        {"groceries", "Groceries", "Supermarket", "shop:supermarket", "supermarket grocery"},
+        {"parking", "Parking", "Parking", "amenity:parking", "parking"},
+        {"hotels", "Hotels", "Hotel", "tourism:hotel tourism:motel", "hotel motel lodging"},
+    };
+    return all;
+}
+
+void Navigator::searchNearby(int index)
+{
+    if (index < 0 || index >= categories().size())
+        return;
+    const Category c = categories()[index];
+    const int id = ++m_searchRequest;
+    m_results.clear();
+    m_searchMessage.clear();
+    m_searching = m_pos.valid();
+    if (!m_pos.valid())
+        m_searchMessage = tr("Waiting for GPS");
+    emit resultsChanged();
+    if (!m_searching)
+        return;
+    const QStringList kinds = QString::fromLatin1(c.kinds).split(QLatin1Char(' '));
+    if (!m_net) {
+        askTiles(kinds, tr(c.single));
+        return;
+    }
+    LatLon at = m_pos;
+    if (m_follower.active()) // a little ahead: what is behind us is of no use
+        at = fromWorld(m_follower.route().at(qMin(m_follower.along() + 6000, m_follower.route().metres())));
+    QUrl url(QString::fromLatin1(kGeocoder) + QStringLiteral("reverse"));
+    QUrlQuery q;
+    q.addQueryItem(QStringLiteral("lat"), QString::number(at.lat, 'f', 2)); // no need to say exactly where
+    q.addQueryItem(QStringLiteral("lon"), QString::number(at.lon, 'f', 2));
+    q.addQueryItem(QStringLiteral("radius"), QStringLiteral("20"));
+    q.addQueryItem(QStringLiteral("limit"), QStringLiteral("40"));
+    q.addQueryItem(QStringLiteral("lang"), QStringLiteral("en"));
+    const QStringList tags = QString::fromLatin1(c.tags).split(QLatin1Char(' '));
+    for (const QString &tag : tags)
+        q.addQueryItem(QStringLiteral("osm_tag"), tag);
+    url.setQuery(q);
+    const QString unnamed = tr(c.single);
+    ask(request(url), [this, id, unnamed, tags, kinds](bool ok, const QByteArray &body) {
+        if (id != m_searchRequest)
+            return;
+        const QVariantList found = ok ? parsePhoton(body) : QVariantList();
+        if (found.isEmpty())
+            askNominatim(QLatin1Char('[') + tags.first().section(QLatin1Char(':'), 1) + QLatin1Char(']'), 0.18, unnamed, kinds);
+        else
+            showResults(found, unnamed, true);
+    });
+}
+
+void Navigator::search(const QString &text, bool done)
 {
     const int id = ++m_searchRequest;
     m_searchMessage.clear();
@@ -343,7 +684,7 @@ void Navigator::search(const QString &text)
     }
     m_searching = true;
     emit resultsChanged();
-    QUrl url(QString::fromLatin1(kGeocoder));
+    QUrl url(QString::fromLatin1(kGeocoder) + QStringLiteral("api/"));
     QUrlQuery q;
     q.addQueryItem(QStringLiteral("q"), QString::fromLatin1(QUrl::toPercentEncoding(text.trimmed())));
     q.addQueryItem(QStringLiteral("limit"), QStringLiteral("12"));
@@ -353,29 +694,157 @@ void Navigator::search(const QString &text)
         q.addQueryItem(QStringLiteral("lon"), QString::number(m_pos.lon, 'f', 2));
     }
     url.setQuery(q);
-    QNetworkReply *reply = m_net->get(request(url));
-    QTimer::singleShot(15000, reply, &QNetworkReply::abort);
-    connect(reply, &QNetworkReply::finished, this, [this, reply, id] {
-        reply->deleteLater();
+    ask(request(url), [this, id, text, done](bool ok, const QByteArray &body) {
         if (id != m_searchRequest)
             return;
-        m_searching = false;
-        m_results.clear();
-        if (reply->error() == QNetworkReply::NoError) {
-            m_results = parsePhoton(reply->readAll());
-            for (QVariant &v : m_results) {
-                QVariantMap place = v.toMap();
-                if (m_pos.valid())
-                    place.insert(QStringLiteral("distance"), distanceText(distanceMetres(m_pos, placeAt(place)), usesMiles()));
-                v = place;
-            }
-            if (m_results.isEmpty())
-                m_searchMessage = tr("Nothing found");
+        const QVariantList found = ok ? parsePhoton(body) : QVariantList();
+        if (found.isEmpty() && done) {
+            askNominatim(text.trimmed(), 0.5, QString(), QStringList());
         } else {
-            m_searchMessage = tr("Search failed: %1").arg(reply->errorString());
+            showResults(found, QString(), false);
+            if (!ok) {
+                m_searchMessage = tr("Press search when the name is complete");
+                emit resultsChanged();
+            }
         }
-        emit resultsChanged();
     });
+}
+
+// The second opinion. It asks not to be sent unfinished words, nor more than one question a second.
+void Navigator::askNominatim(const QString &query, double degrees, const QString &unnamed, const QStringList &kinds)
+{
+    const bool nearby = !kinds.isEmpty();
+    QUrl url(QString::fromLatin1(kGeocoder2));
+    QUrlQuery q;
+    q.addQueryItem(QStringLiteral("q"), QString::fromLatin1(QUrl::toPercentEncoding(query)));
+    q.addQueryItem(QStringLiteral("format"), QStringLiteral("jsonv2"));
+    q.addQueryItem(QStringLiteral("addressdetails"), QStringLiteral("1"));
+    q.addQueryItem(QStringLiteral("limit"), nearby ? QStringLiteral("40") : QStringLiteral("12"));
+    q.addQueryItem(QStringLiteral("accept-language"), QStringLiteral("en"));
+    if (m_pos.valid()) {
+        const double lat = qRound(m_pos.lat * 100) / 100.0, lon = qRound(m_pos.lon * 100) / 100.0;
+        q.addQueryItem(QStringLiteral("viewbox"), QStringLiteral("%1,%2,%3,%4").arg(lon - degrees, 0, 'f', 2)
+                                                      .arg(lat + degrees, 0, 'f', 2).arg(lon + degrees, 0, 'f', 2)
+                                                      .arg(lat - degrees, 0, 'f', 2));
+        if (nearby)
+            q.addQueryItem(QStringLiteral("bounded"), QStringLiteral("1"));
+    }
+    url.setQuery(q);
+    const int id = m_searchRequest;
+    ask(request(url), [this, id, unnamed, nearby, kinds](bool ok, const QByteArray &body) {
+        if (id != m_searchRequest)
+            return;
+        const QVariantList found = ok ? parseNominatim(body) : QVariantList();
+        if (found.isEmpty() && nearby) {
+            askTiles(kinds, unnamed);
+            return;
+        }
+        showResults(found, unnamed, nearby);
+        if (!ok) {
+            m_searchMessage = tr("Search cannot be reached");
+            emit resultsChanged();
+        }
+    });
+}
+
+// The last resort: what the phone knows already, around us and along the route.
+void Navigator::askTiles(const QStringList &kinds, const QString &unnamed)
+{
+    const int n = 1 << TileStore::kMaxZoom;
+    QSet<TileKey> keys;
+    const auto around = [&](const QPointF &world, int by) {
+        TileKey k;
+        k.z = TileStore::kMaxZoom;
+        for (k.y = int(world.y() * n) - by; k.y <= int(world.y() * n) + by; ++k.y)
+            for (k.x = int(world.x() * n) - by; k.x <= int(world.x() * n) + by; ++k.x)
+                keys.insert(k);
+    };
+    around(toWorld(m_pos), 3);
+    if (m_follower.active())
+        for (double m = m_follower.along(); m < qMin(m_follower.along() + 60000, m_follower.route().metres()); m += 1000)
+            around(m_follower.route().at(m), 1);
+    const int id = m_searchRequest;
+    m_tiles.findStored(keys.toList().toVector(), kinds, [this, id, unnamed](const QVector<TileStore::Found> &found) {
+        if (id != m_searchRequest)
+            return;
+        QVariantList places;
+        for (const TileStore::Found &f : found) {
+            const LatLon at = fromWorld(f.world);
+            places.append(QVariantMap{{QStringLiteral("name"), f.text}, {QStringLiteral("lat"), at.lat}, {QStringLiteral("lon"), at.lon}});
+        }
+        showResults(places, unnamed, true);
+    });
+}
+
+void Navigator::showResults(const QVariantList &found, const QString &unnamed, bool nearby)
+{
+    m_searching = false;
+    m_results.clear();
+    const bool along = nearby && m_follower.active();
+    QVector<QPair<double, QVariantMap>> sorted;
+    for (const QVariant &v : found) {
+        QVariantMap place = v.toMap();
+        if (place.value(QStringLiteral("name")).toString().isEmpty()) {
+            if (unnamed.isEmpty())
+                continue;
+            place.insert(QStringLiteral("name"), unnamed);
+        }
+        const LatLon at = placeAt(place);
+        double metres = m_pos.valid() ? distanceMetres(m_pos, at) : 0;
+        if (along) { // how far to drive until it is near, leaving out what is behind or far off
+            const Route &r = m_follower.route();
+            double best = kNearRoute, where = -1;
+            for (double m = m_follower.along(); m < qMin(r.metres(), m_follower.along() + 60000); m += 250) {
+                const double off = distanceMetres(fromWorld(r.at(m)), at);
+                if (off < best) {
+                    best = off;
+                    where = m - m_follower.along() + off;
+                }
+            }
+            if (where < 0)
+                continue;
+            metres = where;
+        }
+        if (m_pos.valid())
+            place.insert(QStringLiteral("distance"), distanceText(metres, usesMiles()));
+        sorted.append(qMakePair(metres, place));
+    }
+    if (nearby)
+        std::stable_sort(sorted.begin(), sorted.end(), [](const QPair<double, QVariantMap> &a, const QPair<double, QVariantMap> &b) {
+            return a.first < b.first;
+        });
+    for (const auto &s : sorted)
+        if (m_results.size() < 20)
+            m_results.append(s.second);
+    if (m_results.isEmpty())
+        m_searchMessage = along ? tr("Nothing found along the route") : tr("Nothing found");
+    emit resultsChanged();
+}
+
+QVariantList Navigator::parseNominatim(const QByteArray &json)
+{
+    QVariantList out;
+    for (const QJsonValue &v : QJsonDocument::fromJson(json).array()) {
+        const QJsonObject o = v.toObject(), a = o.value(QStringLiteral("address")).toObject();
+        const auto text = [&](const char *key) { return a.value(QLatin1String(key)).toString(); };
+        const QString address = (text("house_number") + QLatin1Char(' ') + text("road")).trimmed();
+        QString name = o.value(QStringLiteral("name")).toString();
+        if (name.isEmpty() && o.value(QStringLiteral("category")).toString() == QLatin1String("place"))
+            name = address; // a house
+        QStringList detail;
+        if (!address.isEmpty() && address != name)
+            detail.append(address);
+        for (const char *key : {"city", "town", "village", "state"})
+            if (!text(key).isEmpty() && text(key) != name && !detail.contains(text(key)))
+                detail.append(text(key));
+        bool ok = false, ok2 = false;
+        const double lat = o.value(QStringLiteral("lat")).toString().toDouble(&ok);
+        const double lon = o.value(QStringLiteral("lon")).toString().toDouble(&ok2);
+        if (ok && ok2)
+            out.append(QVariantMap{{QStringLiteral("name"), name}, {QStringLiteral("detail"), detail.join(QStringLiteral(", "))},
+                                   {QStringLiteral("lat"), lat}, {QStringLiteral("lon"), lon}});
+    }
+    return out;
 }
 
 QVariantList Navigator::parsePhoton(const QByteArray &json)
@@ -395,7 +864,7 @@ QVariantList Navigator::parsePhoton(const QByteArray &json)
         for (const char *key : {"city", "state", "country"})
             if (!text(key).isEmpty() && text(key) != name && !detail.contains(text(key)))
                 detail.append(text(key));
-        if (name.isEmpty() || at.size() < 2)
+        if (at.size() < 2)
             continue;
         out.append(QVariantMap{{QStringLiteral("name"), name}, {QStringLiteral("detail"), detail.join(QStringLiteral(", "))},
                                {QStringLiteral("lat"), at.at(1).toDouble()}, {QStringLiteral("lon"), at.at(0).toDouble()}});

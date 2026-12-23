@@ -5,6 +5,7 @@
 #include "Task.h"
 
 #include <QFontMetricsF>
+#include <QLineF>
 #include <QPainter>
 #include <QPainterPath>
 
@@ -70,6 +71,8 @@ void MapView::setFix(const LatLon &pos, double accuracy, double course, double s
     m_accuracy = accuracy;
     m_fixTime = now();
     m_speed = qMax(0.0, speed);
+    if (first || m_speed > 0.4 || (speed < 0 && distanceMetres(pos, fromWorld(m_pos)) > 3))
+        m_movedTime = now();
     if (course >= 0 && m_speed > 1.5) // standing still, the course is noise
         m_course = course;
     m_fixAlong = m_follower->along();
@@ -85,16 +88,18 @@ void MapView::setFix(const LatLon &pos, double accuracy, double course, double s
 void MapView::routeChanged()
 {
     m_fixAlong = m_along = m_follower->along();
-    if (m_follower->active())
+    if (m_follower->active() || m_overview)
         recenter();
     emit changed();
 }
 
 bool MapView::moving() const
 {
+    if (now() - m_pokeTime < 1.5)
+        return true;
     if (!m_hasFix)
         return m_busy || m_tiles->loading();
-    return now() - m_fixTime < 3 || now() - m_groundTime < 0.5;
+    return (now() - m_fixTime < 3 && now() - m_movedTime < 4) || now() - m_groundTime < 0.5;
 }
 
 double MapView::wantedZoom() const
@@ -126,6 +131,33 @@ void MapView::advance()
     }
     m_heading += turnAngle(m_heading, heading) * (1 - std::exp(-dt / 0.35));
 
+    if (m_overview) {
+        // Everything there is to see, north up and flat.
+        QRectF box;
+        const auto cover = [&](const QPointF &p) {
+            const QRectF dot(p.x() - 1e-9, p.y() - 1e-9, 2e-9, 2e-9);
+            box = box.isNull() ? dot : box.united(dot);
+        };
+        const auto coverRoute = [&](const Route &r, double from) {
+            for (int i = r.segmentAt(from); i < r.line.size(); ++i)
+                cover(r.line[i]);
+        };
+        for (const Route &r : m_choices)
+            coverRoute(r, 0);
+        if (m_choices.isEmpty() && m_follower->active())
+            coverRoute(m_follower->route(), m_follower->along());
+        cover(m_pos);
+        const double scale = qMin((m_clear.width() - 60) / box.width(), (m_clear.height() - 90) / box.height());
+        const double zoom = qBound(3.0, std::log2(qMax(1.0, scale) / 512), 16.0);
+        const double t2 = 1 - std::exp(-dt / 0.25);
+        // Glide only when it is not far, or the way there shows nothing.
+        const bool jump = std::abs(zoom - m_zoom) > 2.5 || QLineF(m_center, box.center()).length() * scaleFor(m_zoom) > 1500;
+        m_zoom = jump ? zoom : m_zoom + (zoom - m_zoom) * t2;
+        m_center = jump ? box.center() : m_center + (box.center() - m_center) * t2;
+        m_camHeading += turnAngle(m_camHeading, 0) * t2;
+        m_tilt = ease(m_tilt, 0, dt, 0.15);
+        return;
+    }
     const bool driving = m_following && m_hasFix && (m_course >= 0 || onRoute);
     m_camHeading += turnAngle(m_camHeading, driving ? m_heading : m_following ? 0 : m_camHeading) * (1 - std::exp(-dt / 0.5));
     m_tilt = ease(m_tilt, driving ? 1 : 0, dt, 0.4);
@@ -137,7 +169,10 @@ void MapView::advance()
 
 void MapView::pan(const QPointF &pixels)
 {
-    if (m_following) {
+    if (m_overview) {
+        m_overview = m_following = false; // from what is shown
+        m_tilt = 0;
+    } else if (m_following) {
         m_following = false;
         // Lay the map flat about the middle; tilted, a finger would not stay on its spot.
         m_center = m_pos;
@@ -151,6 +186,8 @@ void MapView::pan(const QPointF &pixels)
 
 void MapView::zoomBy(double steps)
 {
+    if (m_overview)
+        m_overview = m_following = false;
     if (m_following)
         m_userZoom = qBound(-5.0, m_userZoom + steps, 2.0);
     else
@@ -158,9 +195,38 @@ void MapView::zoomBy(double steps)
     emit changed();
 }
 
+void MapView::showOverview()
+{
+    m_overview = true;
+    m_pokeTime = now();
+    emit changed();
+}
+
+void MapView::setChoices(const QVector<Route> &routes, int chosen)
+{
+    m_choices = routes;
+    m_chosen = chosen;
+    m_pokeTime = now();
+    emit changed();
+}
+
+void MapView::setDay(bool day)
+{
+    if (day == m_day)
+        return;
+    m_day = day;
+    m_names.clear();
+    m_recolor = true;
+    emit changed();
+}
+
 void MapView::recenter()
 {
+    if (m_overview && m_zoom < 12) // too far to glide
+        m_zoom = wantedZoom();
+    m_overview = false;
     m_following = true;
+    m_pokeTime = now();
     m_userZoom = 0;
     emit changed();
 }
@@ -179,7 +245,7 @@ void MapView::updateGround(const Camera &cam)
     const bool moved = m_near.isNull() || std::hypot(off.x(), off.y()) > kNearMargin || zoomOff > 0.45;
     const bool more = m_tilesChanged && (m_near.missing || m_far.missing) && now() - m_groundTime > 0.4;
     const bool retry = (m_near.missing || m_far.missing) && now() - m_groundTime > 5;
-    if (moved || more || retry)
+    if (moved || more || retry || m_recolor)
         renderGround(m_zoom, want);
 }
 
@@ -209,12 +275,14 @@ void MapView::renderGround(double zoom, const QPointF &center)
     const auto near = make(kNear, 1), far = make(kFar, kFarDetail);
     m_busy = true;
     m_tilesChanged = false;
+    m_recolor = false;
+    const MapColors *colors = &this->colors();
     m_groundTime = now();
     m_groundZoom = zoom;
     Task::run(&m_pool, this,
-              [near, far] {
-                  paintGround(&near->ground, near->tiles, near->zoom, near->detail);
-                  paintGround(&far->ground, far->tiles, far->zoom, far->detail);
+              [near, far, colors] {
+                  paintGround(&near->ground, near->tiles, near->zoom, near->detail, *colors);
+                  paintGround(&far->ground, far->tiles, far->zoom, far->detail, *colors);
               },
               [this, near, far] {
                   m_near = near->ground;
@@ -239,7 +307,7 @@ void MapView::warp(QImage *image, const QRect &area, const Camera &cam) const
         return Source{g.image.constBits(), g.image.bytesPerLine(), g.image.width(), c.x(), c.y(), g.scale / cam.scale};
     };
     const Source sources[2] = {source(m_near), source(m_far)};
-    const quint32 land = MapColors::land.rgb();
+    const quint32 land = colors().land.rgb();
 
     for (int sy = area.top(); sy <= area.bottom(); ++sy) {
         quint32 *out = reinterpret_cast<quint32 *>(image->scanLine(sy)) + area.left();
@@ -290,6 +358,7 @@ void MapView::warp(QImage *image, const QRect &area, const Camera &cam) const
 void MapView::paint(QImage *image, const QRectF &area, const QRectF &clear, double unit)
 {
     m_unit = unit;
+    m_clear = clear.size() / unit;
     advance();
     const double f = m_tilt;
     const QPointF low(clear.center().x(), clear.top() + clear.height() * 0.8);
@@ -309,7 +378,7 @@ void MapView::paint(QImage *image, const QRectF &area, const QRectF &clear, doub
     updateGround(cam);
     const QRect box = area.toAlignedRect().intersected(image->rect());
     if (m_near.isNull()) {
-        QPainter(image).fillRect(box, MapColors::land);
+        QPainter(image).fillRect(box, colors().land);
     } else {
         warp(image, box, cam);
     }
@@ -325,55 +394,82 @@ void MapView::paint(QImage *image, const QRectF &area, const QRectF &clear, doub
 
 void MapView::paintRoute(QPainter &p, const Camera &cam, const QRectF &area) const
 {
+    const QColor end(0xea, 0x43, 0x35);
+    if (!m_choices.isEmpty()) {
+        for (int i = 0; i < m_choices.size(); ++i)
+            if (i != m_chosen)
+                paintLine(p, cam, area, m_choices[i], 0, false);
+        const Route &r = m_choices[qBound(0, m_chosen, m_choices.size() - 1)];
+        paintLine(p, cam, area, r, 0, true);
+        for (double stop : r.stops)
+            paintPin(p, cam, r.at(stop), QColor(0xf2, 0xb5, 0x44));
+        paintPin(p, cam, r.line.last(), end);
+        return;
+    }
     if (!m_follower->active())
         return;
     const Route &r = m_follower->route();
+    paintLine(p, cam, area, r, m_follower->onRoute() ? m_along : m_follower->along(), true);
+    for (double stop : r.stops)
+        paintPin(p, cam, r.at(stop), QColor(0xf2, 0xb5, 0x44));
+    paintPin(p, cam, r.line.last(), end);
+}
+
+void MapView::paintLine(QPainter &p, const Camera &cam, const QRectF &area, const Route &r, double from, bool chosen) const
+{
     struct Point
     {
         QPointF at;
         double w;
     };
     QVector<Point> points;
-    const double from = m_follower->onRoute() ? m_along : m_follower->along();
     const QRectF reach = area.adjusted(-area.width(), -area.height(), area.width(), area.height());
-    const auto add = [&](const QPointF &world) {
+    const auto add = [&](const QPointF &world, bool must) {
         Point pt;
         pt.w = cam.project(world, &pt.at);
         if (pt.w < 0.3)
             pt.w = -1; // behind us
+        // From far away most points fall on the one before.
+        else if (!must && !points.isEmpty() && points.last().w > 0
+                 && (pt.at - points.last().at).manhattanLength() < 2.5 * cam.unit)
+            return;
         points.append(pt);
     };
-    add(m_follower->onRoute() ? m_pos : r.at(from));
+    add(m_choices.isEmpty() && m_follower->onRoute() ? m_pos : r.at(from), true);
     for (int i = r.segmentAt(from) + 1; i < r.line.size(); ++i)
-        add(r.line[i]);
+        add(r.line[i], i + 1 == r.line.size());
+    const MapColors &c = colors();
     for (int pass = 0; pass < 2; ++pass) {
-        QPen pen(pass ? MapColors::route : MapColors::routeEdge);
+        QPen pen(chosen ? (pass ? c.route : c.routeEdge) : (pass ? c.other : c.otherEdge));
         pen.setCapStyle(Qt::RoundCap);
         for (int i = 0; i + 1 < points.size(); ++i) {
             const Point &a = points[i], &b = points[i + 1];
             if (a.w < 0 || b.w < 0 || !QRectF(a.at, b.at).normalized().adjusted(-1, -1, 1, 1).intersects(reach))
                 continue;
-            pen.setWidthF((pass ? 11 : 15) * cam.unit / std::sqrt((a.w + b.w) / 2));
+            pen.setWidthF((m_overview ? (pass ? 6.5 : 9.5) : pass ? 11 : 15) * cam.unit / std::sqrt((a.w + b.w) / 2));
             p.setPen(pen);
             p.drawLine(a.at, b.at);
         }
     }
+}
 
+void MapView::paintPin(QPainter &p, const Camera &cam, const QPointF &world, const QColor &color) const
+{
     QPointF end;
-    if (cam.project(r.line.last(), &end) > 0.3) {
-        const double u = cam.unit;
-        QPainterPath pin;
-        pin.moveTo(end);
-        pin.cubicTo(end + QPointF(-4, -14) * u, end + QPointF(-15, -18) * u, end + QPointF(-15, -30) * u);
-        pin.arcTo(QRectF(end + QPointF(-15, -45) * u, QSizeF(30, 30) * u), 180, -180);
-        pin.cubicTo(end + QPointF(15, -18) * u, end + QPointF(4, -14) * u, end);
-        p.setPen(QPen(Qt::white, 2 * u));
-        p.setBrush(QColor(0xea, 0x43, 0x35));
-        p.drawPath(pin);
-        p.setPen(Qt::NoPen);
-        p.setBrush(Qt::white);
-        p.drawEllipse(end + QPointF(0, -30) * u, 5 * u, 5 * u);
-    }
+    if (cam.project(world, &end) <= 0.3)
+        return;
+    const double u = cam.unit;
+    QPainterPath pin;
+    pin.moveTo(end);
+    pin.cubicTo(end + QPointF(-4, -14) * u, end + QPointF(-15, -18) * u, end + QPointF(-15, -30) * u);
+    pin.arcTo(QRectF(end + QPointF(-15, -45) * u, QSizeF(30, 30) * u), 180, -180);
+    pin.cubicTo(end + QPointF(15, -18) * u, end + QPointF(4, -14) * u, end);
+    p.setPen(QPen(Qt::white, 2 * u));
+    p.setBrush(color);
+    p.drawPath(pin);
+    p.setPen(Qt::NoPen);
+    p.setBrush(Qt::white);
+    p.drawEllipse(end + QPointF(0, -30) * u, 5 * u, 5 * u);
 }
 
 QImage MapView::nameImage(const QString &text, int pixels, bool shield)
@@ -397,13 +493,14 @@ QImage MapView::nameImage(const QString &text, int pixels, bool shield)
     QPainterPath path;
     path.addText(pad, fm.ascent() + (shield ? 1 : 2), font, text);
     if (shield) {
-        p.setPen(QPen(MapColors::halo, 1));
+        const QColor ink = MapColors::night().halo; // a shield is the same by day
+        p.setPen(QPen(ink, 1));
         p.setBrush(QColor(0xe8, 0xec, 0xf2));
         p.drawRoundedRect(QRectF(image.rect()).adjusted(0.5, 0.5, -0.5, -0.5), 4, 4);
-        p.fillPath(path, MapColors::halo);
+        p.fillPath(path, ink);
     } else {
-        p.strokePath(path, QPen(MapColors::halo, 4, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-        p.fillPath(path, MapColors::label);
+        p.strokePath(path, QPen(colors().halo, 4, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.fillPath(path, colors().label);
     }
     p.end();
     m_names.insert(key, image);

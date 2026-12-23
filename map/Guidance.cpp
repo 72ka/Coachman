@@ -1,0 +1,153 @@
+// Coachman — Android Auto projection for Sailfish OS
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "Guidance.h"
+
+#include <QHash>
+#include <QRegularExpression>
+#include <QStringList>
+
+QString Guidance::spokenDistance(double metres, bool miles)
+{
+    if (!miles) {
+        if (metres < 950)
+            return QStringLiteral("%1 meters").arg(metres < 100 ? qMax(1, qRound(metres / 10)) * 10 : qRound(metres / 50) * 50);
+        const double km = metres / 1000;
+        if (km < 1.25)
+            return QStringLiteral("1 kilometer");
+        return QStringLiteral("%1 kilometers").arg(km, 0, 'f', km < 9.5 && qRound(km * 2) % 2 ? 1 : 0);
+    }
+    const double feet = metres * 3.28084, mi = metres / 1609.344;
+    if (feet < 1000)
+        return QStringLiteral("%1 feet").arg(feet < 100 ? 50 : qRound(feet / 100) * 100);
+    if (mi < 0.375)
+        return QStringLiteral("a quarter mile");
+    if (mi < 0.625)
+        return QStringLiteral("half a mile");
+    if (mi < 0.875)
+        return QStringLiteral("three quarters of a mile");
+    if (mi < 1.25)
+        return QStringLiteral("1 mile");
+    if (mi < 1.75)
+        return QStringLiteral("one and a half miles");
+    return QStringLiteral("%1 miles").arg(qRound(mi));
+}
+
+QString Guidance::spokenRoad(const QString &road)
+{
+    static const QHash<QString, QString> words{
+        {"US", "U S"}, {"I", "I"}, {"SR", "State Road"}, {"CR", "County Road"}, {"FM", "F M"},
+        {"AL", "Alabama"}, {"AZ", "Arizona"}, {"AR", "Arkansas"}, {"CA", "California"}, {"CO", "Colorado"},
+        {"CT", "Connecticut"}, {"DE", "Delaware"}, {"FL", "Florida"}, {"GA", "Georgia"}, {"ID", "Idaho"},
+        {"IL", "Illinois"}, {"IN", "Indiana"}, {"IA", "Iowa"}, {"KS", "Kansas"}, {"KY", "Kentucky"},
+        {"LA", "Louisiana"}, {"ME", "Maine"}, {"MD", "Maryland"}, {"MA", "Massachusetts"}, {"MI", "Michigan"},
+        {"MN", "Minnesota"}, {"MS", "Mississippi"}, {"MO", "Missouri"}, {"MT", "Montana"}, {"NE", "Nebraska"},
+        {"NV", "Nevada"}, {"NH", "New Hampshire"}, {"NJ", "New Jersey"}, {"NM", "New Mexico"}, {"NY", "New York"},
+        {"NC", "North Carolina"}, {"ND", "North Dakota"}, {"OH", "Ohio"}, {"OK", "Oklahoma"}, {"OR", "Oregon"},
+        {"PA", "Pennsylvania"}, {"RI", "Rhode Island"}, {"SC", "South Carolina"}, {"SD", "South Dakota"},
+        {"TN", "Tennessee"}, {"TX", "Texas"}, {"UT", "Utah"}, {"VT", "Vermont"}, {"VA", "Virginia"},
+        {"WA", "Washington"}, {"WV", "West Virginia"}, {"WI", "Wisconsin"}, {"WY", "Wyoming"}};
+    static const QHash<QString, QString> short_{
+        {"N", "North"}, {"S", "South"}, {"E", "East"}, {"W", "West"}, {"NE", "Northeast"}, {"NW", "Northwest"},
+        {"SE", "Southeast"}, {"SW", "Southwest"}, {"St", "Street"}, {"Ave", "Avenue"}, {"Rd", "Road"},
+        {"Dr", "Drive"}, {"Blvd", "Boulevard"}, {"Ln", "Lane"}, {"Hwy", "Highway"}, {"Pkwy", "Parkway"}};
+    static const QRegularExpression number(QStringLiteral("^\\d+[A-Z]?$"));
+    QStringList parts = road.split(QLatin1Char(' '), QString::SkipEmptyParts);
+    for (int i = 0; i < parts.size(); ++i) {
+        const QString plain = QString(parts[i]).remove(QLatin1Char('.'));
+        // "FL 289" is a road's number; "NE 5th Street" is not Nebraska's.
+        if (i + 1 < parts.size() && number.match(parts[i + 1]).hasMatch() && words.contains(plain))
+            parts[i] = words.value(plain);
+        else if (short_.contains(plain) && !(plain == QLatin1String("St") && i == 0)) // St. Mary
+            parts[i] = short_.value(plain);
+    }
+    return parts.join(QLatin1Char(' '));
+}
+
+namespace {
+QString spoken(const RouteStep &s, const QString &destination)
+{
+    if (s.turn == RouteStep::Turn::Arrive)
+        return s.stop ? QStringLiteral("arrive at your stop")
+                      : destination.isEmpty() ? QStringLiteral("arrive at your destination")
+                                              : QStringLiteral("arrive at %1").arg(Guidance::spokenRoad(destination));
+    QString text = s.text;
+    if (!s.road.isEmpty())
+        text.replace(s.road, Guidance::spokenRoad(s.road));
+    return text.left(1).toLower() + text.mid(1);
+}
+
+QString lanes(const RouteStep &s) // "use the left 2 lanes to "
+{
+    const int n = s.lanes.size();
+    int good = 0, first = -1, last = -1;
+    for (int i = 0; i < n; ++i)
+        if (s.lanes[i].good) {
+            ++good;
+            last = i;
+            if (first < 0)
+                first = i;
+        }
+    if (n < 3 || good == 0 || good == n || last - first + 1 != good)
+        return QString();
+    const QString count = good == 1 ? QStringLiteral("lane") : QStringLiteral("%1 lanes").arg(good);
+    if (first == 0)
+        return QStringLiteral("use the left %1 to ").arg(count);
+    if (last == n - 1)
+        return QStringLiteral("use the right %1 to ").arg(count);
+    return good == 1 && n % 2 && first == n / 2 ? QStringLiteral("use the middle lane to ") : QString();
+}
+} // namespace
+
+void Guidance::start(const QString &destination, bool rerouted)
+{
+    m_destination = destination;
+    m_greet = !rerouted;
+    m_step = -1;
+    m_said = 0;
+}
+
+QString Guidance::update(const RouteFollower &f, double speed, bool miles)
+{
+    const RouteStep *step = f.next();
+    if (!step)
+        return QString();
+    const double left = f.metresToNext();
+    if (step->start != m_step) {
+        const bool first = m_step < 0;
+        m_step = step->start;
+        m_said = 0;
+        if (first && m_greet) {
+            m_greet = false;
+            const QString to = m_destination.isEmpty() ? QString() : QStringLiteral(" to ") + spokenRoad(m_destination);
+            if (left > 150)
+                return QStringLiteral("Starting route%1. In %2, %3.").arg(to, spokenDistance(left, miles), spoken(*step, m_destination));
+            m_said = 3;
+            return QStringLiteral("Starting route%1. %2.").arg(to, step->text);
+        }
+        if (!first && left > 2500) {
+            return QStringLiteral("Continue for %1.").arg(spokenDistance(left, miles));
+        }
+    }
+
+    speed = qMax(speed, 6.0);
+    const double at = qBound(25.0, speed * 4.5, 160.0);  // enough to say it and still turn
+    const double near = qBound(150.0, speed * 17, 650.0);
+    const double far = miles ? 1690 : 2050;
+    const int stage = left <= at ? 3 : left <= near ? 2 : left <= far && speed > 19 ? 1 : 0;
+    if (stage <= m_said)
+        return QString();
+    m_said = stage;
+    if (stage == 3 && step->turn == RouteStep::Turn::Arrive && !step->stop)
+        return QString(); // "You have arrived" follows
+
+    const QString what = spoken(*step, m_destination);
+    QString text;
+    if (stage == 3)
+        text = what.left(1).toUpper() + what.mid(1);
+    else
+        text = QStringLiteral("In %1, %2%3").arg(spokenDistance(left, miles), stage == 2 ? lanes(*step) : QString(), what);
+    const RouteStep *after = f.next(1);
+    if (stage >= 2 && after && after->start - step->start < qMax(120.0, speed * 9))
+        text += QStringLiteral(", then ") + spoken(*after, m_destination);
+    return text + QLatin1Char('.');
+}

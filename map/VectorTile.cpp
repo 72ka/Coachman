@@ -298,3 +298,28 @@ bool VectorTile::decode(const QByteArray &data, VectorTile *out)
     }
     return !r.error();
 }
+
+QVector<VectorTile::Poi> VectorTile::pois(const QByteArray &data)
+{
+    QVector<Poi> out;
+    PbReader r(reinterpret_cast<const uint8_t *>(data.constData()), size_t(data.size()));
+    PbField field;
+    while (r.next(field)) {
+        if (field.number != 3 || field.type != WireType::LengthDelimited)
+            continue;
+        const Layer l = readLayer(field);
+        if (l.name != QLatin1String("poi"))
+            continue;
+        for (const Feature &f : l.features) {
+            const QVector<QPolygonF> at = geometry(f, l.extent);
+            if (f.type != 1 || at.isEmpty() || at.first().isEmpty())
+                continue;
+            Poi p;
+            p.text = nameOf(l, f);
+            p.kind = l.text(f, "class") + QLatin1Char(' ') + l.text(f, "subclass");
+            p.at = at.first().first();
+            out.append(p);
+        }
+    }
+    return out;
+}

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "Controller.h"
 #include "Navigator.h"
+#include "ScreenPreview.h"
 
 #include <sailfishapp.h>
 
@@ -9,6 +10,7 @@
 #include <QQmlContext>
 #include <QQuickView>
 #include <QScopedPointer>
+#include <qqml.h>
 
 int main(int argc, char *argv[])
 {
@@ -16,7 +18,9 @@ int main(int argc, char *argv[])
     app->setOrganizationName(QStringLiteral("org.isaakrichards"));
     app->setApplicationName(QStringLiteral("harbour-coachman"));
 
+    qmlRegisterType<ScreenPreview>("harbour.coachman", 1, 0, "ScreenPreview");
     Controller controller;
+    ScreenPreview::setScreen(controller.screen());
     QScopedPointer<QQuickView> view(SailfishApp::createView());
     view->rootContext()->setContextProperty(QStringLiteral("coachman"), &controller);
     view->rootContext()->setContextProperty(QStringLiteral("navigator"), controller.navigator());

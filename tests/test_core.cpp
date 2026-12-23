@@ -15,6 +15,7 @@
 #include "coachman/Ids.h"
 #include "coachman/PhoneSession.h"
 #include "coachman/Protobuf.h"
+#include "coachman/SpeechPlayer.h"
 #include "coachman/Tls.h"
 #include "coachman/WirelessBootstrap.h"
 
@@ -132,6 +133,7 @@ struct Loopback
 
 struct Rig
 {
+    using Sound = PhoneSession::Sound;
     Loopback link;
     std::vector<std::string> phoneLog, huLog;
     std::vector<TouchEvent> touches;
@@ -141,6 +143,7 @@ struct Rig
     std::string failure;
     std::vector<AudioConfig> audio; // one for each time the sound was ready
     std::unique_ptr<AudioStreamer> streamer;
+    std::unique_ptr<SpeechPlayer> speech;
     int64_t now = 0;
     bool playing = false; // the music player
     int pauses = 0, resumes = 0;
@@ -160,9 +163,12 @@ struct Rig
                     [this](const TouchEvent &ev) { touches.push_back(ev); },
                     [this](const KeyEvent &ev) { keys.push_back(ev); },
                     [this](const std::string &why) { failure = why; },
-                    [this](const AudioConfig &ac) { onAudio(ac); },
-                    [this](int state, bool unsolicited) { streamer->onFocus(state, unsolicited, now); },
-                    [this] { streamer->onUnderflow(now); },
+                    [this](Sound sound, const AudioConfig &ac) { sound == Sound::Music ? onAudio(ac) : onSpeech(ac); },
+                    [this](int state, bool unsolicited) {
+                        if (!speech->onFocus(state, unsolicited, now))
+                            streamer->onFocus(state, unsolicited, now);
+                    },
+                    [this](Sound) { streamer->onUnderflow(now); },
                 }),
           hu(options(reject, wait, change),
              [this](const Bytes &b) { link.toPhone.insert(link.toPhone.end(), b.begin(), b.end()); },
@@ -183,10 +189,10 @@ struct Rig
         audio.push_back(ac);
         AudioStreamer::Callbacks cb;
         cb.requestFocus = [this](int type) { phone.requestAudioFocus(type); };
-        cb.start = [this] { phone.startAudio(); };
-        cb.stop = [this] { phone.stopAudio(); };
-        cb.hasRoom = [this](int64_t t) { return phone.audioHasRoom(t); };
-        cb.send = [this](uint64_t ts, const uint8_t *d, size_t n) { phone.sendAudio(ts, d, n); };
+        cb.start = [this] { phone.startAudio(Sound::Music); };
+        cb.stop = [this] { phone.stopAudio(Sound::Music); };
+        cb.hasRoom = [this](int64_t t) { return phone.audioHasRoom(Sound::Music, t); };
+        cb.send = [this](uint64_t ts, const uint8_t *d, size_t n) { phone.sendAudio(Sound::Music, ts, d, n); };
         cb.pausePlayer = [this] {
             const bool was = playing;
             pauses += was;
@@ -201,6 +207,20 @@ struct Rig
         streamer.reset(new AudioStreamer(ac, cb));
     }
 
+    void onSpeech(const AudioConfig &ac)
+    {
+        SpeechPlayer::Callbacks cb;
+        cb.requestFocus = [this](int type) { phone.requestAudioFocus(type); };
+        cb.musicPlays = [this] { return streamer && streamer->active(); };
+        cb.duckMusic = [this](bool on) { streamer->setDucked(on); };
+        cb.start = [this] { phone.startAudio(Sound::Speech); };
+        cb.stop = [this] { phone.stopAudio(Sound::Speech); };
+        cb.hasRoom = [this](int64_t t) { return phone.audioHasRoom(Sound::Speech, t); };
+        cb.send = [this](uint64_t ts, const uint8_t *d, size_t n) { phone.sendAudio(Sound::Speech, ts, d, n); };
+        cb.log = [this](const std::string &l) { phoneLog.push_back(l); };
+        speech.reset(new SpeechPlayer(ac, cb));
+    }
+
     // Time passes: what the phone plays arrives 20 ms at a time, silence while the player rests.
     void play(int ms)
     {
@@ -208,6 +228,7 @@ struct Rig
             const Bytes pcm(48000 / 50 * 4, playing ? 0x11 : 0);
             now += 20000;
             streamer->feed(pcm.data(), pcm.size(), now);
+            speech->tick(now);
             link.pump(phone, hu);
         }
     }
@@ -653,7 +674,7 @@ static void runFullSession(size_t chunk)
     CHECK(rig.hu.stats().versionAgreed);
     CHECK(rig.hu.stats().tlsEstablished);
     CHECK(rig.hu.stats().phoneName == "Test Callback");
-    CHECK(rig.hu.stats().channelsOpened == 3); // video, input and music
+    CHECK(rig.hu.stats().channelsOpened == 4); // video, input, music and speech
     CHECK(rig.hu.stats().bindingRequested);
     CHECK(rig.hu.stats().videoStarted);
     CHECK(rig.phone.state() == PhoneSession::State::Streaming);
@@ -781,6 +802,51 @@ TEST(sound_gives_way_to_the_car)
     rig.link.pump(rig.phone, rig.hu);
     CHECK(rig.pauses == 2 && hu.audioStarted);
     CHECK(hu.error.empty());
+}
+
+TEST(directions_are_spoken)
+{
+    // over the car's radio: it is asked to turn that down for a moment
+    Rig rig;
+    rig.connect();
+    const auto &hu = rig.hu.stats();
+    const Bytes words(16000 * 2 * 2, 0x22); // two seconds
+    rig.speech->say(words, 16000, rig.now);
+    rig.link.pump(rig.phone, rig.hu);
+    rig.play(1000);
+    CHECK(hu.focusRequests == std::vector<int>{AudioFocus::GainMayDuck});
+    CHECK(hu.speechStarted && rig.speech->busy());
+    rig.play(2000);
+    CHECK(!hu.speechStarted && !rig.speech->busy() && hu.audioStarts == 0);
+    CHECK(hu.speechBytes >= words.size() && hu.speechBytes < words.size() + 8192);
+    CHECK(hu.focusRequests == (std::vector<int>{AudioFocus::GainMayDuck, AudioFocus::Release}));
+
+    // over our own music, which goes on, quieter
+    int loudest = 0;
+    rig.hu.setAudioSink([&](const uint8_t *d, size_t n) {
+        loudest = 0;
+        for (size_t i = 0; i + 1 < n; i += 2)
+            loudest = std::max(loudest, int(int16_t(uint16_t(d[i] | (d[i + 1] << 8)))));
+    });
+    rig.playing = true;
+    rig.play(1000);
+    const size_t asked = hu.focusRequests.size();
+    CHECK(loudest == 0x1111);
+    rig.speech->say(words, 16000, rig.now);
+    rig.speech->say(words, 16000, rig.now); // one after the other
+    rig.play(1500);
+    CHECK(hu.speechStarted && hu.audioStarted && loudest > 0x300 && loudest < 0x500);
+    rig.play(3500);
+    CHECK(!hu.speechStarted && hu.audioStarted && loudest == 0x1111);
+    CHECK(hu.focusRequests.size() == asked && hu.speechStarts == 2 && rig.pauses == 0);
+    CHECK(hu.error.empty());
+
+    // a car that does not answer still gets the words
+    Rig mute(1 << 20, false, false, [](FakeHeadUnit::Options &o) { o.answersFocus = false; });
+    mute.connect();
+    mute.speech->say(words, 16000, mute.now);
+    mute.play(1500);
+    CHECK(mute.hu.stats().speechStarted);
 }
 
 TEST(sound_with_awkward_cars)

@@ -24,8 +24,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install build tools
         run: sudo apt-get update && sudo apt-get install -y cmake g++ libssl-dev ffmpeg qtbase5-dev qtpositioning5-dev dbus fonts-dejavu-core libpulse-dev pulseaudio pulseaudio-utils
-      - name: Fetch the H.264 encoder
-        run: tools/fetch-openh264.sh
+      - name: Fetch the H.264 encoder and the voice
+        run: tools/fetch-openh264.sh && tools/fetch-flite.sh
       - name: Build with sanitizers
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug \
@@ -98,8 +98,8 @@ jobs:
           grep '^Release' rpm/harbour-coachman.spec
       - name: Free disk space for the SDK image
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
-      - name: Fetch the H.264 encoder
-        run: tools/fetch-openh264.sh
+      - name: Fetch the H.264 encoder and the voice
+        run: tools/fetch-openh264.sh && tools/fetch-flite.sh
       - name: Build RPM in the Sailfish SDK
         # The coderus/sailfishos-platform-sdk image carries the Sailfish build targets (mb2).
         env:

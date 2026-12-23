@@ -162,6 +162,24 @@ Page {
                 }
             }
 
+            SectionHeader { text: "Map" }
+            TextSwitch {
+                text: "Spoken directions"
+                description: "The voice is made on the phone; nothing is sent for it."
+                checked: navigator.voice
+                automaticCheck: false
+                onClicked: navigator.voice = !navigator.voice
+            }
+            ComboBox {
+                label: "Colours"
+                currentIndex: navigator.colours
+                menu: ContextMenu {
+                    MenuItem { text: "By the sun"; onClicked: navigator.colours = 0 }
+                    MenuItem { text: "Always light"; onClicked: navigator.colours = 1 }
+                    MenuItem { text: "Always dark"; onClicked: navigator.colours = 2 }
+                }
+            }
+
             SectionHeader { text: "Last head unit" }
             DetailItem {
                 label: "Certificate fingerprint"

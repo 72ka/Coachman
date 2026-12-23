@@ -17,12 +17,14 @@ BuildRequires:  pkgconfig(Qt5DBus)
 BuildRequires:  pkgconfig(Qt5Positioning)
 BuildRequires:  pkgconfig(openssl)
 BuildRequires:  pkgconfig(libpulse)
+BuildRequires:  pkgconfig(libpulse-simple)
 
 Requires:   sailfishsilica-qt5 >= 0.10.9
 Requires(post): systemd
 Requires(preun): systemd
 Requires(postun): systemd
-# H.264 encoding is built in (OpenH264, fetched by tools/fetch-openh264.sh before the build).
+# H.264 encoding (OpenH264) and speech (Flite) are built in; tools/fetch-openh264.sh and
+# tools/fetch-flite.sh get their sources before the build.
 
 %description
 Coachman puts a Sailfish OS phone on a car's Android Auto screen. It speaks

@@ -7,8 +7,8 @@ Android Auto does, with no Google software involved.
 
 > **Status: the first milestone is reached.** On 21 December 2026 a Commodore Callback 8020
 > put its picture on a 2023 Chevrolet Trailblazer's screen over USB. Coachman now shows a
-> home screen, a map with turn-by-turn directions and music controls there, and sends the
-> phone's music to the car's speakers (new, not yet tried in the car). Calls come next.
+> home screen, a map with spoken turn-by-turn directions and music controls there, and sends
+> the phone's music to the car's speakers (sound is new, not yet tried in the car). Calls come next.
 >
 > **Wireless is disabled for now** while wired is being finished. The code is still built and
 > tested; configure with `-DCOACHMAN_WIRELESS=ON` to offer it in the app.
@@ -24,9 +24,10 @@ Android Auto does, with no Google software involved.
 | Wired USB: accessory protocol, FunctionFS descriptors, phone-side helper, relay | ✅ done; core and relay covered by tests |
 | Wired USB on the Callback itself | ✅ works in the car |
 | Car screen: clock, music controls (SimpMusic first, or any other MPRIS player), touch and steering-wheel media keys | 🚧 checked on a PC; new in the car |
-| Map: moving, tilted vector map, search, routes, turn-by-turn, rerouting, tiles stored along the route | 🚧 checked on a PC with real map data; new in the car |
+| Map: moving, tilted vector map; search and nearby places from the car; a choice of routes; stops on the way; lanes, exits and speed limits; rerouting; tiles stored along the route | 🚧 checked on a PC with real map data; new in the car |
 | Music through the car's speakers, over Android Auto's own sound channel | 🚧 checked on a PC with a real PulseAudio; new in the car |
-| Spoken directions, traffic, calls and messages | ⏳ later |
+| Spoken directions, on the car's own speech channel, with the music turned down meanwhile | 🚧 checked on a PC; new in the car |
+| Live traffic, calls and messages | ⏳ later |
 
 ## How a session goes
 
@@ -125,8 +126,7 @@ as `coachman-log-previous.txt`), and the pulley menu has **Copy log**.
 
 The picture is encoded in software with [OpenH264](https://github.com/cisco/openh264) (BSD
 licence), built into the app. Sailfish's hardware encoder element, `droidvenc`, only accepts
-camera buffers, so it cannot encode a picture the app draws. The picture is a bouncing-ball
-test pattern for now.
+camera buffers, so it cannot encode a picture the app draws.
 
 ## Music
 
@@ -161,19 +161,39 @@ the pretend car hears: `ffplay -f s16le -ar 48000 -ac 2 out.pcm`.
 
 ## Maps
 
-Coachman draws its own map, in the night colours of [Vela Maps](https://github.com/PimpinPumpkin/Vela).
-Search on the phone (**Maps**), or pick Home, Work or a recent place on the car's screen.
-**Demo drive** in the Maps page's pull-down menu follows a route without moving, to try it
-while parked. No account or key is needed:
+Coachman draws its own map and works like the one in stock Android Auto, without Google:
+no account, no key, and nothing is sent to a Google server.
+
+* **Home** shows the map with the next turn, beside the music. **Maps** has all of it.
+* **Where to?** Type an address (only while the car stands still), or tap Gas, Food, Coffee,
+  Groceries, Parking or Hotels, or a recent place. During a drive these look along the route.
+* **Before a drive** up to three routes are on the map with their times; tap one, then Start.
+  During a drive a place can be added as a stop on the way.
+* **On the way**: the turn and the one after it, lanes, exit numbers, the speed limit, arrival
+  time, an overview of the route, and a new route when you leave this one.
+* **The voice** ([Flite](https://github.com/festvox/flite), American English) is made on the
+  phone. The loudspeaker button silences it.
+* **Colours** follow the sun; Settings has *always light* and *always dark*.
+
+**Try the car screen here**, on the app's first page, shows all this on the phone, voice
+included. With **Demo drive** the map follows a route without moving. The phone's own **Maps**
+page starts a route at once.
 
 | What | From | Sent there |
 |---|---|---|
 | Map tiles | [OpenFreeMap](https://openfreemap.org) | which tiles; kept on the phone (up to 400 MB) and fetched ahead along a route |
-| Routes | [OSRM at FOSSGIS](https://routing.openstreetmap.de/about.html) | start and destination |
-| Search | [Photon by Komoot](https://photon.komoot.io) | the text, and roughly where you are (about 1 km) |
+| Routes | [OSRM at FOSSGIS](https://routing.openstreetmap.de/about.html) | start, stops and destination |
+| Speed limits | [Valhalla at FOSSGIS](https://valhalla.openstreetmap.de) | the route, 40 km at a time |
+| Search | [Photon by Komoot](https://photon.komoot.io), or else [Nominatim](https://nominatim.openstreetmap.org) | the text or the kind of place, and roughly where you are (about 1 km) |
 
-These are free, shared services, so Coachman asks sparingly: a new route at most every 10
-seconds. A new route and search need a connection; a route in progress does not.
+Each of them sees your IP address, as any website does. They are free, shared services, so
+Coachman asks sparingly: a new route at most every 10 seconds, and Nominatim only for a
+finished search that Photon could not answer. If neither answers, places nearby come from the
+map tiles on the phone. A new route needs a connection; a route in progress does not.
+
+There is **no live traffic**: no free, anonymous source of it exists, so arrival times are
+those of open roads. Vela gets traffic from Google's web pages without an account (see the
+notes at the end).
 
 How it works (`map/`): the ground is painted from vector tiles on another thread, somewhat
 larger than the screen, and each frame turns and tilts it into place. Names, the route and
@@ -246,6 +266,7 @@ With the [Sailfish SDK](https://docs.sailfishos.org/Tools/Sailfish_SDK/):
 
 ```sh
 tools/fetch-openh264.sh                            # the H.264 encoder Coachman bundles
+tools/fetch-flite.sh                               # and the voice
 sfdk config target=SailfishOS-<version>-aarch64   # or armv7hl, to match the phone
 sfdk build
 sfdk deploy --sdk                                  # or copy the RPM from RPMS/ to the phone
@@ -262,6 +283,7 @@ core/        portable C++17 protocol library (OpenSSL only)
 map/         the map: tiles, drawing, search, routes and following them
 carui/       the car screen: drawing, touch and keys (QtGui only)
 video/       H.264 encoder and colour conversion
+voice/       text to speech
 tools/       coachman-fakehu (pretend car over TCP), coachman-usbhost (pretend car over USB),
              coachman-phone (PC phone side), usbd/ (the phone's wired-mode helper)
 tests/       protocol tests, run in CI with sanitizers
@@ -271,9 +293,9 @@ rpm/         package spec
 
 ## Next steps
 
-1. Try the sound in the car.
-2. A longer drive with the home screen and music controls.
-3. Spoken directions, traffic, speed limits.
+1. Try music and spoken directions in the car.
+2. A longer drive with the map.
+3. Live traffic, if there is a way worth taking.
 4. Calls and messages.
 5. Wireless: phone → car over Bluetooth and Wi-Fi.
 

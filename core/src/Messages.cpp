@@ -40,11 +40,11 @@ const ChannelInfo *ServiceDiscovery::inputChannel() const
     return nullptr;
 }
 
-const ChannelInfo *ServiceDiscovery::mediaAudioChannel() const
+const ChannelInfo *ServiceDiscovery::audioChannel(int type) const
 {
     // The codec may be left out: uncompressed is the default.
     for (const auto &c : channels)
-        if (c.kind == ChannelInfo::Kind::AvOutput && c.audioType == kAudioMedia && c.streamType <= kStreamAudio)
+        if (c.kind == ChannelInfo::Kind::AvOutput && c.audioType == type && c.streamType <= kStreamAudio)
             return &c;
     return nullptr;
 }

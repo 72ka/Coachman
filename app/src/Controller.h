@@ -7,6 +7,7 @@
 
 #include "coachman/AudioStreamer.h"
 #include "coachman/PhoneSession.h"
+#include "coachman/SpeechPlayer.h"
 #include "coachman/WirelessBootstrap.h"
 
 #include <QElapsedTimer>
@@ -14,6 +15,7 @@
 #include <QObject>
 #include <QSettings>
 #include <QString>
+#include <QThreadPool>
 #include <QVariantList>
 
 #include <memory>
@@ -25,6 +27,7 @@ class CarScreen;
 class CarSound;
 class MediaPlayer;
 class Navigator;
+class PhoneSpeaker;
 class QGeoPositionInfoSource;
 class QNetworkAccessManager;
 class QTcpSocket;
@@ -101,6 +104,9 @@ public:
     QString wiredDetail() const;
 
     Navigator *navigator() const { return m_navigator; }
+    CarScreen *screen() const { return m_screen; }
+    // The car screen is shown on the phone, to try it without a car.
+    Q_INVOKABLE void setPreview(bool on);
     // The phone's map page is open: use the GPS, which otherwise runs only in the car.
     Q_INVOKABLE void setMapPageOpen(bool open);
 
@@ -171,6 +177,8 @@ private:
     void onSessionState(coachman::PhoneSession::State s);
     void onVideoFocus(bool focused);
     void startSound();
+    void startSpeech(const coachman::AudioConfig &config);
+    void speak(const QString &text);
     void onSamples(const QByteArray &samples);
     void onTouch(const coachman::TouchEvent &ev);
     void keepAwake(bool on);
@@ -197,6 +205,11 @@ private:
     std::unique_ptr<coachman::PhoneSession> m_session;
     CarSound *m_sound;
     std::unique_ptr<coachman::AudioStreamer> m_streamer;
+    std::unique_ptr<coachman::SpeechPlayer> m_speech;
+    QTimer *m_speechTimer;
+    QThreadPool m_voicePool; // one thread: the voice is not made for more
+    PhoneSpeaker *m_speaker;
+    bool m_preview = false;
     coachman::AudioConfig m_audioConfig;
     bool m_audioOffered = false; // by the car, in this session
     QElapsedTimer m_clock;

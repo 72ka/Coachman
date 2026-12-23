@@ -125,6 +125,12 @@ Page {
                 onClicked: pageStack.push(Qt.resolvedUrl("MapsPage.qml"))
             }
 
+            Button {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: "Try the car screen here"
+                onClicked: pageStack.push(Qt.resolvedUrl("PreviewPage.qml"))
+            }
+
             SectionHeader { text: "Log" }
 
             Button {

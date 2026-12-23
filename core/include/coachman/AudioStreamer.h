@@ -39,6 +39,7 @@ public:
     void onFocus(int state, bool unsolicited, int64_t nowUs);
     void onUnderflow(int64_t nowUs);
     void finish(int64_t nowUs); // the car may have its sound back
+    void setDucked(bool on) { m_ducked = on; } // quieter, while directions are spoken
     void onPlayPressed(); // the driver wants music, even if the car took the sound before
 
     bool active() const { return m_active; } // there is something to hear, and it is ours to play
@@ -63,6 +64,8 @@ private:
     Callbacks m_cb;
     size_t m_chunk;
     Bytes m_partial;
+    bool m_ducked = false;
+    float m_gain = 1;
     std::deque<Chunk> m_queue;
 
     bool m_active = false;

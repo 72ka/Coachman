@@ -33,7 +33,12 @@ public:
     void pan(const QPointF &pixels);
     void zoomBy(double steps);
     void recenter();
-    bool following() const { return m_following; }
+    bool following() const { return m_following && !m_overview; }
+    void showOverview(); // the whole route, or all to choose from; recenter() ends it
+    bool overview() const { return m_overview; }
+    // Routes to choose from, drawn instead of the one we follow; none: back to that.
+    void setChoices(const QVector<Route> &routes, int chosen);
+    void setDay(bool day);
     bool moving() const; // worth painting again soon
     void advanceBy(double seconds) { m_testTime += seconds; } // for the tests: pretend time passed
     bool groundReady() const { return !m_near.isNull() && !m_near.missing && !m_busy; }
@@ -63,6 +68,9 @@ private:
     void renderGround(double zoom, const QPointF &center);
     void warp(QImage *image, const QRect &area, const Camera &cam) const;
     void paintRoute(QPainter &p, const Camera &cam, const QRectF &area) const;
+    void paintLine(QPainter &p, const Camera &cam, const QRectF &area, const Route &r, double from, bool chosen) const;
+    void paintPin(QPainter &p, const Camera &cam, const QPointF &world, const QColor &color) const;
+    const MapColors &colors() const { return m_day ? MapColors::day() : MapColors::night(); }
     void paintNames(QPainter &p, const Camera &cam, const QRectF &clear);
     void paintPuck(QPainter &p, const Camera &cam) const;
     QImage nameImage(const QString &text, int pixels, bool shield);
@@ -78,12 +86,20 @@ private:
     LatLon m_fix;
     double m_fixTime = 0, m_speed = 0, m_course = -1, m_accuracy = 0;
     double m_fixAlong = 0;
+    double m_movedTime = -10; // when a fix last said that we move
     QPointF m_pos;
     double m_heading = 0;
     double m_along = 0;
     double m_lastFrame = -1;
 
     bool m_following = true;
+    bool m_overview = false;
+    QVector<Route> m_choices;
+    int m_chosen = 0;
+    bool m_day = false;
+    bool m_recolor = false;
+    double m_pokeTime = -10; // when we were last told to show something else
+    QSizeF m_clear{600, 400}; // in unit pixels
     QPointF m_center; // when not following
     double m_zoom = 16.5;
     double m_userZoom = 0; // added by the driver's + and -

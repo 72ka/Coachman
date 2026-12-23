@@ -11,7 +11,10 @@
 #include <QObject>
 #include <QSet>
 #include <QSharedPointer>
+#include <QStringList>
 #include <QThreadPool>
+
+#include <functional>
 
 class QNetworkAccessManager;
 
@@ -36,6 +39,14 @@ public:
 
     TilePtr get(const TileKey &key); // null, and loading, unless it is in memory
     void prefetch(const QVector<TileKey> &keys); // into storage, quietly
+    struct Found
+    {
+        QString text;
+        QPointF world;
+    };
+    // Looks for places of these kinds in the tiles that are in storage; asks nobody.
+    void findStored(const QVector<TileKey> &keys, const QStringList &kinds,
+                    const std::function<void(const QVector<Found> &)> &answer);
     bool loading() const { return !m_pending.isEmpty(); }
 
 signals:

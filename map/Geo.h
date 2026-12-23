@@ -50,6 +50,19 @@ inline double bearing(const QPointF &worldA, const QPointF &worldB)
     return b < 0 ? b + 360 : b;
 }
 
+// How high the sun stands, in degrees; good to a degree or so.
+inline double sunElevation(const LatLon &p, double unixSeconds)
+{
+    const double d = unixSeconds / 86400 - 10957.5; // days since noon, 1 January 2000
+    const double g = radians(357.529 + 0.98560028 * d);
+    const double l = radians(280.459 + 0.98564736 * d + 1.915 * std::sin(g) + 0.020 * std::sin(2 * g));
+    const double e = radians(23.439);
+    const double ra = std::atan2(std::cos(e) * std::sin(l), std::cos(l)), dec = std::asin(std::sin(e) * std::sin(l));
+    const double hour = radians(280.4606 + 360.9856474 * d + p.lon) - ra;
+    return std::asin(std::sin(radians(p.lat)) * std::sin(dec)
+                     + std::cos(radians(p.lat)) * std::cos(dec) * std::cos(hour)) * 180 / M_PI;
+}
+
 // The shortest turn from a to b, -180..180.
 inline double turnAngle(double a, double b)
 {

@@ -25,6 +25,7 @@ add_library(coachman-core STATIC
     core/src/Messages.cpp
     core/src/PhoneSession.cpp
     core/src/Protobuf.cpp
+    core/src/SpeechPlayer.cpp
     core/src/Tls.cpp
     core/src/WirelessBootstrap.cpp
 )
@@ -54,11 +55,23 @@ elseif(COACHMAN_BUILD_APP)
     message(FATAL_ERROR "Run tools/fetch-openh264.sh first: the app needs the H.264 encoder")
 endif()
 
+# The voice for directions: tools/fetch-flite.sh gets its source. The app needs it.
+if(EXISTS ${CMAKE_SOURCE_DIR}/third_party/flite/src)
+    include(cmake/flite.cmake)
+    add_library(coachman-voice STATIC voice/Voice.cpp)
+    target_include_directories(coachman-voice PUBLIC voice)
+    target_link_libraries(coachman-voice PUBLIC coachman-core PRIVATE coachman-flite)
+    set_target_properties(coachman-voice PROPERTIES POSITION_INDEPENDENT_CODE ON)
+elseif(COACHMAN_BUILD_APP)
+    message(FATAL_ERROR "Run tools/fetch-flite.sh first: the app needs the voice")
+endif()
+
 # The picture for the car's screen; its tests need Qt on the PC, and are skipped without.
 find_package(Qt5 QUIET COMPONENTS Core Gui Network DBus)
 if(Qt5_FOUND)
     add_library(coachman-map STATIC map/Route.cpp map/VectorTile.cpp map/GroundPainter.cpp
                 map/TileStore.cpp map/TileStore.h map/MapView.cpp map/MapView.h map/Navigator.cpp map/Navigator.h
+                map/Guidance.cpp map/Guidance.h
                 map/Task.h)
     target_include_directories(coachman-map PUBLIC map)
     target_link_libraries(coachman-map PUBLIC coachman-core Qt5::Core Qt5::Gui Qt5::Network)
@@ -114,6 +127,11 @@ if(COACHMAN_BUILD_TESTS)
         add_test(NAME coachman-sound-test
                  COMMAND sh ${CMAKE_SOURCE_DIR}/tests/with-pulseaudio.sh $<TARGET_FILE:coachman-sound-test>)
         set_tests_properties(coachman-sound-test PROPERTIES ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
+    endif()
+    if(TARGET coachman-voice)
+        add_executable(coachman-voice-test tests/test_voice.cpp)
+        target_link_libraries(coachman-voice-test PRIVATE coachman-voice)
+        add_test(NAME coachman-voice-test COMMAND coachman-voice-test)
     endif()
     if(TARGET coachman-encoder AND TARGET coachman-carui)
         add_executable(coachman-carui-test tests/test_carui.cpp app/src/VideoSource.cpp app/src/VideoSource.h

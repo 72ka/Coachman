@@ -130,10 +130,10 @@ void FakeHeadUnit::handle(Message &&m)
             sd.channels = {input, sensor, video};
             if (m_opt.offersAudio) {
                 ChannelInfo speech; // cars have more than one; the phone must find the right one
-                speech.id = kAudioChannel + 1;
+                speech.id = kSpeechChannel;
                 speech.kind = ChannelInfo::Kind::AvOutput;
                 speech.streamType = kStreamAudio;
-                speech.audioType = 1;
+                speech.audioType = kAudioSpeech;
                 speech.audioConfigs = {{16000, 16, 1}};
                 ChannelInfo audio = speech;
                 audio.id = kAudioChannel;
@@ -180,7 +180,7 @@ void FakeHeadUnit::handle(Message &&m)
     }
 
     if (m.control && id == ControlMsg::ChannelOpenRequest) {
-        const bool refused = m.channel == kAudioChannel && m_opt.refusesAudio;
+        const bool refused = (m.channel == kAudioChannel || m.channel == kSpeechChannel) && m_opt.refusesAudio;
         if (!refused)
             ++m_stats.channelsOpened;
         PbWriter resp;
@@ -233,40 +233,44 @@ void FakeHeadUnit::handle(Message &&m)
         return;
     }
 
-    if (m.channel == kAudioChannel) {
+    if (m.channel == kAudioChannel || m.channel == kSpeechChannel) {
+        const bool speech = m.channel == kSpeechChannel;
+        bool &started = speech ? m_stats.speechStarted : m_stats.audioStarted;
         switch (id) {
         case AvMsg::SetupRequest: {
             if (readVarintField(m.body(), m.bodySize(), 1, 0) != AvMsg::kCodecPcm)
                 fail("phone set up sound with a codec that is not PCM");
             PbWriter resp;
             resp.int64(1, 2).uint(2, m_opt.maxUnacked).uint(3, 0);
-            send(Message(kAudioChannel, AvMsg::SetupResponse, false, true, resp.data()));
+            send(Message(m.channel, AvMsg::SetupResponse, false, true, resp.data()));
             break;
         }
         case AvMsg::StartIndication:
-            if (m_stats.audioStarted)
+            if (started)
                 fail("phone started sound twice");
-            m_stats.audioStarted = true;
-            ++m_stats.audioStarts;
-            log("sound starts");
+            started = true;
+            ++(speech ? m_stats.speechStarts : m_stats.audioStarts);
+            log(speech ? "speech starts" : "music starts");
             break;
         case AvMsg::StopIndication:
-            m_stats.audioStarted = false;
-            log("sound stops");
+            started = false;
+            log(speech ? "speech stops" : "music stops");
             break;
         case AvMsg::MediaWithTimestamp:
-            if (!m_stats.audioStarted)
+            if (!started)
                 fail("phone sent sound without starting it");
-            ++m_stats.audioMessages;
+            if (!speech)
+                ++m_stats.audioMessages;
             if (m.bodySize() > 8) {
-                m_stats.audioBytes += m.bodySize() - 8;
-                if (m_audioSink)
-                    m_audioSink(m.body() + 8, m.bodySize() - 8);
+                (speech ? m_stats.speechBytes : m_stats.audioBytes) += m.bodySize() - 8;
+                const auto &sink = speech ? m_speechSink : m_audioSink;
+                if (sink)
+                    sink(m.body() + 8, m.bodySize() - 8);
             }
             if (m_opt.acksAudio) {
                 PbWriter ack;
                 ack.int64(1, 0).uint(2, 1);
-                send(Message(kAudioChannel, AvMsg::MediaAck, false, true, ack.data()));
+                send(Message(m.channel, AvMsg::MediaAck, false, true, ack.data()));
             }
             break;
         default:

@@ -23,6 +23,7 @@ constexpr int kLeadMs = 200;     // sent ahead, so a late message is no gap
 constexpr int kBacklogMs = 260;
 constexpr int kRoomierMs = 520;  // for a while after the car ran dry
 constexpr int64_t kRoomierUs = 30 * kSecond;
+constexpr float kDucked = 0.25f;
 
 bool isSilent(const Bytes &b)
 {
@@ -134,8 +135,20 @@ void AudioStreamer::pump(int64_t nowUs)
         return;
     m_priming = false;
     while (!m_queue.empty() && m_cb.hasRoom(nowUs)) {
-        const Chunk c = std::move(m_queue.front());
+        Chunk c = std::move(m_queue.front());
         m_queue.pop_front();
+        const float target = m_ducked ? kDucked : 1;
+        if (m_gain != 1 || target != 1) { // glide there within one message
+            const size_t samples = c.data.size() / 2;
+            const float step = (target - m_gain) / float(samples);
+            for (size_t i = 0; i < samples; ++i) {
+                m_gain += step;
+                const int v = int(float(int16_t(uint16_t(c.data[2 * i] | (c.data[2 * i + 1] << 8)))) * m_gain);
+                c.data[2 * i] = uint8_t(v);
+                c.data[2 * i + 1] = uint8_t(v >> 8);
+            }
+            m_gain = target;
+        }
         m_cb.send(c.timestampUs, c.data.data(), c.data.size());
         ++m_sent;
     }

@@ -49,7 +49,10 @@ public:
         int audioStarts = 0;
         int audioMessages = 0;
         size_t audioBytes = 0;
-        std::vector<int> focusRequests; // AudioFocus::Gain or Release
+        std::vector<int> focusRequests; // AudioFocus::Gain, …
+        bool speechStarted = false;
+        int speechStarts = 0;
+        size_t speechBytes = 0;
         bool bindingRequested = false;
         bool shutdown = false;
         std::string phoneName;
@@ -61,6 +64,7 @@ public:
     static constexpr uint8_t kSensorChannel = 2;
     static constexpr uint8_t kVideoChannel = 3;
     static constexpr uint8_t kAudioChannel = 4;
+    static constexpr uint8_t kSpeechChannel = 5;
 
     FakeHeadUnit(Options options, std::function<void(const Bytes &)> send,
                  std::function<void(const std::string &)> log = {});
@@ -83,6 +87,7 @@ public:
     void setVideoSink(std::function<void(const uint8_t *, size_t)> sink) { m_videoSink = std::move(sink); }
     // Receives the sound: 48 kHz stereo, 16-bit little-endian.
     void setAudioSink(std::function<void(const uint8_t *, size_t)> sink) { m_audioSink = std::move(sink); }
+    void setSpeechSink(std::function<void(const uint8_t *, size_t)> sink) { m_speechSink = std::move(sink); } // 16 kHz mono
 
 private:
     void handle(Message &&m);
@@ -95,6 +100,7 @@ private:
     std::function<void(const std::string &)> m_log;
     std::function<void(const uint8_t *, size_t)> m_videoSink;
     std::function<void(const uint8_t *, size_t)> m_audioSink;
+    std::function<void(const uint8_t *, size_t)> m_speechSink;
     TlsEngine m_tls;
     FrameReader m_reader;
     CipherFn m_encrypt;

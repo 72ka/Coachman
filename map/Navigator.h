@@ -1,17 +1,22 @@
 // Coachman — Android Auto projection for Sailfish OS
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Finds places (Photon), gets routes to them (OSRM at FOSSGIS) and follows them.
-// Both run on OpenStreetMap data, without an account. Used by the phone's pages and
+// Finds places (Photon, or else Nominatim), gets routes to them (OSRM at FOSSGIS) with
+// their speed limits (Valhalla at FOSSGIS), follows them and says what to say. All of these
+// run on OpenStreetMap data, without an account; none of it goes to Google. Used by the phone's pages and
 // by the car screen.
 #pragma once
 
+#include "Guidance.h"
 #include "MapView.h"
 
 #include <QSettings>
 #include <QVariantList>
 
+#include <functional>
+
 class QNetworkAccessManager;
+class QNetworkRequest;
 class QTimer;
 
 // What the car screen says during a drive.
@@ -24,7 +29,27 @@ struct NavState
     QString then;      // the turn soon after it, if any
     QString minutes, arrival, left;
     QString message;   // instead of all this: "Finding a route…"
-    QString speed;     // "35 mph"
+    QVector<RouteStep::Lane> lanes; // near a turn, if they matter
+    QString speed;     // "35"
+    QString speedUnit; // "mph"
+    int limit = 0;     // in that unit; 0: unknown
+    bool speeding = false;
+};
+
+// What the car screen shows before a drive: the routes to choose from are on the map.
+struct PlanState
+{
+    struct Option
+    {
+        QString minutes, distance, via;
+    };
+    bool active = false;
+    bool asStop = false;    // on the way to where we are going already
+    bool canSwitch = false; // between a stop and a new destination
+    QString place, detail;
+    QString message;        // instead of the options
+    QVector<Option> options;
+    int chosen = 0;
 };
 
 class Navigator : public QObject
@@ -35,6 +60,8 @@ class Navigator : public QObject
     Q_PROPERTY(QString message READ message NOTIFY changed)
     Q_PROPERTY(QString destination READ destination NOTIFY changed)
     Q_PROPERTY(bool demo READ demo WRITE setDemo NOTIFY changed)
+    Q_PROPERTY(bool voice READ voice WRITE setVoice NOTIFY changed) // spoken directions
+    Q_PROPERTY(int colours READ colours WRITE setColours NOTIFY changed) // 0: by the sun, 1: day, 2: night
     Q_PROPERTY(bool searching READ searching NOTIFY resultsChanged)
     Q_PROPERTY(QString searchMessage READ searchMessage NOTIFY resultsChanged)
     Q_PROPERTY(QVariantList results READ results NOTIFY resultsChanged)
@@ -50,13 +77,36 @@ public:
     QString destination() const { return m_destination.value(QStringLiteral("name")).toString(); }
     bool demo() const { return m_demo; }
     void setDemo(bool on);
+    bool voice() const;
+    void setVoice(bool on);
+    int colours() const;
+    void setColours(int mode);
+    bool moving() const { return m_speed > 2.5; } // no time to type
     bool searching() const { return m_searching; }
     QString searchMessage() const { return m_searchMessage; }
     QVariantList results() const { return m_results; }
     QVariantList places() const;
     NavState state() const;
+    PlanState plan() const;
 
-    Q_INVOKABLE void search(const QString &text);
+    // Before a drive: finds the routes to a place, to choose one.
+    void planRoute(const QVariantMap &place, bool asStop);
+    void switchPlan(); // from a stop to a new destination, or back
+    void choosePlan(int index);
+    void startPlan();
+    void cancelPlan();
+
+    struct Category
+    {
+        const char *key, *label, *single; // "gas", "Gas", what to call one without a name
+        const char *tags;                 // in OpenStreetMap
+        const char *kinds;                // in the map's tiles
+    };
+    static const QVector<Category> &categories();
+    void searchNearby(int category); // around us, or along the route
+
+    // done: the text is complete. Until then only a service made for unfinished words is asked.
+    Q_INVOKABLE void search(const QString &text, bool done = true);
     Q_INVOKABLE void go(const QVariantMap &place);
     Q_INVOKABLE void stop();
     Q_INVOKABLE void save(const QString &kind, const QVariantMap &place); // home or work
@@ -64,7 +114,10 @@ public:
 
     // Tests feed a server's answers in directly.
     void useRoute(const QByteArray &osrm);
+    void usePlan(const QByteArray &osrm);
+    void useLimits(const QByteArray &valhalla, double from, double to) { m_follower.route().addLimits(valhalla, from, to); }
     static QVariantList parsePhoton(const QByteArray &json);
+    static QVariantList parseNominatim(const QByteArray &json);
     static QString distanceText(double metres, bool miles);
 
 public slots:
@@ -74,11 +127,23 @@ signals:
     void changed();
     void resultsChanged();
     void placesChanged();
+    void planChanged();
+    void speak(const QString &text);
     void logLine(const QString &line);
 
 private:
     void applyFix(const LatLon &pos, double accuracy, double course, double speed);
     void requestRoute();
+    void requestPlan();
+    void requestLimits();
+    void adopt(const Route &route, bool rerouted);
+    void remember(const QVariantMap &place);
+    QUrl routeUrl(const QVector<LatLon> &points, int alternatives) const;
+    void ask(const QNetworkRequest &request, const std::function<void(bool ok, const QByteArray &)> &answer);
+    void askNominatim(const QString &query, double degrees, const QString &unnamed, const QStringList &kinds);
+    void askTiles(const QStringList &kinds, const QString &unnamed);
+    void showResults(const QVariantList &found, const QString &unnamed, bool nearby);
+    void updateColours();
     void demoStep();
     void setMessage(const QString &text);
     void prefetchAlong();
@@ -93,6 +158,19 @@ private:
     LatLon m_pos;
     double m_course = -1, m_speed = -1, m_accuracy = 0;
     QVariantMap m_destination;
+    QVector<QVariantMap> m_stops; // on the way there, those still to come
+    Guidance m_guidance;
+    double m_limitsTo = 0;     // metres of the route whose limits are in or asked for
+    qint64 m_limitsRetryMs = 0;
+    int m_limitsRequest = 0;
+
+    bool m_planning = false;
+    bool m_planAsStop = false;
+    QVariantMap m_planPlace;
+    QVector<Route> m_plans;
+    int m_planChosen = 0;
+    QString m_planMessage;
+    int m_planRequest = 0;
     bool m_wantRoute = false; // as soon as there is a position
     int m_routeRequest = 0;
     bool m_routing = false;

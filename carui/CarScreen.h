@@ -41,12 +41,18 @@ class CarScreen : public QObject
 {
     Q_OBJECT
 public:
-    enum class Page { Home, Maps, Places, Music };
+    enum class Page { Home, Maps, Places, Keyboard, Results, Plan, Music };
     enum class Touch { Down, Move, Up, Cancel };
     enum Button {
         None, NavHome, NavMaps, NavMusic, OpenMusic, Previous, PlayPause, Next,
-        ZoomIn, ZoomOut, Recenter, WhereTo, EndRoute, BackToMap,
-        Place0, Place1, Place2, Place3, Place4 // must stay in a row
+        ZoomIn, ZoomOut, Recenter, Overview, Mute, WhereTo, EndRoute, OpenMap, Back,
+        SearchField, Erase, Space, DoSearch, MoreUp, MoreDown, StartRoute, SwitchPlan,
+        // Each of these counts on from the first.
+        Category0,
+        Place0 = Category0 + 10,
+        Result0 = Place0 + 10,
+        Option0 = Result0 + 10,
+        Key0 = Option0 + 10
     };
 
     explicit CarScreen(QObject *parent = nullptr);
@@ -92,14 +98,33 @@ private:
     void paintHome(QPainter &p);
     void paintMusic(QPainter &p);
     void paintMaps(QImage *image);
+    void paintDash(QImage *image);
     void paintPlaces(QPainter &p);
-    void paintTurn(QPainter &p, const QRectF &r, RouteStep::Turn turn);
+    void paintKeyboard(QPainter &p);
+    void paintResults(QPainter &p);
+    void paintPlan(QImage *image);
+    void paintHeader(QPainter &p, const QString &title);
+    void paintRow(QPainter &p, const QRectF &r, bool pressed, const QColor &dot, const QString &name,
+                  const QString &detail, const QString &right);
+    void paintLoupe(QPainter &p, const QPointF &c, const QColor &color);
+    void paintLanes(QPainter &p, const QRectF &r, const QVector<RouteStep::Lane> &lanes);
+    void paintSpeed(QPainter &p, const QPointF &bottomRight, const NavState &nav);
+    void paintCredit(QPainter &p, const QRectF &area);
+    void box(QPainter &p, const QRectF &r, const QColor &c, qreal radius);
+    bool pressing(Button b) const { return m_pressInside && m_pressed == b; }
+    QRectF dashSide() const; // of the home screen: the clock and the music, beside the map
+    bool showsMap() const;
+    bool canType() const;
+    void openPlan(const QVariantMap &place, bool asStop);
+    QVariantList shownResults() const;
+    void paintTurn(QPainter &p, const QRectF &r, RouteStep::Turn turn, const QColor &color);
     int paintWrapped(QPainter &p, const QRectF &r, const QString &text, qreal size, const QColor &color, int lines);
     QRectF mapArea() const;
     bool navigating() const { return m_navigator && m_navigator->navigating(); }
     QString headline() const;
     QString subline() const;
     void paintArt(QPainter &p, const QRectF &r);
+    void layoutPages();
     void paintControl(QPainter &p, Button b);
     void paintText(QPainter &p, const QRectF &r, const QString &text, qreal size, const QColor &color,
                    bool bold = false, int align = Qt::AlignLeft | Qt::AlignVCenter);
@@ -120,5 +145,9 @@ private:
     Navigator *m_navigator = nullptr;
     QTimer *m_frame;       // paints a moving map
     bool m_panning = false;
+    QString m_typed;
+    bool m_nearby = false;   // the results are from a category
+    int m_firstResult = 0;
+    Page m_planFrom = Page::Places;
     QPointF m_panFrom;
 };

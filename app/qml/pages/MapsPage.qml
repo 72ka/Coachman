@@ -13,7 +13,7 @@ Page {
     Timer {
         id: delay
         interval: 700
-        onTriggered: navigator.search(searchField.text)
+        onTriggered: navigator.search(searchField.text, false)
     }
 
     SilicaListView {

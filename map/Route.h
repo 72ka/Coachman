@@ -17,11 +17,20 @@ struct RouteStep
         Depart, Straight, SlightLeft, Left, SharpLeft, SlightRight, Right, SharpRight, UTurn,
         Merge, RampLeft, RampRight, KeepLeft, KeepRight, Roundabout, Arrive
     };
+    // A lane before the turn. Its arrows are a set of bits: 1 << Turn.
+    struct Lane
+    {
+        int arrows = 0;
+        bool good = false; // leads where we go
+    };
     Turn turn = Turn::Straight;
     int exit = 0;     // of a roundabout
+    QString exitName; // of a motorway: "12B"
     QString road;     // to follow after the turn
     QString text;     // "Turn left onto Main Street"
+    QVector<Lane> lanes; // from left to right; empty if not known or all are good
     double start = 0; // metres from the start of the route
+    bool stop = false; // Arrive: at a stop on the way, not at the end
 };
 
 struct Route
@@ -30,13 +39,26 @@ struct Route
     QVector<double> along;  // metres from the start, for each point
     QVector<RouteStep> steps;
     double seconds = 0;
+    QString summary;                   // the main roads: "Scenic Highway, I 10"
+    QVector<double> stops;             // metres to each stop on the way
+    QVector<QPointF> pace;             // metres and seconds from the start, rising
+    QVector<QPair<double, int>> limits; // from so many metres on, this many km/h; 0: unknown
 
     bool isEmpty() const { return line.size() < 2; }
     double metres() const { return along.isEmpty() ? 0 : along.last(); }
     QPointF at(double metres, double *bearingDeg = nullptr) const;
     int segmentAt(double metres) const;
 
-    static Route fromOsrm(const QByteArray &json, QString *error);
+    double secondsAt(double metres) const; // from the start
+    int limitAt(double metres) const;      // km/h, 0 if unknown
+
+    static Route fromOsrm(const QByteArray &json, QString *error); // the first one
+    static QVector<Route> allFromOsrm(const QByteArray &json, QString *error);
+
+    // Speed limits come separately, for a stretch of the route at a time (Valhalla's
+    // trace_attributes): the question's shape, and what to make of the answer.
+    QByteArray shape(double from, double to) const; // an encoded polyline
+    bool addLimits(const QByteArray &valhalla, double from, double to);
 };
 
 class RouteFollower
@@ -46,6 +68,7 @@ public:
     void clear() { m_route = Route(); }
     bool active() const { return !m_route.isEmpty(); }
     const Route &route() const { return m_route; }
+    Route &route() { return m_route; }
 
     // courseDeg: -1 if unknown.
     void update(const LatLon &pos, double accuracyMetres, double courseDeg);

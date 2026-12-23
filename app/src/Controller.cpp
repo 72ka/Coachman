@@ -7,8 +7,11 @@
 #include "CarSound.h"
 #include "MediaPlayer.h"
 #include "Navigator.h"
+#include "PhoneSpeaker.h"
+#include "Task.h"
 #include "UsbLink.h"
 #include "VideoSource.h"
+#include "Voice.h"
 #include "WifiJoiner.h"
 
 #include "coachman/H264.h"
@@ -74,8 +77,11 @@ Controller::Controller(QObject *parent)
       m_media(new MediaPlayer(QDBusConnection::sessionBus(), m_net, QStringLiteral("com.maxrave.simpmusic"), this)),
       m_navigator(new Navigator(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/tiles"),
                                 m_net, &m_settings, this)),
-      m_sound(new CarSound(this))
+      m_sound(new CarSound(this)),
+      m_speechTimer(new QTimer(this)),
+      m_speaker(new PhoneSpeaker)
 {
+    m_voicePool.setMaxThreadCount(1);
     m_clock.start();
     openLogFile();
     log(QStringLiteral("Coachman " COACHMAN_VERSION "; wired %1, show up as %2; wireless %3")
@@ -125,6 +131,10 @@ Controller::Controller(QObject *parent)
     m_video->setReady([this] { return m_session && m_session->canSendVideo(); });
 
     connect(m_screen, &CarScreen::changed, m_video, &VideoSource::update);
+    connect(m_navigator, &Navigator::changed, this, [this] {
+        if (!m_navigator->voice() && m_speaker)
+            m_speaker->stop();
+    });
     connect(m_screen, &CarScreen::playPause, this, [this] {
         if (m_streamer)
             m_streamer->onPlayPressed();
@@ -140,6 +150,15 @@ Controller::Controller(QObject *parent)
     m_screen->setNowPlaying(m_media->nowPlaying());
     m_screen->setNavigator(m_navigator);
     connect(m_navigator, &Navigator::logLine, this, &Controller::log);
+    connect(m_navigator, &Navigator::speak, this, &Controller::speak);
+    m_speechTimer->setInterval(20);
+    m_speechTimer->setTimerType(Qt::PreciseTimer);
+    connect(m_speechTimer, &QTimer::timeout, this, [this] {
+        if (m_speech)
+            m_speech->tick(m_clock.nsecsElapsed() / 1000);
+        if (!m_speech || !m_speech->busy())
+            m_speechTimer->stop();
+    });
 
     connect(m_usb, &UsbLink::stateChanged, this, &Controller::wiredStateChanged);
     connect(m_usb, &UsbLink::logLine, this, &Controller::log);
@@ -164,6 +183,8 @@ Controller::~Controller()
 {
     m_video->stop();
     m_sound->stop();
+    m_voicePool.waitForDone();
+    delete m_speaker;
     keepAwake(false);
 }
 
@@ -224,7 +245,7 @@ void Controller::onTick()
     if (m_streamer)
         m_streamer->tick(m_clock.nsecsElapsed() / 1000);
     ++m_ticks;
-    if (m_video->isRunning()) {
+    if (m_video->isRunning() || m_preview) {
         m_screen->tick();
         if (m_ticks % 5 == 0)
             m_media->refreshPosition();
@@ -852,21 +873,29 @@ void Controller::startSession(Transport transport)
         QTimer::singleShot(0, this, [this] { closeHeadUnitLink(); });
     };
 
-    cb.audioReady = [this](const coachman::AudioConfig &ac) {
+    cb.audioReady = [this](PhoneSession::Sound sound, const coachman::AudioConfig &ac) {
+        if (sound == PhoneSession::Sound::Speech) {
+            startSpeech(ac);
+            return;
+        }
         m_audioConfig = ac;
         m_audioOffered = true;
         startSound();
     };
     cb.audioFocus = [this](int state, bool unsolicited) {
+        const int64_t now = m_clock.nsecsElapsed() / 1000;
+        if (m_speech && m_speech->onFocus(state, unsolicited, now))
+            return;
         if (m_streamer)
-            m_streamer->onFocus(state, unsolicited, m_clock.nsecsElapsed() / 1000);
+            m_streamer->onFocus(state, unsolicited, now);
     };
-    cb.audioUnderflow = [this] {
-        if (m_streamer)
+    cb.audioUnderflow = [this](PhoneSession::Sound sound) {
+        if (m_streamer && sound == PhoneSession::Sound::Music)
             m_streamer->onUnderflow(m_clock.nsecsElapsed() / 1000);
     };
 
     m_streamer.reset();
+    m_speech.reset();
     m_audioOffered = false;
     m_lastCodecConfig.clear();
     m_needKeyframe = true;
@@ -886,15 +915,76 @@ void Controller::startSound()
     m_checkingSound = false;
     coachman::AudioStreamer::Callbacks cb;
     cb.requestFocus = [this](int type) { m_session->requestAudioFocus(type); };
-    cb.start = [this] { m_session->startAudio(); };
-    cb.stop = [this] { m_session->stopAudio(); };
-    cb.hasRoom = [this](int64_t now) { return m_session->audioHasRoom(now); };
-    cb.send = [this](uint64_t ts, const uint8_t *data, size_t size) { m_session->sendAudio(ts, data, size); };
+    constexpr auto kMusic = PhoneSession::Sound::Music;
+    cb.start = [this] { m_session->startAudio(kMusic); };
+    cb.stop = [this] { m_session->stopAudio(kMusic); };
+    cb.hasRoom = [this](int64_t now) { return m_session->audioHasRoom(kMusic, now); };
+    cb.send = [this](uint64_t ts, const uint8_t *data, size_t size) { m_session->sendAudio(kMusic, ts, data, size); };
     cb.pausePlayer = [this] { return m_media->pause(); };
     cb.resumePlayer = [this] { m_media->play(); };
     cb.log = [this](const std::string &s) { log(QString::fromStdString(s)); };
     m_streamer.reset(new coachman::AudioStreamer(m_audioConfig, cb));
     m_sound->start(int(m_audioConfig.sampleRate), int(m_audioConfig.channels));
+}
+
+// The car takes speech, for directions.
+void Controller::startSpeech(const coachman::AudioConfig &config)
+{
+    constexpr auto kSpeech = PhoneSession::Sound::Speech;
+    coachman::SpeechPlayer::Callbacks cb;
+    cb.requestFocus = [this](int type) { m_session->requestAudioFocus(type); };
+    cb.musicPlays = [this] { return m_streamer && m_streamer->active(); };
+    cb.duckMusic = [this](bool on) {
+        if (m_streamer)
+            m_streamer->setDucked(on);
+    };
+    cb.start = [this] { m_session->startAudio(kSpeech); };
+    cb.stop = [this] { m_session->stopAudio(kSpeech); };
+    cb.hasRoom = [this](int64_t now) { return m_session->audioHasRoom(kSpeech, now); };
+    cb.send = [this](uint64_t ts, const uint8_t *data, size_t size) { m_session->sendAudio(kSpeech, ts, data, size); };
+    cb.log = [this](const std::string &s) { log(QString::fromStdString(s)); };
+    m_speech.reset(new coachman::SpeechPlayer(config, cb));
+}
+
+// In the car, or on the phone while its preview is open.
+void Controller::speak(const QString &text)
+{
+    log(QStringLiteral("Says: ") + text);
+    if (!m_speech && !m_preview)
+        return;
+    struct Words
+    {
+        Bytes pcm;
+        uint32_t rate = 0;
+        bool ok = false;
+    };
+    const auto words = QSharedPointer<Words>::create();
+    Task::run(&m_voicePool, this,
+              [words, text] { words->ok = coachman::synthesize(text.toStdString(), words->pcm, words->rate); },
+              [this, words] {
+                  if (!words->ok) {
+                      log(QStringLiteral("The voice failed"));
+                  } else if (m_speech) {
+                      m_speech->say(words->pcm, words->rate, m_clock.nsecsElapsed() / 1000);
+                      m_speechTimer->start();
+                  } else if (m_preview) {
+                      m_speaker->play(words->pcm, words->rate);
+                  }
+              });
+}
+
+void Controller::setPreview(bool on)
+{
+    if (on == m_preview)
+        return;
+    m_preview = on;
+    if (on && !m_video->isRunning())
+        m_screen->setDisplay(QSize(800, 480), QSize(), QSize());
+    if (on) {
+        m_media->findPreferred();
+        m_media->refreshPosition();
+    }
+    updateGps();
 }
 
 void Controller::onSamples(const QByteArray &samples)
@@ -982,7 +1072,7 @@ void Controller::setMapPageOpen(bool open)
 
 void Controller::updateGps()
 {
-    const bool want = m_mapPageOpen || m_session;
+    const bool want = m_mapPageOpen || m_preview || m_session;
     if (want == m_gpsOn)
         return;
     m_gpsOn = want;
@@ -1069,6 +1159,8 @@ void Controller::onVideoFocus(bool focused)
         if (m_video->isRunning())
             log(QStringLiteral("Video paused: %1 frames sent, %2 dropped").arg(m_framesSent).arg(m_framesDropped));
         m_video->stop();
+        if (m_preview)
+            m_screen->setDisplay(QSize(800, 480), QSize(), QSize());
     }
     emit statusChanged();
 }
@@ -1138,11 +1230,14 @@ void Controller::endSession()
             m_sound->stop();
     }
     m_streamer.reset();
+    m_speech.reset();
     m_audioOffered = false;
     m_session.reset();
     keepAwake(false);
     updateGps();
     m_transport = Transport::None;
+    if (m_preview)
+        m_screen->setDisplay(QSize(800, 480), QSize(), QSize());
     emit statusChanged();
 }
 

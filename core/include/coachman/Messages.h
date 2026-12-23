@@ -16,6 +16,7 @@ namespace coachman {
 constexpr int kStreamAudio = 1;
 constexpr int kStreamVideo = 3;
 // AudioType: what a sound channel is for
+constexpr int kAudioSpeech = 1;
 constexpr int kAudioMedia = 3;
 constexpr int kRes480p = 1;
 constexpr int kRes720p = 2;
@@ -73,7 +74,7 @@ struct ServiceDiscovery
 
     const ChannelInfo *videoChannel() const;
     const ChannelInfo *inputChannel() const;
-    const ChannelInfo *mediaAudioChannel() const; // for music, uncompressed
+    const ChannelInfo *audioChannel(int type) const; // uncompressed
 };
 
 bool parseServiceDiscovery(const uint8_t *data, size_t size, ServiceDiscovery &out);

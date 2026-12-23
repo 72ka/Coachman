@@ -20,7 +20,7 @@
 //                            <-        codec config, frames...
 //   MEDIA_ACK                ->
 //
-// The car's music channel is opened beside this, and whatever becomes of it, the
+// The car's channels for music and speech are opened beside this, and whatever becomes of them, the
 // picture goes on. Sound is sent only while there is some: AUDIO_FOCUS_REQUEST,
 // START, samples, STOP (see AudioStreamer).
 #pragma once
@@ -52,6 +52,8 @@ public:
         Failed,
     };
 
+    enum class Sound { Music, Speech };
+
     struct Config
     {
         std::string certPem;
@@ -71,9 +73,9 @@ public:
         std::function<void(const TouchEvent &)> touch;
         std::function<void(const KeyEvent &)> key;
         std::function<void(const std::string &)> failed;
-        std::function<void(const AudioConfig &)> audioReady; // the car takes sound like this
+        std::function<void(Sound, const AudioConfig &)> audioReady; // the car takes sound like this
         std::function<void(int state, bool unsolicited)> audioFocus; // AudioFocus::State…
-        std::function<void()> audioUnderflow;
+        std::function<void(Sound)> audioUnderflow;
     };
 
     PhoneSession(Config config, Callbacks callbacks);
@@ -89,11 +91,11 @@ public:
     bool canSendVideo() const;
 
     // Sound, once audioReady was called: 16-bit little-endian samples.
-    void requestAudioFocus(int type); // AudioFocus::Gain or Release
-    void startAudio();
-    void stopAudio();
-    bool audioHasRoom(int64_t nowUs); // the car has kept up; nowUs is any steady clock
-    bool sendAudio(uint64_t timestampUs, const uint8_t *samples, size_t size);
+    void requestAudioFocus(int type); // AudioFocus::Gain, …
+    void startAudio(Sound sound);
+    void stopAudio(Sound sound);
+    bool audioHasRoom(Sound sound, int64_t nowUs); // the car has kept up; nowUs is any steady clock
+    bool sendAudio(Sound sound, uint64_t timestampUs, const uint8_t *samples, size_t size);
 
     void requestShutdown();
 
@@ -111,9 +113,6 @@ private:
     void handleChannelControl(const Message &m);
     void handleVideo(const Message &m);
     void handleInput(const Message &m);
-    void handleAudio(const Message &m);
-    void openAudio();
-    void onAudioReady();
 
     void send(const Message &m);
     void sendControl(uint16_t id, const Bytes &body, bool encrypted);
@@ -154,19 +153,30 @@ private:
     uint32_t m_unacked = 0;
     bool m_focused = false;
 
-    int m_audioChannel = -1;
-    AudioConfig m_audioConfig;
-    uint32_t m_audioConfigIndex = 0;
-    bool m_audioSetUp = false; // the channel is open and SETUP is sent
-    bool m_audioReady = false;
-    bool m_audioStarted = false;
-    int m_audioWaitTicks = -1;
-    int32_t m_audioSession = 0;
-    uint32_t m_audioMaxUnacked = 1;
-    uint32_t m_audioUnacked = 0;
-    bool m_audioAcked = false;    // since the last look
-    bool m_audioUnpaced = false;  // the car does not acknowledge sound
-    int64_t m_audioAckUs = -1;
+    struct Audio
+    {
+        Sound sound = Sound::Music;
+        int channel = -1;
+        AudioConfig config;
+        uint32_t configIndex = 0;
+        bool setUp = false; // the channel is open and SETUP is sent
+        bool ready = false;
+        bool started = false;
+        int waitTicks = -1;
+        int32_t session = 0;
+        uint32_t maxUnacked = 1;
+        uint32_t unacked = 0;
+        bool acked = false;   // since the last look
+        bool unpaced = false; // the car does not acknowledge sound
+        int64_t ackUs = -1;
+    };
+    Audio &audio(Sound s) { return m_audio[int(s)]; }
+    Audio *audioOn(int channel);
+    void openAudio(Audio &a);
+    void handleAudio(Audio &a, const Message &m);
+    void onAudioReady(Audio &a);
+
+    Audio m_audio[2];
 };
 
 } // namespace coachman

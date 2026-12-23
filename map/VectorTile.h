@@ -42,5 +42,11 @@ struct VectorTile
     QVector<RoadName> names;
     QVector<Place> places;
 
+    struct Poi // a shop, a gas station…
+    {
+        QString text, kind; // kind: its class and subclass, "fuel fuel"
+        QPointF at;
+    };
+    static QVector<Poi> pois(const QByteArray &data);
     static bool decode(const QByteArray &data, VectorTile *out);
 };
