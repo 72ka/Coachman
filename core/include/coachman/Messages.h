@@ -75,6 +75,7 @@ struct ServiceDiscovery
     const ChannelInfo *videoChannel() const;
     const ChannelInfo *inputChannel() const;
     const ChannelInfo *audioChannel(int type) const; // uncompressed
+    const ChannelInfo *microphoneChannel() const;    // uncompressed; its audioConfigs may be empty
 };
 
 bool parseServiceDiscovery(const uint8_t *data, size_t size, ServiceDiscovery &out);

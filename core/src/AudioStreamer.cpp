@@ -82,7 +82,7 @@ void AudioStreamer::onChunk(Bytes &&chunk, int64_t nowUs)
 {
     const bool sound = !isSilent(chunk);
     const int64_t before = m_lastSoundUs;
-    if (sound)
+    if (sound || (m_held && m_active))
         m_lastSoundUs = nowUs;
 
     if (m_yielded) {
@@ -186,6 +186,8 @@ void AudioStreamer::retry(int64_t nowUs)
 void AudioStreamer::tick(int64_t nowUs)
 {
     retry(nowUs);
+    if (m_active && m_held)
+        m_lastFeedUs = m_lastSoundUs = nowUs;
     if (m_active && nowUs - m_lastFeedUs > kSilenceUs)
         finish(nowUs); // nothing comes any more, not even silence
 }

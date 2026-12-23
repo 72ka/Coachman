@@ -142,6 +142,14 @@ void FakeHeadUnit::handle(Message &&m)
                 sd.channels.push_back(speech);
                 sd.channels.push_back(audio);
             }
+            if (m_opt.offersMicrophone) {
+                ChannelInfo mic;
+                mic.id = kMicrophoneChannel;
+                mic.kind = ChannelInfo::Kind::AvInput;
+                mic.streamType = kStreamAudio;
+                mic.audioConfigs = {{16000, 16, 1}};
+                sd.channels.push_back(mic);
+            }
             sd.headUnitName = "Coachman Test Head Unit";
             sd.carModel = "Test Car";
             sd.carYear = "2026";
@@ -158,6 +166,9 @@ void FakeHeadUnit::handle(Message &&m)
                 setAudioFocus(type == AudioFocus::Release ? AudioFocus::StateLoss : AudioFocus::StateGain, false);
             break;
         }
+        case ControlMsg::VoiceSessionRequest:
+            m_stats.voiceSessions.push_back(int(readVarintField(m.body(), m.bodySize(), 1, 0)));
+            break;
         case ControlMsg::PingRequest:
             ++m_stats.phonePings;
             send(Message(kControlChannel, ControlMsg::PingResponse, false, true, Bytes(m.body(), m.body() + m.bodySize())));
@@ -280,6 +291,38 @@ void FakeHeadUnit::handle(Message &&m)
         return;
     }
 
+    if (m.channel == kMicrophoneChannel) {
+        switch (id) {
+        case AvMsg::SetupRequest: {
+            if (readVarintField(m.body(), m.bodySize(), 1, 0) != AvMsg::kCodecPcm)
+                fail("phone set up the microphone with a codec that is not PCM");
+            PbWriter resp;
+            resp.int64(1, 2).uint(2, 1);
+            if (m_opt.answersMicrophoneSetup)
+                send(Message(m.channel, AvMsg::SetupResponse, false, true, resp.data()));
+            break;
+        }
+        case AvMsg::InputOpenRequest: {
+            const bool open = readVarintField(m.body(), m.bodySize(), 1, 0) != 0;
+            m_stats.microphoneOpen = open && !m_opt.refusesMicrophone;
+            m_stats.microphoneOpens += open;
+            PbWriter resp;
+            resp.int64(1, open && m_opt.refusesMicrophone ? -1 : 0).int64(2, 7);
+            send(Message(m.channel, AvMsg::InputOpenResponse, false, true, resp.data()));
+            break;
+        }
+        case AvMsg::MediaAck:
+            if (readVarintField(m.body(), m.bodySize(), 1, 0) != 7)
+                fail("phone acknowledged another microphone session");
+            ++m_stats.microphoneAcks;
+            break;
+        default:
+            log("fakehu: unhandled microphone message " + std::to_string(id));
+            break;
+        }
+        return;
+    }
+
     if (m.channel == kInputChannel && id == InputMsg::BindingRequest) {
         m_stats.bindingRequested = true;
         PbWriter resp;
@@ -337,6 +380,13 @@ void FakeHeadUnit::setAudioFocus(int state, bool unsolicited)
 void FakeHeadUnit::sendAudioUnderflow()
 {
     send(Message(kAudioChannel, AvMsg::AudioUnderflow, false, true));
+}
+
+void FakeHeadUnit::sendMicrophone(const Bytes &samples)
+{
+    Bytes body(8, 0); // the time
+    body.insert(body.end(), samples.begin(), samples.end());
+    send(Message(kMicrophoneChannel, AvMsg::MediaWithTimestamp, false, true, body));
 }
 
 void FakeHeadUnit::requestShutdown()

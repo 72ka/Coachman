@@ -76,6 +76,8 @@ public:
         std::function<void(Sound, const AudioConfig &)> audioReady; // the car takes sound like this
         std::function<void(int state, bool unsolicited)> audioFocus; // AudioFocus::State…
         std::function<void(Sound)> audioUnderflow;
+        std::function<void(bool open)> microphone; // the answer to openMicrophone
+        std::function<void(const uint8_t *samples, size_t size)> microphoneData; // while it is open
     };
 
     PhoneSession(Config config, Callbacks callbacks);
@@ -96,6 +98,12 @@ public:
     void stopAudio(Sound sound);
     bool audioHasRoom(Sound sound, int64_t nowUs); // the car has kept up; nowUs is any steady clock
     bool sendAudio(Sound sound, uint64_t timestampUs, const uint8_t *samples, size_t size);
+
+    // The car's microphone. Its channel is opened the first time it is asked for.
+    bool hasMicrophone() const; // offered, and not refused so far
+    const AudioConfig &microphoneConfig() const { return m_mic.config; } // once open
+    void openMicrophone();
+    void closeMicrophone();
 
     void requestShutdown();
 
@@ -172,6 +180,22 @@ private:
     };
     Audio &audio(Sound s) { return m_audio[int(s)]; }
     Audio *audioOn(int channel);
+    struct Microphone
+    {
+        enum class Stage { Closed, Opening, SettingUp, Ready };
+        int channel = -1;
+        Stage stage = Stage::Closed; // of the channel
+        bool refused = false;
+        bool wanted = false;
+        bool open = false;
+        int waitTicks = 0;
+        int32_t session = 0;
+        AudioConfig config{16000, 16, 1};
+    };
+    Microphone m_mic;
+    void handleMicrophone(const Message &m);
+    void askMicrophone();
+    void onMicrophoneRefused(const std::string &why);
     void openAudio(Audio &a);
     void handleAudio(Audio &a, const Message &m);
     void onAudioReady(Audio &a);

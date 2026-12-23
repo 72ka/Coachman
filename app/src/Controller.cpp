@@ -11,10 +11,12 @@
 #include "Task.h"
 #include "UsbLink.h"
 #include "VideoSource.h"
+#include "VoiceSearch.h"
 #include "Voice.h"
 #include "WifiJoiner.h"
 
 #include "coachman/H264.h"
+#include "coachman/Ids.h"
 #include "coachman/Tls.h"
 
 #include <QDBusConnection>
@@ -79,7 +81,15 @@ Controller::Controller(QObject *parent)
                                 m_net, &m_settings, this)),
       m_sound(new CarSound(this)),
       m_speechTimer(new QTimer(this)),
-      m_speaker(new PhoneSpeaker)
+      m_speaker(new PhoneSpeaker),
+      m_voice(new VoiceSearch(QDBusConnection::sessionBus(),
+                              {[this] { return m_session && m_session->hasMicrophone(); },
+                               [this] { m_session->openMicrophone(); },
+                               [this] {
+                                   if (m_session)
+                                       m_session->closeMicrophone();
+                               }},
+                              this))
 {
     m_voicePool.setMaxThreadCount(1);
     m_clock.start();
@@ -153,6 +163,23 @@ Controller::Controller(QObject *parent)
     m_screen->setMapOnHome(mapOnHome());
     connect(m_navigator, &Navigator::logLine, this, &Controller::log);
     connect(m_navigator, &Navigator::speak, this, &Controller::speak);
+    connect(m_screen, &CarScreen::voiceStart, this, &Controller::startVoice);
+    connect(m_screen, &CarScreen::voiceFinish, m_voice, &VoiceSearch::finishNow);
+    connect(m_screen, &CarScreen::voiceCancel, m_voice, &VoiceSearch::cancel);
+    connect(m_voice, &VoiceSearch::microphoneClosed, this, &Controller::soundAfterVoice);
+    connect(m_voice, &VoiceSearch::heard, m_screen, &CarScreen::setHeard);
+    connect(m_voice, &VoiceSearch::level, m_screen, &CarScreen::setVoiceLevel);
+    connect(m_voice, &VoiceSearch::finished, m_screen, &CarScreen::voiceDone);
+    connect(m_voice, &VoiceSearch::failed, m_screen, &CarScreen::voiceFailed);
+    connect(m_voice, &VoiceSearch::logLine, this, &Controller::log);
+    connect(m_voice, &VoiceSearch::stateChanged, this, [this] {
+        switch (m_voice->state()) {
+        case VoiceSearch::State::Idle: break; // the outcome follows
+        case VoiceSearch::State::Starting: m_screen->setVoice(CarScreen::Voice::Starting); break;
+        case VoiceSearch::State::Listening: m_screen->setVoice(CarScreen::Voice::Listening); break;
+        case VoiceSearch::State::Thinking: m_screen->setVoice(CarScreen::Voice::Thinking); break;
+        }
+    });
     m_speechTimer->setInterval(20);
     m_speechTimer->setTimerType(Qt::PreciseTimer);
     connect(m_speechTimer, &QTimer::timeout, this, [this] {
@@ -886,16 +913,24 @@ void Controller::startSession(Transport transport)
     };
     cb.audioFocus = [this](int state, bool unsolicited) {
         const int64_t now = m_clock.nsecsElapsed() / 1000;
+        if (m_voiceAsks && !unsolicited) {
+            m_voiceAsks = false;
+            return;
+        }
         if (m_speech && m_speech->onFocus(state, unsolicited, now))
             return;
         if (m_streamer)
             m_streamer->onFocus(state, unsolicited, now);
     };
+    cb.microphone = [this](bool open) { m_voice->onCarMicrophone(open, m_session->microphoneConfig()); };
+    cb.microphoneData = [this](const uint8_t *samples, size_t size) { m_voice->onCarSamples(samples, size); };
     cb.audioUnderflow = [this](PhoneSession::Sound sound) {
         if (m_streamer && sound == PhoneSession::Sound::Music)
             m_streamer->onUnderflow(m_clock.nsecsElapsed() / 1000);
     };
 
+    dropVoice();
+    m_voice->resetCar();
     m_streamer.reset();
     m_speech.reset();
     m_audioOffered = false;
@@ -952,8 +987,8 @@ void Controller::startSpeech(const coachman::AudioConfig &config)
 void Controller::speak(const QString &text)
 {
     log(QStringLiteral("Says: ") + text);
-    if (!m_speech && !m_preview)
-        return;
+    if ((!m_speech && !m_preview) || m_voiceListens)
+        return; // the microphone would hear it; the turn is on the screen
     struct Words
     {
         Bytes pcm;
@@ -966,6 +1001,8 @@ void Controller::speak(const QString &text)
               [this, words] {
                   if (!words->ok) {
                       log(QStringLiteral("The voice failed"));
+                  } else if (m_voiceListens) {
+                      return;
                   } else if (m_speech) {
                       m_speech->say(words->pcm, words->rate, m_clock.nsecsElapsed() / 1000);
                       m_speechTimer->start();
@@ -980,6 +1017,8 @@ void Controller::setPreview(bool on)
     if (on == m_preview)
         return;
     m_preview = on;
+    if (!on && !m_session)
+        dropVoice();
     if (on && !m_video->isRunning())
         m_screen->setDisplay(QSize(800, 480), QSize(), QSize());
     if (on) {
@@ -1021,6 +1060,58 @@ void Controller::setMapOnHome(bool on)
 {
     m_settings.setValue(QStringLiteral("mapOnHome"), on);
     m_screen->setMapOnHome(on);
+    emit settingsChanged();
+}
+
+void Controller::startVoice()
+{
+    if (m_voice->state() != VoiceSearch::State::Idle)
+        return;
+    m_voiceListens = true;
+    if (m_speaker)
+        m_speaker->stop();
+    if (m_streamer)
+        m_streamer->setHeld(true); // the car's sound stays ours while the music rests
+    m_voicePaused = m_media->pause();
+    m_voiceFocus = m_session && !(m_streamer && m_streamer->active());
+    if (m_voiceFocus) { // the radio
+        m_voiceAsks = true;
+        m_session->requestAudioFocus(coachman::AudioFocus::GainTransient);
+    }
+    m_voice->start(carMicrophone());
+}
+
+void Controller::dropVoice()
+{
+    if (m_voice->state() != VoiceSearch::State::Idle)
+        m_screen->setPage(CarScreen::Page::Home); // which cancels it
+    m_voice->cancel();
+}
+
+void Controller::soundAfterVoice()
+{
+    m_voiceListens = false;
+    if (m_streamer)
+        m_streamer->setHeld(false);
+    if (m_voiceFocus && m_session)
+        m_session->requestAudioFocus(coachman::AudioFocus::Release);
+    m_voiceFocus = m_voiceAsks = false;
+    if (m_voicePaused)
+        m_media->play();
+    m_voicePaused = false;
+}
+
+bool Controller::carMicrophone() const
+{
+    return m_settings.value(QStringLiteral("carMicrophone"), true).toBool();
+}
+
+void Controller::setCarMicrophone(bool on)
+{
+    if (on == carMicrophone())
+        return;
+    m_settings.setValue(QStringLiteral("carMicrophone"), on);
+    m_voice->resetCar();
     emit settingsChanged();
 }
 
@@ -1246,6 +1337,9 @@ void Controller::onSocketClosed()
 
 void Controller::endSession()
 {
+    m_voicePaused = false; // unplugged: the music stays paused
+    dropVoice();
+    m_voiceFocus = m_voiceAsks = false;
     m_video->stop();
     if (!m_checkingSound) {
         // Unplugged while playing: pause, as Android does, before the phone's speaker has it back.

@@ -109,6 +109,7 @@ bool PhoneSession::start()
     for (Audio &a : m_audio)
         a = Audio();
     audio(Sound::Speech).sound = Sound::Speech;
+    m_mic = Microphone();
     setState(State::WaitingForVersion);
     return true;
 }
@@ -157,6 +158,10 @@ void PhoneSession::tick(int64_t nowUs)
     for (Audio &a : m_audio)
         if (a.waitTicks >= 0 && ++a.waitTicks >= 2 && !a.ready)
             onAudioReady(a);
+    if (m_mic.stage == Microphone::Stage::SettingUp && ++m_mic.waitTicks >= 2) {
+        m_mic.stage = Microphone::Stage::Ready; // some cars do not answer the setup
+        askMicrophone();
+    }
 }
 
 void PhoneSession::sendControl(uint16_t id, const Bytes &body, bool encrypted)
@@ -193,6 +198,8 @@ void PhoneSession::handle(Message &&m)
         handleInput(m);
     else if (Audio *a = audioOn(m.channel))
         handleAudio(*a, m);
+    else if (int(m.channel) == m_mic.channel)
+        handleMicrophone(m);
     else
         logUnhandled("service", m);
 }
@@ -362,6 +369,18 @@ void PhoneSession::handleChannelControl(const Message &m)
         send(Message(m.channel, AvMsg::SetupRequest, false, true, setup.data()));
         return;
     }
+    if (int(m.channel) == m_mic.channel && m_mic.stage == Microphone::Stage::Opening) {
+        if (readVarintField(m.body(), m.bodySize(), 1, 0) != kStatusOk) {
+            onMicrophoneRefused("its channel");
+            return;
+        }
+        m_mic.stage = Microphone::Stage::SettingUp;
+        m_mic.waitTicks = 0;
+        PbWriter setup;
+        setup.uint(1, AvMsg::kCodecPcm);
+        send(Message(m.channel, AvMsg::SetupRequest, false, true, setup.data()));
+        return;
+    }
     if (m_state != State::OpeningChannels || m_openIndex >= m_channelsToOpen.size()
         || m.channel != m_channelsToOpen[m_openIndex]) {
         log("unexpected channel open response on channel " + std::to_string(m.channel));
@@ -405,6 +424,116 @@ PhoneSession::Audio *PhoneSession::audioOn(int channel)
         if (a.channel >= 0 && a.channel == channel)
             return &a;
     return nullptr;
+}
+
+bool PhoneSession::hasMicrophone() const
+{
+    return m_state > State::OpeningChannels && m_state <= State::Streaming && !m_mic.refused
+           && m_discovery.microphoneChannel();
+}
+
+void PhoneSession::openMicrophone()
+{
+    if (!hasMicrophone()) {
+        if (m_cb.microphone)
+            m_cb.microphone(false);
+        return;
+    }
+    if (m_mic.wanted)
+        return;
+    m_mic.wanted = true;
+    if (m_mic.stage == Microphone::Stage::Ready) {
+        askMicrophone();
+    } else if (m_mic.stage == Microphone::Stage::Closed) {
+        const ChannelInfo *mic = m_discovery.microphoneChannel();
+        m_mic.channel = int(mic->id);
+        if (!mic->audioConfigs.empty())
+            m_mic.config = mic->audioConfigs.front();
+        m_mic.stage = Microphone::Stage::Opening;
+        PbWriter req;
+        req.int64(1, 0).int64(2, int64_t(mic->id));
+        send(Message(uint8_t(mic->id), ControlMsg::ChannelOpenRequest, true, true, req.data()));
+    }
+}
+
+void PhoneSession::askMicrophone()
+{
+    if (!m_mic.wanted)
+        return;
+    PbWriter req;
+    req.boolean(1, true).boolean(2, false).boolean(3, false).uint(4, 2);
+    send(Message(uint8_t(m_mic.channel), AvMsg::InputOpenRequest, false, true, req.data()));
+    PbWriter begins;
+    begins.uint(1, 1);
+    sendControl(ControlMsg::VoiceSessionRequest, begins.data(), true);
+}
+
+void PhoneSession::closeMicrophone()
+{
+    if (!m_mic.wanted)
+        return;
+    m_mic.wanted = m_mic.open = false;
+    if (m_mic.stage != Microphone::Stage::Ready || m_state > State::Streaming)
+        return;
+    PbWriter req;
+    req.boolean(1, false);
+    send(Message(uint8_t(m_mic.channel), AvMsg::InputOpenRequest, false, true, req.data()));
+    PbWriter ends;
+    ends.uint(1, 2);
+    sendControl(ControlMsg::VoiceSessionRequest, ends.data(), true);
+}
+
+void PhoneSession::onMicrophoneRefused(const std::string &why)
+{
+    log("the car refused its microphone (" + why + ")");
+    const bool wanted = m_mic.wanted;
+    m_mic.refused = true;
+    m_mic.wanted = m_mic.open = false;
+    if (wanted && m_cb.microphone)
+        m_cb.microphone(false);
+}
+
+void PhoneSession::handleMicrophone(const Message &m)
+{
+    switch (m.id()) {
+    case AvMsg::SetupResponse:
+        if (m_mic.stage != Microphone::Stage::SettingUp)
+            return;
+        m_mic.stage = Microphone::Stage::Ready;
+        askMicrophone();
+        break;
+    case AvMsg::InputOpenResponse: {
+        if (!m_mic.wanted)
+            return; // the answer to closing it, or a late one
+        const int64_t status = readVarintField(m.body(), m.bodySize(), 1, 0);
+        if (status != kStatusOk) {
+            onMicrophoneRefused("status " + std::to_string(status));
+            return;
+        }
+        m_mic.session = int32_t(readVarintField(m.body(), m.bodySize(), 2, 0));
+        if (!m_mic.open) {
+            m_mic.open = true;
+            log("microphone: " + std::to_string(m_mic.config.sampleRate) + " Hz, "
+                + std::to_string(m_mic.config.channels) + " channel(s)");
+            if (m_cb.microphone)
+                m_cb.microphone(true);
+        }
+        break;
+    }
+    case AvMsg::MediaWithTimestamp: {
+        PbWriter ack;
+        ack.int64(1, m_mic.session).uint(2, 1);
+        send(Message(m.channel, AvMsg::MediaAck, false, true, ack.data()));
+        if (m_mic.open && m.bodySize() > 8 && m_cb.microphoneData)
+            m_cb.microphoneData(m.body() + 8, m.bodySize() - 8);
+        break;
+    }
+    case AvMsg::Media: // the format, which we know
+        break;
+    default:
+        logUnhandled("microphone", m);
+        break;
+    }
 }
 
 void PhoneSession::openAudio(Audio &a)

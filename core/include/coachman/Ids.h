@@ -60,6 +60,7 @@ constexpr int kCodecH264 = 3;
 // Who may play sound in the car: AudioFocusRequest's type and AudioFocusResponse's state.
 namespace AudioFocus {
 constexpr int Gain = 1;
+constexpr int GainTransient = 2; // for a while; others stop
 constexpr int GainMayDuck = 3; // for a moment; others go on, quieter
 constexpr int Release = 4;
 

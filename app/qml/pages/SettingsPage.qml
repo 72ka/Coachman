@@ -186,6 +186,13 @@ Page {
                 automaticCheck: false
                 onClicked: navigator.voice = !navigator.voice
             }
+            TextSwitch {
+                text: "Search by voice with the car's microphone"
+                description: "Off: with the phone's. Either way the app Speech Note (from OpenRepos) turns speech into text on the phone, offline."
+                checked: coachman.carMicrophone
+                automaticCheck: false
+                onClicked: coachman.carMicrophone = !coachman.carMicrophone
+            }
             ComboBox {
                 label: "Colours"
                 currentIndex: navigator.colours

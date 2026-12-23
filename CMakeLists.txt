@@ -27,6 +27,7 @@ add_library(coachman-core STATIC
     core/src/Protobuf.cpp
     core/src/SpeechPlayer.cpp
     core/src/Tls.cpp
+    core/src/VoiceRecorder.cpp
     core/src/WirelessBootstrap.cpp
 )
 target_include_directories(coachman-core PUBLIC core/include)
@@ -71,7 +72,7 @@ find_package(Qt5 QUIET COMPONENTS Core Gui Network DBus)
 if(Qt5_FOUND)
     add_library(coachman-map STATIC map/Route.cpp map/VectorTile.cpp map/GroundPainter.cpp
                 map/TileStore.cpp map/TileStore.h map/MapView.cpp map/MapView.h map/Navigator.cpp map/Navigator.h
-                map/Guidance.cpp map/Guidance.h
+                map/Guidance.cpp map/Guidance.h map/VoiceQuery.cpp
                 map/Task.h)
     target_include_directories(coachman-map PUBLIC map)
     target_link_libraries(coachman-map PUBLIC coachman-core Qt5::Core Qt5::Gui Qt5::Network)
@@ -142,6 +143,14 @@ if(COACHMAN_BUILD_TESTS)
         add_executable(coachman-map-test tests/test_map.cpp)
         target_link_libraries(coachman-map-test PRIVATE coachman-carui)
         set_target_properties(coachman-map-test PROPERTIES AUTOMOC ON)
+        add_executable(coachman-voicesearch-test tests/test_voicesearch.cpp app/src/VoiceSearch.cpp app/src/VoiceSearch.h)
+        target_include_directories(coachman-voicesearch-test PRIVATE app/src)
+        target_link_libraries(coachman-voicesearch-test PRIVATE coachman-carui Qt5::DBus)
+        set_target_properties(coachman-voicesearch-test PROPERTIES AUTOMOC ON)
+        add_test(NAME coachman-voicesearch-test
+                 COMMAND dbus-run-session -- $<TARGET_FILE:coachman-voicesearch-test> screens)
+        set_tests_properties(coachman-voicesearch-test PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;ASAN_OPTIONS=detect_leaks=0")
         add_test(NAME coachman-map-test COMMAND coachman-map-test ${CMAKE_SOURCE_DIR}/tests/data screens)
         set_tests_properties(coachman-map-test PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen;ASAN_OPTIONS=detect_leaks=0")

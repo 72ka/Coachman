@@ -166,7 +166,8 @@ no account, no key, and nothing is sent to a Google server.
 
 * **Home** shows the map with the next turn, beside the music (Settings can leave out the map, and
   move the menu bar to the bottom). **Maps** has all of it.
-* **Where to?** Type an address (only while the car stands still), or tap Gas, Food, Coffee,
+* **Where to?** Say it (see [Search by voice](#search-by-voice)), type an address (only while the car
+  stands still), or tap Gas, Food, Coffee,
   Groceries, Parking or Hotels, or a recent place. During a drive these look along the route.
 * **Before a drive** up to three routes are on the map with their times; tap one, then Start.
   During a drive a place can be added as a stop on the way.
@@ -191,6 +192,28 @@ Each of them sees your IP address, as any website does. They are free, shared se
 Coachman asks sparingly: a new route at most every 10 seconds, and Nominatim only for a
 finished search that Photon could not answer. If neither answers, places nearby come from the
 map tiles on the phone. A new route needs a connection; a route in progress does not.
+
+### Search by voice
+
+Tap the microphone, on the map and on every search page, or press the voice button on the
+steering wheel. Then say *"gas station"*, *"take me home"*, *"Joe Patti's Seafood"* or a street and town.
+It stops listening by itself; tapping the microphone again is quicker. *"Never mind"* goes back.
+
+It needs [Speech Note](https://openrepos.net/content/mkiol/speech-note) from OpenRepos on the phone, with an
+English speech-to-text model downloaded in it and chosen as the default. (A build made for
+the Jolla Store lacks the service that other apps use.) A small Whisper model writes street numbers
+as digits, which finds addresses best. Speech becomes text on the phone, without a network; only the
+text is then searched for, as if it were typed.
+
+* The car's own microphone is used if the car lends it, and the phone's if not. **Settings → Search
+  by voice with the car's microphone** always uses the phone's when off.
+* Music pauses while it listens. Spoken directions keep quiet meanwhile.
+* The recording from the car lies in memory (`$XDG_RUNTIME_DIR`) until it is read, and is then
+  deleted. The log tells how long it was, not what was said.
+
+How it works: `core/` opens the car's microphone channel and finds the end of the sentence
+(`VoiceRecorder`), `app/src/VoiceSearch.cpp` talks to Speech Note over D-Bus, and `map/VoiceQuery.cpp`
+tells a category or a saved place from a name.
 
 There is **no live traffic**: no free, anonymous source of it exists, so arrival times are
 those of open roads. Vela gets traffic from Google's web pages without an account (see the
@@ -295,7 +318,7 @@ rpm/         package spec
 ## Next steps
 
 1. Try music and spoken directions in the car.
-2. A longer drive with the map.
+2. A longer drive with the map, and searching by voice in it.
 3. Live traffic, if there is a way worth taking.
 4. Calls and messages.
 5. Wireless: phone → car over Bluetooth and Wi-Fi.

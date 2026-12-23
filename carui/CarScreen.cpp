@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "CarScreen.h"
 
+#include "VoiceQuery.h"
+
 #include <QDateTime>
 #include <QFontMetricsF>
 #include <QLocale>
@@ -186,10 +188,101 @@ void CarScreen::setPage(Page page)
         m_navigator->cancelPlan(); // left for something else
         m_navigator->map()->recenter();
     }
+    const bool interrupts = m_page == Page::Voice && m_voice != Voice::Idle;
     m_page = page;
     m_pressed = None;
     layout();
     emit changed();
+    if (interrupts) {
+        m_voice = Voice::Idle;
+        emit voiceCancel();
+    }
+}
+
+void CarScreen::speakPressed()
+{
+    if (!m_navigator)
+        return;
+    if (m_voice == Voice::Listening) {
+        emit voiceFinish();
+        return;
+    }
+    if (m_voice != Voice::Idle)
+        return;
+    if (m_page != Page::Voice)
+        m_voiceFrom = m_page == Page::Plan || m_page == Page::Keyboard ? Page::Places : m_page;
+    m_voiceText.clear();
+    m_voiceFailed = false;
+    m_voiceLevel = 0;
+    setPage(Page::Voice);
+    emit voiceStart();
+}
+
+void CarScreen::setVoice(Voice voice)
+{
+    if (voice == m_voice || m_page != Page::Voice)
+        return;
+    m_voice = voice;
+    layout();
+    emit changed();
+}
+
+void CarScreen::setVoiceLevel(double level)
+{
+    m_voiceLevel += (level - m_voiceLevel) * (level > m_voiceLevel ? 0.6 : 0.2);
+    if (m_page == Page::Voice && !m_frame->isActive())
+        m_frame->start();
+}
+
+void CarScreen::setHeard(const QString &soFar)
+{
+    if (m_page != Page::Voice || soFar == m_voiceText)
+        return;
+    m_voiceText = soFar;
+    emit changed();
+}
+
+void CarScreen::voiceFailed(const QString &message)
+{
+    if (m_page != Page::Voice)
+        return;
+    m_voice = Voice::Idle;
+    m_voiceFailed = true;
+    m_voiceText = message;
+    layout();
+    emit changed();
+}
+
+void CarScreen::voiceDone(const QString &text)
+{
+    if (m_page != Page::Voice)
+        return;
+    m_voice = Voice::Idle;
+    const QVariantList places = m_navigator->places();
+    const VoiceQuery q = VoiceQuery::understand(text, places);
+    switch (q.kind) {
+    case VoiceQuery::Kind::Nothing:
+        voiceFailed(tr("Nothing understood"));
+        break;
+    case VoiceQuery::Kind::Cancel:
+        setPage(m_voiceFrom);
+        break;
+    case VoiceQuery::Kind::Category:
+        activate(Button(Category0 + q.index));
+        break;
+    case VoiceQuery::Kind::Place:
+        setPage(Page::Places); // where Back leads
+        openPlan(places.value(q.index).toMap(), false);
+        break;
+    case VoiceQuery::Kind::Unset:
+        voiceFailed(q.text == QLatin1String("home") ? tr("Set home on the phone's Maps page first")
+                                                     : tr("Set work on the phone's Maps page first"));
+        break;
+    case VoiceQuery::Kind::Search:
+        m_typed = q.text;
+        activate(DoSearch);
+        break;
+    }
 }
 
 void CarScreen::tick()
@@ -258,7 +351,11 @@ void CarScreen::layoutPages()
     const QRectF m = pageArea();
     const auto add = [&](int b, const QRectF &r, bool enabled = true) { m_hits.append({Button(b), r, enabled}); };
     const bool driving = navigating() || !m_navigator->destination().isEmpty();
-    const auto header = [&] { add(Back, QRectF(m.left() + u(10), m.top() + u(8), u(72), u(64))); };
+    const auto header = [&] {
+        add(Back, QRectF(m.left() + u(10), m.top() + u(8), u(72), u(64)));
+        if (m_page != Page::Voice)
+            add(Speak, QRectF(m.right() - u(76), m.top() + u(12), u(60), u(60)));
+    };
 
     switch (m_page) {
     case Page::Home: {
@@ -270,8 +367,10 @@ void CarScreen::layoutPages()
         add(PlayPause, QRectF(card.left() + u(8) + w, y, w, u(90)), on || (m_np.canOpen && !m_np.opening));
         add(Next, QRectF(card.left() + u(8) + 2 * w, y, w, u(90)), on && m_np.canNext);
         add(OpenMusic, card);
-        if (!driving)
+        if (!driving) {
             add(WhereTo, QRectF(m.left() + u(16), m.bottom() - u(88), u(230), u(72)));
+            add(Speak, QRectF(m.left() + u(256), m.bottom() - u(88), u(72), u(72)));
+        }
         add(OpenMap, QRectF(m.left(), m.top(), side.left() - m.left(), m.height()));
         break;
     }
@@ -287,16 +386,19 @@ void CarScreen::layoutPages()
             add(Mute, slot(3));
         if (driving) {
             add(EndRoute, QRectF(m.left() + u(256), m.bottom() - u(92), u(60), u(76)));
-            if (navigating())
+            if (navigating()) {
                 add(WhereTo, QRectF(m.left() + u(328), m.bottom() - u(92), u(76), u(76)));
+                add(Speak, QRectF(m.left() + u(414), m.bottom() - u(92), u(76), u(76)));
+            }
         } else {
             add(WhereTo, QRectF(m.left() + u(16), m.bottom() - u(92), u(250), u(76)));
+            add(Speak, QRectF(m.left() + u(276), m.bottom() - u(92), u(76), u(76)));
         }
         break;
     }
     case Page::Places: {
         header();
-        add(SearchField, QRectF(m.left() + u(92), m.top() + u(12), m.width() - u(108), u(60)));
+        add(SearchField, QRectF(m.left() + u(92), m.top() + u(12), m.width() - u(180), u(60)));
         const int n = Navigator::categories().size();
         const qreal w = (m.width() - u(32) - u(8) * (n - 1)) / n;
         for (int i = 0; i < n; ++i)
@@ -345,6 +447,11 @@ void CarScreen::layoutPages()
             add(SwitchPlan, QRectF(m.right() - u(256), m.bottom() - u(m_menuAtBottom ? 158 : 80), u(240), u(56)));
         break;
     }
+    case Page::Voice:
+        header();
+        if (m_voice == Voice::Idle || m_voice == Voice::Listening)
+            add(Speak, QRectF(m.center().x() - u(75), m.top() + u(96), u(150), u(150)));
+        break;
     case Page::Music: break;
     }
 }
@@ -433,7 +540,12 @@ void CarScreen::activate(Button b)
     case NavMaps: setPage(Page::Maps); break;
     case OpenMap: setPage(Page::Maps); break;
     case WhereTo: setPage(Page::Places); break;
+    case Speak: speakPressed(); break;
     case Back:
+        if (m_page == Page::Voice) {
+            setPage(m_voiceFrom);
+            break;
+        }
         if (m_page == Page::Plan) {
             m_navigator->cancelPlan();
             m_navigator->map()->recenter();
@@ -540,6 +652,13 @@ bool CarScreen::key(int code, bool down)
             b = PlayPause;
         break;
     case 209: b = NavMusic; break;    // MUSIC
+    case 84:                          // SEARCH: the button for speaking, on most steering wheels
+    case 219:                         // ASSIST
+    case 231:                         // VOICE_ASSIST
+        if (!m_navigator)
+            return false;
+        b = Speak;
+        break;
     default: return false;
     }
     if (down && b != None)
@@ -588,6 +707,8 @@ void CarScreen::paint(QImage *image)
             paintPlaces(p);
         else if (m_page == Page::Keyboard)
             paintKeyboard(p);
+        else if (m_page == Page::Voice)
+            paintVoice(p);
         else
             paintResults(p);
     }
@@ -894,6 +1015,7 @@ void CarScreen::paintDash(QImage *image)
         box(p, where, pressing(WhereTo) ? kPressed : kCard, where.height() / 2);
         paintLoupe(p, QPointF(where.left() + u(38), where.center().y()), kBrass);
         paintText(p, where.adjusted(u(68), 0, -u(12), 0), tr("Where to?"), 26, kText, true);
+        paintSpeak(p, kCard);
     }
 }
 
@@ -1022,6 +1144,7 @@ void CarScreen::paintMaps(QImage *image)
             paintLoupe(p, QPointF(h.rect.left() + u(43), c.y()), kBrass);
             paintText(p, h.rect.adjusted(u(72), 0, -u(16), 0), tr("Where to?"), 28, kText, true);
             break;
+        case Speak: paintSpeak(p, kCard); break;
         case EndRoute:
             if (pressed)
                 box(p, h.rect, kPressed, u(18));
@@ -1109,7 +1232,7 @@ void CarScreen::paintHeader(QPainter &p, const QString &title)
     p.setPen(QPen(kText, u(5), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
     p.drawLine(c + QPointF(u(7), -u(14)), c + QPointF(-u(7), 0));
     p.drawLine(c + QPointF(-u(7), 0), c + QPointF(u(7), u(14)));
-    paintText(p, QRectF(back.right() + u(8), back.top(), pageArea().right() - back.right() - u(24), back.height()), title, 32, kText, true);
+    paintText(p, QRectF(back.right() + u(8), back.top(), pageArea().right() - back.right() - u(96), back.height()), title, 32, kText, true);
 }
 
 void CarScreen::paintRow(QPainter &p, const QRectF &r, bool pressed, const QColor &dot, const QString &name,
@@ -1132,6 +1255,7 @@ void CarScreen::paintPlaces(QPainter &p)
     box(p, field, pressing(SearchField) ? kPressed : kPanel, field.height() / 2);
     paintLoupe(p, QPointF(field.left() + u(36), field.center().y()), kBrass);
     paintText(p, field.adjusted(u(66), 0, -u(16), 0), navigating() ? tr("Search for a stop") : tr("Where to?"), 25, kDim, true);
+    paintSpeak(p, kPanel);
 
     for (int i = 0; i < Navigator::categories().size(); ++i) {
         const Button b = Button(Category0 + i);
@@ -1157,15 +1281,16 @@ void CarScreen::paintKeyboard(QPainter &p)
 {
     const QRectF m = pageArea();
     paintHeader(p, QString());
-    const QRectF field(m.left() + u(92), m.top() + u(12), m.width() - u(108), u(60));
+    const QRectF field(m.left() + u(92), m.top() + u(12), m.width() - u(180), u(60));
     box(p, field, kPanel, field.height() / 2);
+    paintSpeak(p, kPanel);
     if (m_typed.isEmpty())
         paintText(p, field.adjusted(u(26), 0, -u(16), 0), tr("Place or address"), 25, kFaint, true);
     else
         paintText(p, field.adjusted(u(26), 0, -u(16), 0), m_typed + QLatin1Char('|'), 27, kText, true);
     if (!canType()) {
         paintText(p, m.adjusted(0, 0, 0, -u(40)), tr("The keyboard waits until the car stands still"), 25, kText, true, Qt::AlignCenter);
-        paintText(p, m.adjusted(0, u(40), 0, 0), tr("Gas, food and recent places work while driving"), 22, kDim, false, Qt::AlignCenter);
+        paintText(p, m.adjusted(0, u(40), 0, 0), tr("Tap the microphone and say it instead"), 22, kDim, false, Qt::AlignCenter);
         return;
     }
     for (const Hit &h : m_hits) {
@@ -1190,10 +1315,64 @@ void CarScreen::paintKeyboard(QPainter &p)
     }
 }
 
+void CarScreen::paintMicrophone(QPainter &p, const QPointF &c, qreal size, const QColor &color)
+{
+    p.save();
+    p.translate(c);
+    p.scale(size / 40, size / 40); // drawn 40 high
+    p.setPen(Qt::NoPen);
+    p.setBrush(color);
+    p.drawRoundedRect(QRectF(-6.5, -20, 13, 25), 6.5, 6.5);
+    p.setPen(QPen(color, 3.4, Qt::SolidLine, Qt::RoundCap));
+    p.setBrush(Qt::NoBrush);
+    p.drawArc(QRectF(-12, -14, 24, 25), 180 * 16, 180 * 16);
+    p.drawLine(QPointF(0, 11), QPointF(0, 18));
+    p.drawLine(QPointF(-7, 18.5), QPointF(7, 18.5));
+    p.restore();
+}
+
+// The button for searching by voice, where the page has one.
+void CarScreen::paintSpeak(QPainter &p, const QColor &fill)
+{
+    const QRectF r = buttonRect(Speak);
+    if (r.isEmpty())
+        return;
+    box(p, r, pressing(Speak) ? kPressed : fill, r.height() / 2);
+    paintMicrophone(p, r.center(), r.height() * 0.5, kBrass);
+}
+
+void CarScreen::paintVoice(QPainter &p)
+{
+    const QRectF m = pageArea();
+    paintHeader(p, navigating() ? tr("Search for a stop") : tr("Where to?"));
+    const QPointF c(m.center().x(), m.top() + u(171));
+    const bool listening = m_voice == Voice::Listening;
+    p.setPen(Qt::NoPen);
+    if (listening) { // grows with the voice
+        p.setBrush(QColor(0xf2, 0xb5, 0x44, 60));
+        const qreal r = u(78 + 24 * qBound(0.0, m_voiceLevel, 1.0));
+        p.drawEllipse(c, r, r);
+    }
+    p.setBrush(pressing(Speak) ? kPressed : listening ? kBrass : kPanel);
+    p.drawEllipse(c, u(72), u(72));
+    paintMicrophone(p, c, u(72), listening ? kInk : m_voice == Voice::Idle ? kBrass : kFaint);
+
+    const QString what = m_voiceFailed ? m_voiceText
+                         : m_voice == Voice::Thinking ? tr("Thinking…")
+                         : listening ? tr("Listening…") : tr("One moment…");
+    const QRectF text(m.left() + u(20), m.top() + u(284), m.width() - u(40), u(44));
+    paintText(p, text, what, 29, kText, true, Qt::AlignCenter);
+    const QString more = m_voiceFailed ? tr("Tap the microphone to try again")
+                         : !m_voiceText.isEmpty() ? m_voiceText
+                         : listening ? tr("“Gas station”, “take me home” or a name and town") : QString();
+    paintText(p, text.translated(0, u(44)), more, 22, m_voiceFailed || m_voiceText.isEmpty() ? kDim : kBrass, false, Qt::AlignCenter);
+}
+
 void CarScreen::paintResults(QPainter &p)
 {
     const QRectF m = pageArea();
     paintHeader(p, m_nearby ? (navigating() ? tr("Along the route") : tr("Nearby")) : m_typed.trimmed());
+    paintSpeak(p, kPanel);
     if (m_navigator->searching() || m_navigator->results().isEmpty())
         paintText(p, m, m_navigator->searching() ? tr("Searching…") : m_navigator->searchMessage(), 26, kDim, false, Qt::AlignCenter);
     const QVariantList shown = shownResults();

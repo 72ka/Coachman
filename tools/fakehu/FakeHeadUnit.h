@@ -30,6 +30,9 @@ public:
         bool offersAudio = true;
         bool refusesAudio = false;   // refuse to open the sound channel
         bool acksAudio = true;
+        bool offersMicrophone = true;
+        bool refusesMicrophone = false; // the request, not the channel
+        bool answersMicrophoneSetup = true;
         bool answersFocus = true;    // give the phone the sound whenever it asks
     };
 
@@ -53,6 +56,10 @@ public:
         bool speechStarted = false;
         int speechStarts = 0;
         size_t speechBytes = 0;
+        bool microphoneOpen = false;
+        int microphoneOpens = 0;
+        int microphoneAcks = 0;
+        std::vector<int> voiceSessions; // 1: begins, 2: ends
         bool bindingRequested = false;
         bool shutdown = false;
         std::string phoneName;
@@ -65,6 +72,7 @@ public:
     static constexpr uint8_t kVideoChannel = 3;
     static constexpr uint8_t kAudioChannel = 4;
     static constexpr uint8_t kSpeechChannel = 5;
+    static constexpr uint8_t kMicrophoneChannel = 6;
 
     FakeHeadUnit(Options options, std::function<void(const Bytes &)> send,
                  std::function<void(const std::string &)> log = {});
@@ -78,6 +86,7 @@ public:
     void setFocus(bool focused);
     void setAudioFocus(int state, bool unsolicited);
     void sendAudioUnderflow();
+    void sendMicrophone(const Bytes &samples);
     void sendControlNotice(uint16_t id);
     void requestShutdown();
 

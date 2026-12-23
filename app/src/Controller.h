@@ -33,6 +33,7 @@ class QNetworkAccessManager;
 class QTcpSocket;
 class UsbLink;
 class VideoSource;
+class VoiceSearch;
 class WifiJoiner;
 
 class Controller : public QObject
@@ -66,6 +67,7 @@ class Controller : public QObject
     Q_PROPERTY(bool menuAtBottom READ menuAtBottom WRITE setMenuAtBottom NOTIFY settingsChanged)
     Q_PROPERTY(bool mapOnHome READ mapOnHome WRITE setMapOnHome NOTIFY settingsChanged)
     Q_PROPERTY(bool carSound READ carSound WRITE setCarSound NOTIFY settingsChanged)
+    Q_PROPERTY(bool carMicrophone READ carMicrophone WRITE setCarMicrophone NOTIFY settingsChanged)
     Q_PROPERTY(QString wiredState READ wiredState NOTIFY wiredStateChanged)
     Q_PROPERTY(QString wiredDetail READ wiredDetail NOTIFY wiredStateChanged)
 
@@ -106,6 +108,8 @@ public:
     void setMapOnHome(bool on);
     bool carSound() const;
     void setCarSound(bool on);
+    bool carMicrophone() const;
+    void setCarMicrophone(bool on);
     QString wiredState() const;
     QString wiredDetail() const;
 
@@ -185,6 +189,9 @@ private:
     void startSound();
     void startSpeech(const coachman::AudioConfig &config);
     void speak(const QString &text);
+    void startVoice();
+    void dropVoice(); // the screen it was for is gone
+    void soundAfterVoice(); // the driver is done speaking
     void onSamples(const QByteArray &samples);
     void onTouch(const coachman::TouchEvent &ev);
     void keepAwake(bool on);
@@ -215,6 +222,11 @@ private:
     QTimer *m_speechTimer;
     QThreadPool m_voicePool; // one thread: the voice is not made for more
     PhoneSpeaker *m_speaker;
+    VoiceSearch *m_voice;
+    bool m_voiceListens = false; // so nothing else may sound
+    bool m_voicePaused = false;  // the music, which goes on after it
+    bool m_voiceFocus = false;   // the car's sound was taken for it
+    bool m_voiceAsks = false;    // for that, and the car has not answered
     bool m_preview = false;
     coachman::AudioConfig m_audioConfig;
     bool m_audioOffered = false; // by the car, in this session

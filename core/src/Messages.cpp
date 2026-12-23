@@ -32,6 +32,14 @@ const ChannelInfo *ServiceDiscovery::videoChannel() const
     return nullptr;
 }
 
+const ChannelInfo *ServiceDiscovery::microphoneChannel() const
+{
+    for (const auto &c : channels)
+        if (c.kind == ChannelInfo::Kind::AvInput && c.streamType == kStreamAudio)
+            return &c;
+    return nullptr;
+}
+
 const ChannelInfo *ServiceDiscovery::inputChannel() const
 {
     for (const auto &c : channels)
@@ -85,6 +93,22 @@ static void parseAudioConfig(const PbField &field, AudioConfig &ac)
         case 2: ac.bits = uint32_t(f.varint); break;
         case 3: ac.channels = uint32_t(f.varint); break;
         default: break;
+        }
+    }
+}
+
+static void parseMicrophone(const PbField &field, ChannelInfo &ch)
+{
+    ch.streamType = kStreamAudio; // unless it says otherwise
+    PbReader r(field.data, field.size);
+    PbField f;
+    while (r.next(f)) {
+        if (f.number == 1 && f.type == WireType::Varint) {
+            ch.streamType = int(f.varint);
+        } else if (f.number == 2 && f.type == WireType::LengthDelimited) {
+            AudioConfig ac{16000, 16, 1};
+            parseAudioConfig(f, ac);
+            ch.audioConfigs.push_back(ac);
         }
     }
 }
@@ -162,7 +186,7 @@ static void parseChannel(const PbField &field, ChannelInfo &ch)
         case 2: ch.kind = ChannelInfo::Kind::Sensor; break;
         case 3: ch.kind = ChannelInfo::Kind::AvOutput; parseAvChannel(f, ch); break;
         case 4: ch.kind = ChannelInfo::Kind::Input; parseInputChannel(f, ch); break;
-        case 5: ch.kind = ChannelInfo::Kind::AvInput; break;
+        case 5: ch.kind = ChannelInfo::Kind::AvInput; parseMicrophone(f, ch); break;
         case 6: ch.kind = ChannelInfo::Kind::Bluetooth; break;
         case 8: ch.kind = ChannelInfo::Kind::Navigation; break;
         case 12: ch.kind = ChannelInfo::Kind::Vendor; break;
@@ -229,6 +253,15 @@ Bytes encodeServiceDiscovery(const ServiceDiscovery &sd)
             touch.uint(1, ch.touchWidth).uint(2, ch.touchHeight);
             in.message(2, touch);
             c.message(4, in);
+        } else if (ch.kind == ChannelInfo::Kind::AvInput) {
+            PbWriter mic;
+            mic.uint(1, uint64_t(ch.streamType));
+            for (const auto &ac : ch.audioConfigs) {
+                PbWriter a;
+                a.uint(1, ac.sampleRate).uint(2, ac.bits).uint(3, ac.channels);
+                mic.message(2, a);
+            }
+            c.message(5, mic);
         } else if (ch.kind == ChannelInfo::Kind::Sensor) {
             c.message(2, PbWriter());
         }

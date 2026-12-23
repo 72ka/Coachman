@@ -41,12 +41,14 @@ class CarScreen : public QObject
 {
     Q_OBJECT
 public:
-    enum class Page { Home, Maps, Places, Keyboard, Results, Plan, Music };
+    enum class Page { Home, Maps, Places, Keyboard, Results, Plan, Music, Voice };
+    enum class Voice { Idle, Starting, Listening, Thinking };
     enum class Touch { Down, Move, Up, Cancel };
     enum Button {
         None, NavHome, NavMaps, NavMusic, OpenMusic, Previous, PlayPause, Next,
         ZoomIn, ZoomOut, Recenter, Overview, Mute, WhereTo, EndRoute, OpenMap, Back,
         SearchField, Erase, Space, DoSearch, MoreUp, MoreDown, StartRoute, SwitchPlan,
+        Speak,
         // Each of these counts on from the first.
         Category0,
         Place0 = Category0 + 10,
@@ -66,6 +68,13 @@ public:
     void setMenuAtBottom(bool on); // instead of on the left
     void setMapOnHome(bool on);    // beside the music; or else a large clock and the music
 
+    // The search by voice: what it is doing, its outcome, and how loud the speaker is (0…1).
+    void setVoice(Voice voice);
+    void setVoiceLevel(double level);
+    void setHeard(const QString &soFar);
+    void voiceDone(const QString &text);
+    void voiceFailed(const QString &message);
+
     void paint(QImage *image); // image: video size, Format_RGB32
     void touch(Touch phase, int x, int y);
     bool key(int androidKeycode, bool down); // false: not a key we use
@@ -80,6 +89,9 @@ signals:
     void playPause();
     void next();
     void previous();
+    void voiceStart();
+    void voiceFinish(); // the driver is done speaking
+    void voiceCancel();
 
 private:
     struct Hit
@@ -108,6 +120,9 @@ private:
     void paintHeader(QPainter &p, const QString &title);
     void paintRow(QPainter &p, const QRectF &r, bool pressed, const QColor &dot, const QString &name,
                   const QString &detail, const QString &right);
+    void paintVoice(QPainter &p);
+    void paintMicrophone(QPainter &p, const QPointF &c, qreal size, const QColor &color);
+    void paintSpeak(QPainter &p, const QColor &fill);
     void paintLoupe(QPainter &p, const QPointF &c, const QColor &color);
     void paintLanes(QPainter &p, const QRectF &r, const QVector<RouteStep::Lane> &lanes);
     void paintSpeed(QPainter &p, const QPointF &bottomRight, const NavState &nav);
@@ -156,5 +171,11 @@ private:
     bool m_nearby = false;   // the results are from a category
     int m_firstResult = 0;
     Page m_planFrom = Page::Places;
+    Page m_voiceFrom = Page::Maps;
+    Voice m_voice = Voice::Idle;
+    double m_voiceLevel = 0;
+    QString m_voiceText; // heard so far, or what went wrong
+    bool m_voiceFailed = false;
+    void speakPressed();
     QPointF m_panFrom;
 };

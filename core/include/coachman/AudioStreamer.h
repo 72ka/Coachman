@@ -40,6 +40,7 @@ public:
     void onUnderflow(int64_t nowUs);
     void finish(int64_t nowUs); // the car may have its sound back
     void setDucked(bool on) { m_ducked = on; } // quieter, while directions are spoken
+    void setHeld(bool on) { m_held = on; } // keep the car's sound through a silence, while we listen to the driver
     void onPlayPressed(); // the driver wants music, even if the car took the sound before
 
     bool active() const { return m_active; } // there is something to hear, and it is ours to play
@@ -65,6 +66,7 @@ private:
     size_t m_chunk;
     Bytes m_partial;
     bool m_ducked = false;
+    bool m_held = false;
     float m_gain = 1;
     std::deque<Chunk> m_queue;
 

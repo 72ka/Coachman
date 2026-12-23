@@ -16,6 +16,7 @@
 #include "coachman/PhoneSession.h"
 #include "coachman/Protobuf.h"
 #include "coachman/SpeechPlayer.h"
+#include "coachman/VoiceRecorder.h"
 #include "coachman/Tls.h"
 #include "coachman/WirelessBootstrap.h"
 
@@ -34,6 +35,7 @@
 #include <unistd.h>
 
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -147,6 +149,8 @@ struct Rig
     int64_t now = 0;
     bool playing = false; // the music player
     int pauses = 0, resumes = 0;
+    std::vector<bool> microphone; // the answers to opening it
+    size_t heard = 0;             // bytes from it
     PhoneSession phone;
     FakeHeadUnit hu;
 
@@ -169,6 +173,8 @@ struct Rig
                             streamer->onFocus(state, unsolicited, now);
                     },
                     [this](Sound) { streamer->onUnderflow(now); },
+                    [this](bool open) { microphone.push_back(open); },
+                    [this](const uint8_t *, size_t size) { heard += size; },
                 }),
           hu(options(reject, wait, change),
              [this](const Bytes &b) { link.toPhone.insert(link.toPhone.end(), b.begin(), b.end()); },
@@ -887,6 +893,177 @@ TEST(sound_with_awkward_cars)
         CHECK(none.audio.empty() && none.failure.empty());
         CHECK(none.phone.state() == PhoneSession::State::Streaming && none.phone.canSendVideo());
         CHECK(none.hu.stats().channelsOpened == 2);
+    }
+}
+
+static void putLe16(Bytes &b, int16_t v)
+{
+    b.push_back(uint8_t(v));
+    b.push_back(uint8_t(uint16_t(v) >> 8));
+}
+
+// What a microphone in a driving car hears: noise, and a voice in it from one time to another.
+static Bytes carNoise(double seconds, double from, double to, int noise = 120, int voice = 3000)
+{
+    Bytes out;
+    uint32_t seed = 7;
+    for (int i = 0; i < int(seconds * 16000); ++i) {
+        seed = seed * 1103515245 + 12345;
+        double v = double(int(seed >> 16 & 0x7fff) - 16384) / 16384 * noise;
+        const double t = i / 16000.0;
+        if (t >= from && t < to) // syllables
+            v += voice * std::sin(t * 6.2832 * 180) * std::max(0.0, std::sin(t * 6.2832 * 3));
+        putLe16(out, int16_t(v));
+    }
+    return out;
+}
+
+TEST(voice_recorder_finds_the_end)
+{
+    using State = VoiceRecorder::State;
+    const AudioConfig mono{16000, 16, 1};
+    {
+        VoiceRecorder r(mono);
+        const Bytes pcm = carNoise(8, 1.0, 3.0);
+        for (size_t at = 0; at < pcm.size() && r.state() < State::Done; at += 1001) // odd pieces
+            r.feed(pcm.data() + at, std::min<size_t>(1001, pcm.size() - at));
+        CHECK(r.state() == State::Done);
+        CHECK(r.seconds() > 3.8 && r.seconds() < 4.6);
+        const Bytes wav = r.wav();
+        CHECK(std::string(wav.begin(), wav.begin() + 4) == "RIFF");
+        CHECK(wav.size() == 44 + size_t(r.seconds() * 32000 + 0.5) + 2 * 9600);
+        CHECK(std::equal(pcm.begin(), pcm.begin() + 3000, wav.begin() + 44 + 9600));
+        const size_t before = wav.size();
+        r.feed(pcm.data(), 4000); // over
+        CHECK(r.wav().size() == before);
+    }
+    {
+        VoiceRecorder quiet(mono), bump(mono), silence(mono);
+        const Bytes noise = carNoise(8, 0, 0, 900), door = carNoise(8, 1.0, 1.1), nothing(16000 * 2 * 8, 0);
+        CHECK(quiet.feed(noise.data(), noise.size()) == State::Nothing);
+        CHECK(bump.feed(door.data(), door.size()) == State::Nothing);
+        CHECK(silence.feed(nothing.data(), nothing.size()) == State::Nothing);
+    }
+    {
+        VoiceRecorder loud(mono), soft(mono), chatty(mono); // on a highway; softly, in a quiet car; without end
+        const Bytes a = carNoise(8, 1.0, 3.0, 1500, 9000), b = carNoise(8, 1.0, 3.0, 30, 500), c = carNoise(20, 1.0, 20.0);
+        CHECK(loud.feed(a.data(), a.size()) == State::Done && loud.seconds() < 5);
+        CHECK(soft.feed(b.data(), b.size()) == State::Done && soft.seconds() < 5);
+        CHECK(chatty.feed(c.data(), c.size()) == State::Done && chatty.seconds() < 12.1);
+    }
+    {
+        VoiceRecorder digital(mono); // silence at first, then the car's noise
+        Bytes pcm(16000, 0);
+        const Bytes rest = carNoise(8, 2.0, 4.0, 200, 4000);
+        pcm.insert(pcm.end(), rest.begin(), rest.end());
+        CHECK(digital.feed(pcm.data(), pcm.size()) == State::Done);
+        CHECK(digital.seconds() > 4 && digital.seconds() < 6.5);
+    }
+    {
+        VoiceRecorder stereo(AudioConfig{16000, 16, 2});
+        const Bytes pcm = carNoise(8, 1.0, 3.0);
+        Bytes both;
+        for (size_t i = 0; i + 1 < pcm.size(); i += 2)
+            both.insert(both.end(), {pcm[i], pcm[i + 1], 0, 0});
+        CHECK(stereo.feed(both.data(), both.size()) == State::Done && stereo.seconds() < 4.6);
+        VoiceRecorder told(mono);
+        told.feed(pcm.data(), 16000);
+        CHECK(told.finish() == State::Done);
+        CHECK(VoiceRecorder(mono).finish() == State::Nothing);
+    }
+}
+
+TEST(music_keeps_the_sound_while_we_listen)
+{
+    Rig rig;
+    rig.connect();
+    rig.playing = true;
+    rig.play(1000);
+    CHECK(rig.streamer->active());
+    const size_t asked = rig.hu.stats().focusRequests.size();
+    rig.streamer->setHeld(true);
+    rig.playing = false;
+    rig.play(9000);
+    CHECK(rig.streamer->active());
+    rig.streamer->setHeld(false);
+    rig.playing = true;
+    rig.play(1000);
+    CHECK(rig.streamer->active() && rig.hu.stats().focusRequests.size() == asked); // no more questions
+    rig.playing = false;
+    rig.play(4000);
+    CHECK(!rig.streamer->active() && rig.hu.stats().focusRequests.back() == AudioFocus::Release);
+}
+
+TEST(car_microphone)
+{
+    const auto stream = [](Rig &rig) {
+        rig.phone.start();
+        rig.hu.start();
+        rig.link.pump(rig.phone, rig.hu);
+        CHECK(rig.phone.state() == PhoneSession::State::Streaming);
+    };
+    const Bytes some(640, 1);
+    {
+        Rig rig;
+        stream(rig);
+        CHECK(rig.phone.hasMicrophone());
+        CHECK(rig.hu.stats().channelsOpened == 4); // not before it is wanted
+        for (int i = 1; i <= 2; ++i) {
+            rig.phone.openMicrophone();
+            rig.phone.openMicrophone();
+            rig.link.pump(rig.phone, rig.hu);
+            CHECK(rig.microphone == std::vector<bool>(size_t(i), true));
+            CHECK(rig.hu.stats().microphoneOpen && rig.hu.stats().microphoneOpens == i);
+            CHECK(rig.phone.microphoneConfig().sampleRate == 16000);
+            rig.hu.sendMicrophone(some);
+            rig.hu.sendMicrophone(some);
+            rig.link.pump(rig.phone, rig.hu);
+            CHECK(rig.heard == size_t(i) * 1280 && rig.hu.stats().microphoneAcks == 2 * i + (i - 1));
+            rig.phone.closeMicrophone();
+            rig.hu.sendMicrophone(some); // on its way already
+            rig.link.pump(rig.phone, rig.hu);
+            CHECK(!rig.hu.stats().microphoneOpen && rig.heard == size_t(i) * 1280);
+        }
+        CHECK((rig.hu.stats().voiceSessions == std::vector<int>{1, 2, 1, 2}));
+        CHECK(rig.hu.stats().channelsOpened == 5 && rig.hu.stats().error.empty() && rig.failure.empty());
+        CHECK(rig.phone.canSendVideo());
+    }
+    {
+        Rig none(1 << 20, false, false, [](FakeHeadUnit::Options &o) { o.offersMicrophone = false; });
+        stream(none);
+        CHECK(!none.phone.hasMicrophone());
+        none.phone.openMicrophone();
+        CHECK(none.microphone == std::vector<bool>{false});
+    }
+    {
+        Rig no(1 << 20, false, false, [](FakeHeadUnit::Options &o) { o.refusesMicrophone = true; });
+        stream(no);
+        no.phone.openMicrophone();
+        no.link.pump(no.phone, no.hu);
+        CHECK(no.microphone == std::vector<bool>{false} && !no.phone.hasMicrophone());
+        CHECK(no.phone.state() == PhoneSession::State::Streaming);
+    }
+    {
+        Rig mute(1 << 20, false, false, [](FakeHeadUnit::Options &o) { o.answersMicrophoneSetup = false; });
+        stream(mute);
+        mute.phone.openMicrophone();
+        mute.link.pump(mute.phone, mute.hu);
+        CHECK(mute.microphone.empty());
+        mute.phone.tick(1);
+        mute.phone.tick(2);
+        mute.link.pump(mute.phone, mute.hu);
+        CHECK(mute.microphone == std::vector<bool>{true});
+    }
+    {
+        Rig quick; // closed before the car had opened it
+        stream(quick);
+        quick.phone.openMicrophone();
+        quick.phone.closeMicrophone();
+        quick.link.pump(quick.phone, quick.hu);
+        CHECK(quick.microphone.empty() && quick.hu.stats().microphoneOpens == 0);
+        quick.phone.openMicrophone();
+        quick.link.pump(quick.phone, quick.hu);
+        CHECK(quick.microphone == std::vector<bool>{true});
     }
 }
 
