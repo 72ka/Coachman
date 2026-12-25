@@ -51,6 +51,7 @@ struct PlanState
     bool canSwitch = false; // between a stop and a new destination
     QString place, detail;
     QString message;        // instead of the options
+    QString trafficStatus;  // "Checking traffic…" while asking Google, empty once done/failed
     QVector<Option> options;
     int chosen = 0;
 };
@@ -196,6 +197,7 @@ private:
     GoogleTraffic *m_traffic = nullptr;
     double m_trafficFactor = 1.0; // multiplies the free-flow time to the live one, when known
     double m_planFactor = 1.0;    // same, for the routes shown to choose from before a drive
+    bool m_planTrafficBusy = false; // a traffic request for the plan is in flight
     bool m_routing = false;
     qint64 m_lastRouteMs = 0;
     QString m_message;

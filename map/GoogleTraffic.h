@@ -64,12 +64,19 @@ private:
     };
 
     static Calibration defaults();
-    void warm(const std::function<void()> &then);
-    QNetworkReply *get(const QString &url, bool navigation);
-    double parse(const QByteArray &body, QVector<Jam> &jams) const; // factor; 0 = unusable, 1 = no live traffic
+    // A brand-new manager with its own cookie jar, seeded with a consent cookie. Each
+    // traffic request gets a fresh one and warms it before asking: Google is happy to
+    // answer a first page view but tends to refuse the follow-ups of a reused session,
+    // so we start every request from scratch (a trick from earlier Maps-scraping work).
+    QNetworkAccessManager *newGoogleSession();
+    void warm(QNetworkAccessManager *net, const std::function<void()> &then);
+    QNetworkReply *get(QNetworkAccessManager *net, const QString &url, bool navigation);
+    // factor; 0 = unusable, 1 = no live traffic. Reports the raw free-flow / in-traffic
+    // seconds through the out-params when given, so the delay can be sanity-checked.
+    double parse(const QByteArray &body, QVector<Jam> &jams,
+                 double *typicalSec = nullptr, double *trafficSec = nullptr) const;
 
-    QNetworkAccessManager *m_net; // our own, so the Google session cookies stay here
+    QNetworkAccessManager *m_net; // for fetching Vela's calibration.json (not Google)
     Calibration m_cal;
-    bool m_warmed = false;
     int m_request = 0;
 };

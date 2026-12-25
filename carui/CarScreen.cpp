@@ -1238,6 +1238,15 @@ void CarScreen::paintPlan(QImage *image)
         box(p, other, pressing(SwitchPlan) ? kPressed : kCard, other.height() / 2);
         paintText(p, other, plan.asStop ? tr("Go here instead") : tr("Add as a stop"), 23, kText, true, Qt::AlignCenter);
     }
+    if (!plan.trafficStatus.isEmpty()) { // small toast over the map while we ask Google
+        const QRectF pill(area.right() - u(292), area.top() + u(28), u(276), u(40));
+        box(p, pill, kCard, pill.height() / 2);
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor(0xe8, 0x82, 0x0c)); // amber dot: working
+        p.drawEllipse(QPointF(pill.left() + u(24), pill.center().y()), u(7), u(7));
+        paintText(p, QRectF(pill.left() + u(42), pill.top(), pill.width() - u(52), pill.height()),
+                  plan.trafficStatus, 19, kText, false, Qt::AlignLeft | Qt::AlignVCenter);
+    }
 }
 
 void CarScreen::paintHeader(QPainter &p, const QString &title)

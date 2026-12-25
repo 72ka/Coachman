@@ -55,15 +55,21 @@ GoogleTraffic::Calibration GoogleTraffic::defaults()
 GoogleTraffic::GoogleTraffic(QObject *parent)
     : QObject(parent), m_net(new QNetworkAccessManager(this)), m_cal(defaults())
 {
+}
+
+QNetworkAccessManager *GoogleTraffic::newGoogleSession()
+{
+    auto *net = new QNetworkAccessManager(this);
     // Seed a consent cookie so a logged-out request is less likely to hit the EU
     // consent wall. Best effort; the warm GET may set the real cookies anyway.
     QNetworkCookie consent("CONSENT", "YES+");
     consent.setDomain(QStringLiteral(".google.com"));
     consent.setPath(QStringLiteral("/"));
-    m_net->cookieJar()->insertCookie(consent);
+    net->cookieJar()->insertCookie(consent);
+    return net;
 }
 
-QNetworkReply *GoogleTraffic::get(const QString &url, bool navigation)
+QNetworkReply *GoogleTraffic::get(QNetworkAccessManager *net, const QString &url, bool navigation)
 {
     QNetworkRequest req((QUrl(url)));
     req.setRawHeader("User-Agent", m_cal.userAgent.toUtf8());
@@ -83,18 +89,17 @@ QNetworkReply *GoogleTraffic::get(const QString &url, bool navigation)
         req.setRawHeader("Sec-Fetch-Site", "same-origin");
         req.setRawHeader("Referer", kMapsReferer);
     }
-    QNetworkReply *reply = m_net->get(req);
+    QNetworkReply *reply = net->get(req);
     QTimer::singleShot(20000, reply, &QNetworkReply::abort);
     return reply;
 }
 
-void GoogleTraffic::warm(const std::function<void()> &then)
+void GoogleTraffic::warm(QNetworkAccessManager *net, const std::function<void()> &then)
 {
-    QNetworkReply *reply = get(m_cal.sessionWarmUrl, true);
-    connect(reply, &QNetworkReply::finished, this, [this, reply, then] {
+    QNetworkReply *reply = get(net, m_cal.sessionWarmUrl, true);
+    connect(reply, &QNetworkReply::finished, this, [reply, then] {
         reply->deleteLater();
-        m_warmed = true; // even on error: we tried, the cookies we have are what we have
-        then();
+        then(); // even on error: we tried, the cookies we have are what we have
     });
 }
 
@@ -106,9 +111,12 @@ void GoogleTraffic::factorFor(const LatLon &origin, const LatLon &dest,
         return;
     }
     const int id = ++m_request;
-    auto ask = [this, origin, dest, id, done] {
-        if (id != m_request)
-            return; // superseded
+    QNetworkAccessManager *net = newGoogleSession(); // a fresh session for this one request
+    auto ask = [this, net, origin, dest, id, done] {
+        if (id != m_request) {
+            net->deleteLater();
+            return; // superseded by a newer call
+        }
         QString pb = m_cal.directionsPb;
         pb.replace(QStringLiteral("{OLAT}"), QString::number(origin.lat, 'f', 7));
         pb.replace(QStringLiteral("{OLNG}"), QString::number(origin.lon, 'f', 7));
@@ -117,9 +125,10 @@ void GoogleTraffic::factorFor(const LatLon &origin, const LatLon &dest,
         pb.replace(QStringLiteral("{MODE}"), QStringLiteral("0")); // drive
         const QString url = m_cal.directionsEndpoint + QStringLiteral("&pb=")
             + QString::fromLatin1(QUrl::toPercentEncoding(pb));
-        QNetworkReply *reply = get(url, false);
-        connect(reply, &QNetworkReply::finished, this, [this, reply, id, done] {
+        QNetworkReply *reply = get(net, url, false);
+        connect(reply, &QNetworkReply::finished, this, [this, net, reply, id, done] {
             reply->deleteLater();
+            net->deleteLater(); // done with this session, whatever happened
             if (id != m_request)
                 return;
             const QByteArray body = reply->readAll();
@@ -129,25 +138,29 @@ void GoogleTraffic::factorFor(const LatLon &origin, const LatLon &dest,
                 return;
             }
             QVector<Jam> jams;
-            const double factor = parse(body, jams);
+            double typical = 0, traffic = 0;
+            const double factor = parse(body, jams, &typical, &traffic);
             if (factor <= 0) {
                 // Likely a consent page or a changed format: log a short head to calibrate.
                 emit logLine(QStringLiteral("Traffic: could not read Google's answer (%1 bytes): %2")
                                  .arg(body.size())
                                  .arg(QString::fromUtf8(body.left(160)).simplified()));
             } else {
-                emit logLine(QStringLiteral("Traffic: factor %1, %2 jams").arg(factor, 0, 'f', 2).arg(jams.size()));
+                // Raw seconds too, so an implausible factor is easy to spot in the log.
+                emit logLine(QStringLiteral("Traffic: factor %1 (free-flow %2 s, in-traffic %3 s), %4 jams")
+                                 .arg(factor, 0, 'f', 2)
+                                 .arg(qRound(typical))
+                                 .arg(qRound(traffic))
+                                 .arg(jams.size()));
             }
             done(factor, jams);
         });
     };
-    if (m_warmed)
-        ask();
-    else
-        warm(ask);
+    warm(net, ask); // always warm first: a fresh session has no Google cookies yet
 }
 
-double GoogleTraffic::parse(const QByteArray &body, QVector<Jam> &jams) const
+double GoogleTraffic::parse(const QByteArray &body, QVector<Jam> &jams,
+                            double *typicalSec, double *trafficSec) const
 {
     int i = 0; // the reply starts with )]}' then the JSON
     while (i < body.size() && body.at(i) != '[' && body.at(i) != '{')
@@ -160,6 +173,8 @@ double GoogleTraffic::parse(const QByteArray &body, QVector<Jam> &jams) const
     const double typical = at(at(summary, 3), 0).toDouble(-1); // [3][0], free-flow seconds
     if (typical <= 0)
         return 0;
+    if (typicalSec)
+        *typicalSec = typical;
     // Congested stretches: route[3][5][0], each [level, startMetres, lengthMetres].
     for (const QJsonValue &s : at(at(at(route, 3), 5), 0).toArray()) {
         const int level = at(s, 0).toInt(0);
@@ -170,6 +185,8 @@ double GoogleTraffic::parse(const QByteArray &body, QVector<Jam> &jams) const
     const double traffic = at(at(at(summary, 10), 0), 0).toDouble(-1); // [10][0][0], in-traffic seconds
     if (traffic <= 0)
         return 1.0; // Google gave no live figure (e.g. off-peak): leave the time unchanged
+    if (trafficSec)
+        *trafficSec = traffic;
     return qBound(0.5, traffic / typical, 4.0);
 }
 

@@ -818,6 +818,10 @@
         <source>Hotel</source>
         <translation>Hotel</translation>
     </message>
+    <message>
+        <source>Checking traffic…</source>
+        <translation>Sprawdzanie ruchu…</translation>
+    </message>
 </context>
 <context>
     <name>Route</name>

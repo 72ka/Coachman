@@ -526,16 +526,19 @@ void Navigator::usePlan(const QByteArray &osrm)
     m_planMessage = m_plans.isEmpty() ? error : QString();
     m_planChosen = 0;
     m_planFactor = 1.0; // a fresh set of routes: no traffic delay until Google answers
+    // Ask Google how much the current traffic adds, to show a delay on each route.
+    m_planTrafficBusy = m_traffic && traffic() && !m_planAsStop && !m_plans.isEmpty();
     m_map.setChoices(m_plans, 0);
     emit planChanged();
-    // Ask Google how much the current traffic adds, to show a delay on each route.
-    if (m_traffic && traffic() && !m_planAsStop && !m_plans.isEmpty()) {
+    if (m_planTrafficBusy) {
         const LatLon dest = placeAt(m_planPlace);
         const int id = m_planRequest;
         m_traffic->factorFor(m_pos, dest, [this, id](double factor, const QVector<GoogleTraffic::Jam> &) {
-            if (id != m_planRequest || factor <= 0)
-                return;
-            m_planFactor = factor;
+            if (id != m_planRequest)
+                return; // a newer plan took over; leave its status alone
+            m_planTrafficBusy = false; // answered or failed: the "checking" note goes away
+            if (factor > 0)
+                m_planFactor = factor;
             emit planChanged();
         });
     }
@@ -551,6 +554,8 @@ PlanState Navigator::plan() const
     s.detail = m_planPlace.value(QStringLiteral("detail")).toString();
     s.message = m_planMessage;
     s.chosen = m_planChosen;
+    if (m_planTrafficBusy)
+        s.trafficStatus = tr("Checking traffic…");
     for (const Route &r : m_plans) {
         PlanState::Option o;
         o.minutes = minutesText(r.seconds);
