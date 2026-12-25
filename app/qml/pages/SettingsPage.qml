@@ -186,6 +186,14 @@ Page {
                 automaticCheck: false
                 onClicked: navigator.voice = !navigator.voice
             }
+            TextSwitch {
+                text: qsTr("Say street names")
+                description: qsTr("Off: speak only the turn (“Turn left”), not the road it leads onto.")
+                visible: navigator.voice
+                checked: navigator.sayStreets
+                automaticCheck: false
+                onClicked: navigator.sayStreets = !navigator.sayStreets
+            }
             BackgroundItem {
                 height: Theme.itemSizeSmall
                 Label {

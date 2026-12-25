@@ -212,7 +212,7 @@ void Navigator::applyFix(const LatLon &pos, double accuracy, double course, doub
             m_follower.route().stops.removeFirst();
         }
         if (m_follower.onRoute() && !m_follower.arrived())
-            say(m_guidance.update(m_follower, speed, usesMiles()));
+            say(m_guidance.update(m_follower, speed, usesMiles(), sayStreets()));
         requestLimits();
     }
 
@@ -691,6 +691,18 @@ void Navigator::setTraffic(bool on)
         askTraffic(); // apply it to the trip we are on
     }
 }
+bool Navigator::sayStreets() const
+{
+    return m_settings->value(QStringLiteral("map/sayStreets"), true).toBool();
+}
+void Navigator::setSayStreets(bool on)
+{
+    if (on == sayStreets())
+        return;
+    m_settings->setValue(QStringLiteral("map/sayStreets"), on);
+    emit changed();
+}
+
 bool Navigator::routeChoice() const
 {
     return m_settings->value(QStringLiteral("map/routeChoice"), true).toBool();

@@ -75,14 +75,14 @@ QString Guidance::spokenRoad(const QString &road)
 }
 
 namespace {
-QString spoken(const RouteStep &s, const QString &destination)
+QString spoken(const RouteStep &s, const QString &destination, bool sayStreets)
 {
     if (s.turn == RouteStep::Turn::Arrive)
         return s.stop ? tr("arrive at your stop")
                       : destination.isEmpty() ? tr("arrive at your destination")
                                               : tr("arrive at %1").arg(Guidance::spokenRoad(destination));
-    QString text = s.text;
-    if (!s.road.isEmpty())
+    QString text = sayStreets ? s.text : s.textPlain;
+    if (sayStreets && !s.road.isEmpty())
         text.replace(s.road, Guidance::spokenRoad(s.road));
     return text.left(1).toLower() + text.mid(1);
 }
@@ -117,7 +117,7 @@ void Guidance::start(const QString &destination, bool rerouted)
     m_said = 0;
 }
 
-QString Guidance::update(const RouteFollower &f, double speed, bool miles)
+QString Guidance::update(const RouteFollower &f, double speed, bool miles, bool sayStreets)
 {
     const RouteStep *step = f.next();
     if (!step)
@@ -130,18 +130,19 @@ QString Guidance::update(const RouteFollower &f, double speed, bool miles)
         if (first && m_greet) {
             m_greet = false;
             const QString dist = spokenDistance(left, miles);
-            const QString what = spoken(*step, m_destination);
+            const QString what = spoken(*step, m_destination, sayStreets);
+            const QString whatCap = what.left(1).toUpper() + what.mid(1);
             if (m_destination.isEmpty()) {
                 if (left > 150)
                     return tr("Starting route. In %1, %2.").arg(dist, what);
                 m_said = 3;
-                return tr("Starting route. %1.").arg(step->text);
+                return tr("Starting route. %1.").arg(whatCap);
             }
             const QString dest = spokenRoad(m_destination);
             if (left > 150)
                 return tr("Starting route to %1. In %2, %3.").arg(dest, dist, what);
             m_said = 3;
-            return tr("Starting route to %1. %2.").arg(dest, step->text);
+            return tr("Starting route to %1. %2.").arg(dest, whatCap);
         }
         if (!first && left > 2500)
             return tr("Continue for %1.").arg(spokenDistance(left, miles));
@@ -158,7 +159,7 @@ QString Guidance::update(const RouteFollower &f, double speed, bool miles)
     if (stage == 3 && step->turn == RouteStep::Turn::Arrive && !step->stop)
         return QString(); // "You have arrived" follows
 
-    const QString what = spoken(*step, m_destination);
+    const QString what = spoken(*step, m_destination, sayStreets);
     QString text;
     if (stage == 3)
         text = what.left(1).toUpper() + what.mid(1);
@@ -166,6 +167,6 @@ QString Guidance::update(const RouteFollower &f, double speed, bool miles)
         text = tr("In %1, %2%3").arg(spokenDistance(left, miles), stage == 2 ? lanes(*step) : QString(), what);
     const RouteStep *after = f.next(1);
     if (stage >= 2 && after && after->start - step->start < qMax(120.0, speed * 9))
-        text += tr(", then %1").arg(spoken(*after, m_destination));
+        text += tr(", then %1").arg(spoken(*after, m_destination, sayStreets));
     return text + QLatin1Char('.');
 }

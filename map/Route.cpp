@@ -74,7 +74,8 @@ Turn turnOf(const QString &type, const QString &modifier)
     return modifier == QLatin1String("right") ? Turn::Right : Turn::Straight;
 }
 
-QString describe(const RouteStep &s, const QString &towards)
+// The manoeuvre alone, with no road name ("Turn left").
+QString maneuverText(const RouteStep &s)
 {
     QString text;
     switch (s.turn) {
@@ -99,6 +100,15 @@ QString describe(const RouteStep &s, const QString &towards)
     }
     if (!s.exitName.isEmpty())
         text = tr("Take exit %1").arg(s.exitName);
+    return text;
+}
+
+// The manoeuvre with the road it leads onto, or towards a destination.
+QString describe(const RouteStep &s, const QString &towards)
+{
+    const QString text = maneuverText(s);
+    if (s.turn == Turn::Arrive)
+        return text;
     if (!s.road.isEmpty())
         return tr("%1 onto %2").arg(text, s.road);
     return towards.isEmpty() ? text : tr("%1 towards %2").arg(text, towards);
@@ -192,6 +202,7 @@ static Route routeFromOsrm(const QJsonObject &route)
                                        || type == QLatin1String("notification") || type == QLatin1String("continue")));
             if (quiet && !r.steps.isEmpty())
                 continue;
+            s.textPlain = maneuverText(s);
             s.text = describe(s, o.value(QStringLiteral("destinations")).toString().section(QLatin1Char(','), 0, 0));
             r.steps.append(s);
         }

@@ -307,6 +307,14 @@
         <translation>Bietet vor der Fahrt am Autobildschirm mehrere Routen zur Auswahl. Aus: startet sofort die schnellste.</translation>
     </message>
     <message>
+        <source>Say street names</source>
+        <translation>Straßennamen ansagen</translation>
+    </message>
+    <message>
+        <source>Off: speak only the turn (“Turn left”), not the road it leads onto.</source>
+        <translation>Aus: nur das Manöver ansagen („Links abbiegen“), nicht die Straße, auf die es führt.</translation>
+    </message>
+    <message>
         <source>Voices</source>
         <translation>Stimmen</translation>
     </message>

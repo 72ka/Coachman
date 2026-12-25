@@ -28,6 +28,7 @@ struct RouteStep
     QString exitName; // of a motorway: "12B"
     QString road;     // to follow after the turn
     QString text;     // "Turn left onto Main Street"
+    QString textPlain; // the manoeuvre without the road: "Turn left" (for not speaking street names)
     QVector<Lane> lanes; // from left to right; empty if not known or all are good
     double start = 0; // metres from the start of the route
     bool stop = false; // Arrive: at a stop on the way, not at the end

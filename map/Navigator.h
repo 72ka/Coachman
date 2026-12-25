@@ -63,6 +63,7 @@ class Navigator : public QObject
     Q_PROPERTY(QString destination READ destination NOTIFY changed)
     Q_PROPERTY(bool demo READ demo WRITE setDemo NOTIFY changed)
     Q_PROPERTY(bool voice READ voice WRITE setVoice NOTIFY changed) // spoken directions
+    Q_PROPERTY(bool sayStreets READ sayStreets WRITE setSayStreets NOTIFY changed) // speak road names
     Q_PROPERTY(int colours READ colours WRITE setColours NOTIFY changed) // 0: by the sun, 1: day, 2: night
     Q_PROPERTY(bool avoidTolls READ avoidTolls WRITE setAvoidTolls NOTIFY changed)
     Q_PROPERTY(bool traffic READ traffic WRITE setTraffic NOTIFY changed) // live traffic from Google (experimental)
@@ -84,6 +85,8 @@ public:
     void setDemo(bool on);
     bool voice() const;
     void setVoice(bool on);
+    bool sayStreets() const;
+    void setSayStreets(bool on);
     int colours() const;
     void setColours(int mode);
     bool avoidTolls() const;

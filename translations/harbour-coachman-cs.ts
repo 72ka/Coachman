@@ -307,6 +307,14 @@
         <translation>Před jízdou nabídne na obrazovce auta několik tras k výběru. Vypnuto: rovnou spustí nejrychlejší.</translation>
     </message>
     <message>
+        <source>Say street names</source>
+        <translation>Říkat názvy ulic</translation>
+    </message>
+    <message>
+        <source>Off: speak only the turn (“Turn left”), not the road it leads onto.</source>
+        <translation>Vypnuto: říká jen manévr („Odbočte vlevo“), ne ulici, na kterou vede.</translation>
+    </message>
+    <message>
         <source>Voices</source>
         <translation>Hlasy</translation>
     </message>

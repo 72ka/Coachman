@@ -307,6 +307,14 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Say street names</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Off: speak only the turn (“Turn left”), not the road it leads onto.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Voices</source>
         <translation type="unfinished"></translation>
     </message>
