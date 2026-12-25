@@ -202,6 +202,13 @@ Page {
                     MenuItem { text: qsTr("Always dark"); onClicked: navigator.colours = 2 }
                 }
             }
+            TextSwitch {
+                text: qsTr("Avoid toll roads")
+                description: qsTr("Routes around toll sections where possible. Not every road server honours this; then it routes normally.")
+                checked: navigator.avoidTolls
+                automaticCheck: false
+                onClicked: navigator.avoidTolls = !navigator.avoidTolls
+            }
 
             SectionHeader { text: qsTr("Last head unit") }
             DetailItem {

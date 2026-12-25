@@ -246,6 +246,7 @@ void Navigator::go(const QVariantMap &place)
     stop();
     m_destination = place;
     m_wantRoute = true;
+    m_excludeDropped = false; // try the toll choice afresh for this trip
     remember(place);
 
     if (m_map.hasFix())
@@ -281,6 +282,8 @@ QUrl Navigator::routeUrl(const QVector<LatLon> &points, int alternatives) const
     q.addQueryItem(QStringLiteral("steps"), QStringLiteral("true"));
     if (alternatives > 0)
         q.addQueryItem(QStringLiteral("alternatives"), QString::number(alternatives));
+    if (avoidTolls() && !m_excludeDropped) // OSRM car profile: toll is excludable
+        q.addQueryItem(QStringLiteral("exclude"), QStringLiteral("toll"));
     if (m_speed > 3 && m_course >= 0) // go on the way we are going
         q.addQueryItem(QStringLiteral("bearings"), QStringLiteral("%1,60").arg(qRound(m_course) % 360)
                                                        + QString(points.size() - 1, QLatin1Char(';')));
@@ -331,6 +334,12 @@ void Navigator::useRoute(const QByteArray &osrm)
     QString error;
     const Route route = Route::fromOsrm(osrm, &error);
     if (route.isEmpty()) {
+        if (avoidTolls() && !m_excludeDropped) { // the server would not avoid tolls; route normally
+            m_excludeDropped = true;
+            emit logLine(QStringLiteral("Map: the route server would not avoid tolls; routing normally"));
+            requestRoute();
+            return;
+        }
         if (!m_follower.active())
             setMessage(error);
         return;
@@ -593,6 +602,20 @@ void Navigator::setColours(int mode)
     m_settings->setValue(QStringLiteral("map/colours"), mode);
     updateColours();
     emit changed();
+}
+bool Navigator::avoidTolls() const
+{
+    return m_settings->value(QStringLiteral("map/avoidTolls"), false).toBool();
+}
+void Navigator::setAvoidTolls(bool on)
+{
+    if (on == avoidTolls())
+        return;
+    m_settings->setValue(QStringLiteral("map/avoidTolls"), on);
+    m_excludeDropped = false; // give the new choice a fresh try
+    emit changed();
+    if (navigating() && !m_destination.isEmpty())
+        requestRoute(); // recompute the current route with the new choice
 }
 
 void Navigator::updateColours()

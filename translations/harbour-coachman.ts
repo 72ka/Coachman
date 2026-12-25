@@ -282,6 +282,14 @@
         <source>none yet</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Avoid toll roads</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Routes around toll sections where possible. Not every road server honours this; then it routes normally.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>CarPickerPage</name>

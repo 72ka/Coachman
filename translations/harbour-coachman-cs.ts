@@ -282,6 +282,14 @@
         <source>none yet</source>
         <translation>zatím žádný</translation>
     </message>
+    <message>
+        <source>Avoid toll roads</source>
+        <translation>Vyhýbat se placeným úsekům</translation>
+    </message>
+    <message>
+        <source>Routes around toll sections where possible. Not every road server honours this; then it routes normally.</source>
+        <translation>Když to jde, vede trasu mimo placené úseky. Ne každý server tras to respektuje; pak jede normálně.</translation>
+    </message>
 </context>
 <context>
     <name>CarPickerPage</name>
