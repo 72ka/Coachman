@@ -411,4 +411,337 @@
         <translation type="unfinished"></translation>
     </message>
 </context>
+<context>
+    <name>CarScreen</name>
+    <message>
+        <source>Nearby</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Add as a stop</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Add stop</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Along the route</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Choose a song on the phone</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Go here instead</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Home</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Listening…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Maps</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Music</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No map in this version</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No music yet</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Nothing understood</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>One moment…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Opening…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Place or address</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Places you go to appear here</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Press play to open it</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search for a stop</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Searching…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Set home on the phone's Maps page first</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Set work on the phone's Maps page first</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Start it on the phone</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Tap the microphone and say it instead</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Tap the microphone to try again</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The keyboard waits until the car stands still</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Then: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Thinking…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Waiting for GPS</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Where to?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Work</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>delete</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>mph</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>space</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>via %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>“Gas station”, “take me home” or a name and town</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>Navigator</name>
+    <message>
+        <source>%1 ft</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 h %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 km</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 m</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 mi</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 min</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>+%1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Finding a route…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Finding routes…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No connection to the route server</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No connection. Trying again…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No detour</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Nothing found</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Nothing found along the route</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Press search when the name is complete</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search cannot be reached</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Waiting for GPS</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>You have arrived</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>You have arrived at %1.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>km/h</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>mph</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>Route</name>
+    <message>
+        <source>%1 onto %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 towards %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Arrive at your destination</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Arrive at your stop</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>At the roundabout, take exit %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Bear left</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Bear right</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Enter the roundabout</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Keep left</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Keep right</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Make a U-turn</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Merge</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No route found</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Sharp left</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Sharp right</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Take exit %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Take the ramp on the left</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Take the ramp on the right</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Turn left</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Turn right</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
 </TS>

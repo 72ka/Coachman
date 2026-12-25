@@ -411,4 +411,337 @@
         <translation>Sama projede trasu, s hlasem, zatímco stojíš.</translation>
     </message>
 </context>
+<context>
+    <name>CarScreen</name>
+    <message>
+        <source>Nearby</source>
+        <translation>V okolí</translation>
+    </message>
+    <message>
+        <source>Add as a stop</source>
+        <translation>Přidat jako zastávku</translation>
+    </message>
+    <message>
+        <source>Add stop</source>
+        <translation>Přidat zastávku</translation>
+    </message>
+    <message>
+        <source>Along the route</source>
+        <translation>Po trase</translation>
+    </message>
+    <message>
+        <source>Choose a song on the phone</source>
+        <translation>Vyber skladbu v telefonu</translation>
+    </message>
+    <message>
+        <source>Go here instead</source>
+        <translation>Jet sem místo toho</translation>
+    </message>
+    <message>
+        <source>Home</source>
+        <translation>Domů</translation>
+    </message>
+    <message>
+        <source>Listening…</source>
+        <translation>Poslouchám…</translation>
+    </message>
+    <message>
+        <source>Maps</source>
+        <translation>Mapy</translation>
+    </message>
+    <message>
+        <source>Music</source>
+        <translation>Hudba</translation>
+    </message>
+    <message>
+        <source>No map in this version</source>
+        <translation>V této verzi není mapa</translation>
+    </message>
+    <message>
+        <source>No music yet</source>
+        <translation>Zatím žádná hudba</translation>
+    </message>
+    <message>
+        <source>Nothing understood</source>
+        <translation>Nerozuměl jsem</translation>
+    </message>
+    <message>
+        <source>One moment…</source>
+        <translation>Okamžik…</translation>
+    </message>
+    <message>
+        <source>Opening…</source>
+        <translation>Otevírám…</translation>
+    </message>
+    <message>
+        <source>Place or address</source>
+        <translation>Místo nebo adresa</translation>
+    </message>
+    <message>
+        <source>Places you go to appear here</source>
+        <translation>Místa, kam jezdíš, se objeví tady</translation>
+    </message>
+    <message>
+        <source>Press play to open it</source>
+        <translation>Stiskni přehrát pro otevření</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <translation>Hledat</translation>
+    </message>
+    <message>
+        <source>Search for a stop</source>
+        <translation>Hledat zastávku</translation>
+    </message>
+    <message>
+        <source>Searching…</source>
+        <translation>Hledám…</translation>
+    </message>
+    <message>
+        <source>Set home on the phone's Maps page first</source>
+        <translation>Nejdřív nastav Domů na stránce Mapy v telefonu</translation>
+    </message>
+    <message>
+        <source>Set work on the phone's Maps page first</source>
+        <translation>Nejdřív nastav Práci na stránce Mapy v telefonu</translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation>Start</translation>
+    </message>
+    <message>
+        <source>Start it on the phone</source>
+        <translation>Spusť to v telefonu</translation>
+    </message>
+    <message>
+        <source>Tap the microphone and say it instead</source>
+        <translation>Klepni na mikrofon a řekni to</translation>
+    </message>
+    <message>
+        <source>Tap the microphone to try again</source>
+        <translation>Klepni na mikrofon a zkus to znovu</translation>
+    </message>
+    <message>
+        <source>The keyboard waits until the car stands still</source>
+        <translation>Klávesnice počká, až auto zastaví</translation>
+    </message>
+    <message>
+        <source>Then: %1</source>
+        <translation>Pak: %1</translation>
+    </message>
+    <message>
+        <source>Thinking…</source>
+        <translation>Přemýšlím…</translation>
+    </message>
+    <message>
+        <source>Waiting for GPS</source>
+        <translation>Čekání na GPS</translation>
+    </message>
+    <message>
+        <source>Where to?</source>
+        <translation>Kam jedeme?</translation>
+    </message>
+    <message>
+        <source>Work</source>
+        <translation>Práce</translation>
+    </message>
+    <message>
+        <source>delete</source>
+        <translation>smazat</translation>
+    </message>
+    <message>
+        <source>mph</source>
+        <translation>mph</translation>
+    </message>
+    <message>
+        <source>space</source>
+        <translation>mezera</translation>
+    </message>
+    <message>
+        <source>via %1</source>
+        <translation>přes %1</translation>
+    </message>
+    <message>
+        <source>“Gas station”, “take me home” or a name and town</source>
+        <translation>„Benzinka“, „jeď domů“ nebo název a město</translation>
+    </message>
+</context>
+<context>
+    <name>Navigator</name>
+    <message>
+        <source>%1 ft</source>
+        <translation>%1 ft</translation>
+    </message>
+    <message>
+        <source>%1 h %2</source>
+        <translation>%1 h %2</translation>
+    </message>
+    <message>
+        <source>%1 km</source>
+        <translation>%1 km</translation>
+    </message>
+    <message>
+        <source>%1 m</source>
+        <translation>%1 m</translation>
+    </message>
+    <message>
+        <source>%1 mi</source>
+        <translation>%1 mi</translation>
+    </message>
+    <message>
+        <source>%1 min</source>
+        <translation>%1 min</translation>
+    </message>
+    <message>
+        <source>+%1</source>
+        <translation>+%1</translation>
+    </message>
+    <message>
+        <source>Finding a route…</source>
+        <translation>Hledám trasu…</translation>
+    </message>
+    <message>
+        <source>Finding routes…</source>
+        <translation>Hledám trasy…</translation>
+    </message>
+    <message>
+        <source>No connection to the route server</source>
+        <translation>Žádné spojení se serverem tras</translation>
+    </message>
+    <message>
+        <source>No connection. Trying again…</source>
+        <translation>Žádné spojení. Zkouším znovu…</translation>
+    </message>
+    <message>
+        <source>No detour</source>
+        <translation>Žádná objížďka</translation>
+    </message>
+    <message>
+        <source>Nothing found</source>
+        <translation>Nic nenalezeno</translation>
+    </message>
+    <message>
+        <source>Nothing found along the route</source>
+        <translation>Po trase nic nenalezeno</translation>
+    </message>
+    <message>
+        <source>Press search when the name is complete</source>
+        <translation>Až bude název hotový, stiskni hledat</translation>
+    </message>
+    <message>
+        <source>Search cannot be reached</source>
+        <translation>Hledání není dostupné</translation>
+    </message>
+    <message>
+        <source>Waiting for GPS</source>
+        <translation>Čekání na GPS</translation>
+    </message>
+    <message>
+        <source>You have arrived</source>
+        <translation>Dorazili jste</translation>
+    </message>
+    <message>
+        <source>You have arrived at %1.</source>
+        <translation>Dorazili jste do %1.</translation>
+    </message>
+    <message>
+        <source>km/h</source>
+        <translation>km/h</translation>
+    </message>
+    <message>
+        <source>mph</source>
+        <translation>mph</translation>
+    </message>
+</context>
+<context>
+    <name>Route</name>
+    <message>
+        <source>%1 onto %2</source>
+        <translation>%1 na %2</translation>
+    </message>
+    <message>
+        <source>%1 towards %2</source>
+        <translation>%1 směr %2</translation>
+    </message>
+    <message>
+        <source>Arrive at your destination</source>
+        <translation>Jste v cíli</translation>
+    </message>
+    <message>
+        <source>Arrive at your stop</source>
+        <translation>Jste u zastávky</translation>
+    </message>
+    <message>
+        <source>At the roundabout, take exit %1</source>
+        <translation>Na kruhovém objezdu %1. výjezd</translation>
+    </message>
+    <message>
+        <source>Bear left</source>
+        <translation>Mírně vlevo</translation>
+    </message>
+    <message>
+        <source>Bear right</source>
+        <translation>Mírně vpravo</translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <translation>Pokračujte</translation>
+    </message>
+    <message>
+        <source>Enter the roundabout</source>
+        <translation>Najeďte na kruhový objezd</translation>
+    </message>
+    <message>
+        <source>Keep left</source>
+        <translation>Držte se vlevo</translation>
+    </message>
+    <message>
+        <source>Keep right</source>
+        <translation>Držte se vpravo</translation>
+    </message>
+    <message>
+        <source>Make a U-turn</source>
+        <translation>Otočte se do protisměru</translation>
+    </message>
+    <message>
+        <source>Merge</source>
+        <translation>Zařaďte se do provozu</translation>
+    </message>
+    <message>
+        <source>No route found</source>
+        <translation>Trasa nenalezena</translation>
+    </message>
+    <message>
+        <source>Sharp left</source>
+        <translation>Ostře vlevo</translation>
+    </message>
+    <message>
+        <source>Sharp right</source>
+        <translation>Ostře vpravo</translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation>Start</translation>
+    </message>
+    <message>
+        <source>Take exit %1</source>
+        <translation>Sjeďte výjezdem %1</translation>
+    </message>
+    <message>
+        <source>Take the ramp on the left</source>
+        <translation>Najeďte na nájezd vlevo</translation>
+    </message>
+    <message>
+        <source>Take the ramp on the right</source>
+        <translation>Najeďte na nájezd vpravo</translation>
+    </message>
+    <message>
+        <source>Turn left</source>
+        <translation>Odbočte vlevo</translation>
+    </message>
+    <message>
+        <source>Turn right</source>
+        <translation>Odbočte vpravo</translation>
+    </message>
+</context>
 </TS>
