@@ -290,6 +290,14 @@
         <source>Routes around toll sections where possible. Not every road server honours this; then it routes normally.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Live traffic (experimental)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Adjusts arrival times for current traffic. Reads Google Maps without an account; it may stop working if Google changes, and contacts Google only while navigating.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>CarPickerPage</name>

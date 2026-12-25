@@ -290,6 +290,14 @@
         <source>Routes around toll sections where possible. Not every road server honours this; then it routes normally.</source>
         <translation>Když to jde, vede trasu mimo placené úseky. Ne každý server tras to respektuje; pak jede normálně.</translation>
     </message>
+    <message>
+        <source>Live traffic (experimental)</source>
+        <translation>Živá doprava (experimentální)</translation>
+    </message>
+    <message>
+        <source>Adjusts arrival times for current traffic. Reads Google Maps without an account; it may stop working if Google changes, and contacts Google only while navigating.</source>
+        <translation>Upravuje časy příjezdu podle aktuálního provozu. Čte Google Mapy bez účtu; může přestat fungovat, když Google něco změní, a spojuje se s Googlem jen během navigace.</translation>
+    </message>
 </context>
 <context>
     <name>CarPickerPage</name>

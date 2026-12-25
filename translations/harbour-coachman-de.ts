@@ -290,6 +290,14 @@
         <source>Routes around toll sections where possible. Not every road server honours this; then it routes normally.</source>
         <translation>Führt die Route nach Möglichkeit um Mautabschnitte herum. Nicht jeder Routen-Server beachtet das; dann wird normal geroutet.</translation>
     </message>
+    <message>
+        <source>Live traffic (experimental)</source>
+        <translation>Live-Verkehr (experimentell)</translation>
+    </message>
+    <message>
+        <source>Adjusts arrival times for current traffic. Reads Google Maps without an account; it may stop working if Google changes, and contacts Google only while navigating.</source>
+        <translation>Passt die Ankunftszeiten an den aktuellen Verkehr an. Liest Google Maps ohne Konto; kann ausfallen, wenn Google sich ändert, und kontaktiert Google nur während der Navigation.</translation>
+    </message>
 </context>
 <context>
     <name>CarPickerPage</name>

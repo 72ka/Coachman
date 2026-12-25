@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "Navigator.h"
 
+#include "GoogleTraffic.h"
+
 #include <QDateTime>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -87,6 +89,10 @@ Navigator::Navigator(const QString &tileDir, QNetworkAccessManager *net, QSettin
     auto *sun = new QTimer(this);
     connect(sun, &QTimer::timeout, this, &Navigator::updateColours);
     sun->start(60000);
+    m_traffic = new GoogleTraffic(this);
+    connect(m_traffic, &GoogleTraffic::logLine, this, &Navigator::logLine);
+    if (traffic())
+        m_traffic->refreshCalibration();
 }
 
 QString Navigator::distanceText(double metres, bool miles)
@@ -129,7 +135,7 @@ NavState Navigator::state() const
             s.limit = miles ? qRound(limit / 1.609344 / 5) * 5 : limit;
             s.speeding = m_speed * 3.6 > limit + (miles ? 5 : 4);
         }
-    const double seconds = m_follower.secondsLeft();
+    const double seconds = m_follower.secondsLeft() * m_trafficFactor;
     s.minutes = minutesText(seconds);
     s.arrival = timeOfDay(QDateTime::currentDateTime().addSecs(qRound(seconds)));
     s.left = distanceText(m_follower.metresLeft(), miles);
@@ -247,6 +253,7 @@ void Navigator::go(const QVariantMap &place)
     m_destination = place;
     m_wantRoute = true;
     m_excludeDropped = false; // try the toll choice afresh for this trip
+    m_trafficFactor = 1.0;
     remember(place);
 
     if (m_map.hasFix())
@@ -368,6 +375,8 @@ void Navigator::adopt(const Route &route, bool rerouted)
                      .arg(qRound(route.seconds / 60)).arg(route.steps.size()));
     prefetchAlong();
     requestLimits();
+    m_trafficFactor = 1.0; // the new route's free-flow time, until Google answers
+    askTraffic();
     emit changed();
 }
 
@@ -616,6 +625,38 @@ void Navigator::setAvoidTolls(bool on)
     emit changed();
     if (navigating() && !m_destination.isEmpty())
         requestRoute(); // recompute the current route with the new choice
+}
+bool Navigator::traffic() const
+{
+    return m_settings->value(QStringLiteral("map/traffic"), false).toBool();
+}
+void Navigator::setTraffic(bool on)
+{
+    if (on == traffic())
+        return;
+    m_settings->setValue(QStringLiteral("map/traffic"), on);
+    emit changed();
+    if (on && m_traffic)
+        m_traffic->refreshCalibration();
+    if (!on) {
+        m_trafficFactor = 1.0; // back to free-flow times at once
+        emit changed();
+    } else if (navigating()) {
+        askTraffic(); // apply it to the trip we are on
+    }
+}
+void Navigator::askTraffic()
+{
+    if (!m_traffic || !traffic() || !navigating() || m_destination.isEmpty())
+        return;
+    const LatLon dest = placeAt(m_destination);
+    const int id = m_routeRequest;
+    m_traffic->factorFor(m_pos, dest, [this, id](double factor) {
+        if (id != m_routeRequest || factor <= 0)
+            return; // superseded, or nothing usable: keep the free-flow time
+        m_trafficFactor = factor;
+        emit changed();
+    });
 }
 
 void Navigator::updateColours()

@@ -209,6 +209,13 @@ Page {
                 automaticCheck: false
                 onClicked: navigator.avoidTolls = !navigator.avoidTolls
             }
+            TextSwitch {
+                text: qsTr("Live traffic (experimental)")
+                description: qsTr("Adjusts arrival times for current traffic. Reads Google Maps without an account; it may stop working if Google changes, and contacts Google only while navigating.")
+                checked: navigator.traffic
+                automaticCheck: false
+                onClicked: navigator.traffic = !navigator.traffic
+            }
 
             SectionHeader { text: qsTr("Last head unit") }
             DetailItem {

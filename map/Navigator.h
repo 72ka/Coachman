@@ -18,6 +18,7 @@
 class QNetworkAccessManager;
 class QNetworkRequest;
 class QTimer;
+class GoogleTraffic;
 
 // What the car screen says during a drive.
 struct NavState
@@ -63,6 +64,7 @@ class Navigator : public QObject
     Q_PROPERTY(bool voice READ voice WRITE setVoice NOTIFY changed) // spoken directions
     Q_PROPERTY(int colours READ colours WRITE setColours NOTIFY changed) // 0: by the sun, 1: day, 2: night
     Q_PROPERTY(bool avoidTolls READ avoidTolls WRITE setAvoidTolls NOTIFY changed)
+    Q_PROPERTY(bool traffic READ traffic WRITE setTraffic NOTIFY changed) // live traffic from Google (experimental)
     Q_PROPERTY(bool searching READ searching NOTIFY resultsChanged)
     Q_PROPERTY(QString searchMessage READ searchMessage NOTIFY resultsChanged)
     Q_PROPERTY(QVariantList results READ results NOTIFY resultsChanged)
@@ -84,6 +86,8 @@ public:
     void setColours(int mode);
     bool avoidTolls() const;
     void setAvoidTolls(bool on);
+    bool traffic() const;
+    void setTraffic(bool on);
     bool moving() const { return m_speed > 2.5; } // no time to type
     bool searching() const { return m_searching; }
     QString searchMessage() const { return m_searchMessage; }
@@ -138,6 +142,7 @@ private:
     void applyFix(const LatLon &pos, double accuracy, double course, double speed);
     void requestRoute();
     void requestPlan();
+    void askTraffic(); // live-traffic factor for the current trip, applied to the ETA
     void requestLimits();
     void adopt(const Route &route, bool rerouted);
     void remember(const QVariantMap &place);
@@ -177,6 +182,8 @@ private:
     bool m_wantRoute = false; // as soon as there is a position
     int m_routeRequest = 0;
     bool m_excludeDropped = false; // avoid-tolls asked, but the route server would not; drop it for this trip
+    GoogleTraffic *m_traffic = nullptr;
+    double m_trafficFactor = 1.0; // multiplies the free-flow time to the live one, when known
     bool m_routing = false;
     qint64 m_lastRouteMs = 0;
     QString m_message;
