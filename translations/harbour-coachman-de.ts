@@ -346,8 +346,8 @@
         <translation>Entfernen</translation>
     </message>
     <message>
-        <source>No voices</source>
-        <translation>Keine Stimmen</translation>
+        <source>No voices yet</source>
+        <translation>Noch keine Stimmen</translation>
     </message>
 </context>
 <context>

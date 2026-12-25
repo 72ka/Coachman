@@ -21,6 +21,15 @@ QString megabytes(qint64 bytes)
 {
     return bytes > 0 ? QStringLiteral("%1 MB").arg(double(bytes) / (1024 * 1024), 0, 'f', 0) : QString();
 }
+
+// GitHub release links answer 302 to a signed URL; Sailfish's Qt does not follow that
+// by itself, so ask it to.
+QNetworkRequest following(const QUrl &url)
+{
+    QNetworkRequest req(url);
+    req.setAttribute(QNetworkRequest::FollowRedirectsAttribute, true);
+    return req;
+}
 } // namespace
 
 VoiceStore::VoiceStore(QObject *parent)
@@ -66,7 +75,7 @@ void VoiceStore::refresh()
 {
     m_status = tr("Looking for voices…");
     emit changed();
-    QNetworkReply *reply = m_net->get(QNetworkRequest(QUrl(QString::fromLatin1(kCatalogUrl))));
+    QNetworkReply *reply = m_net->get(following(QUrl(QString::fromLatin1(kCatalogUrl))));
     connect(reply, &QNetworkReply::finished, this, [this, reply] {
         reply->deleteLater();
         if (reply->error() != QNetworkReply::NoError) {
@@ -114,7 +123,7 @@ void VoiceStore::download(const QString &lang)
     m_progress = 0;
     m_status = QString();
     const QString name = voice->name;
-    m_downloading = m_net->get(QNetworkRequest(QUrl(voice->url)));
+    m_downloading = m_net->get(following(QUrl(voice->url)));
     connect(m_downloading, &QNetworkReply::readyRead, this, [this] {
         if (m_file)
             m_file->write(m_downloading->readAll());

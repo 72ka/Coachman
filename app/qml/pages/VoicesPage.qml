@@ -8,6 +8,7 @@ Page {
     Component.onCompleted: voiceStore.refresh()
 
     SilicaListView {
+        id: list
         anchors.fill: parent
         model: voiceStore.voices
 
@@ -16,9 +17,10 @@ Page {
         }
 
         header: Column {
-            width: page.width
-            spacing: Theme.paddingSmall
+            width: list.width
+
             PageHeader { title: qsTr("Voices") }
+
             Label {
                 x: Theme.horizontalPageMargin
                 width: parent.width - 2 * Theme.horizontalPageMargin
@@ -27,42 +29,44 @@ Page {
                 color: Theme.secondaryColor
                 text: qsTr("Download the neural voice for your language; it is not shipped with the app. English always works without a download.")
             }
+            Item { width: 1; height: Theme.paddingMedium }
             Label {
-                visible: voiceStore.status !== ""
+                visible: text !== ""
                 x: Theme.horizontalPageMargin
                 width: parent.width - 2 * Theme.horizontalPageMargin
                 wrapMode: Text.WordWrap
                 font.pixelSize: Theme.fontSizeSmall
                 color: Theme.highlightColor
-                text: voiceStore.status
+                text: voiceStore.voices.length === 0 && !voiceStore.busy
+                      ? (voiceStore.status !== "" ? voiceStore.status : qsTr("No voices yet"))
+                      : voiceStore.status
             }
+            Item { width: 1; height: Theme.paddingMedium }
         }
 
         delegate: ListItem {
             id: item
             contentHeight: Theme.itemSizeMedium
+            width: list.width
 
-            Column {
-                anchors.verticalCenter: parent.verticalCenter
+            Label {
+                id: nameLabel
                 x: Theme.horizontalPageMargin
+                anchors { top: parent.top; topMargin: Theme.paddingMedium }
                 width: parent.width - 2 * Theme.horizontalPageMargin
-                Label {
-                    text: modelData.name + (modelData.installed ? "  ✓" : "")
-                    color: item.highlighted ? Theme.highlightColor : Theme.primaryColor
-                }
-                Label {
-                    width: parent.width
-                    font.pixelSize: Theme.fontSizeExtraSmall
-                    color: Theme.secondaryColor
-                    text: modelData.downloading ? qsTr("Downloading… %1%").arg(Math.round(modelData.progress * 100))
-                        : modelData.installed ? qsTr("Installed")
-                        : modelData.size
-                }
-                ProgressBar {
-                    visible: modelData.downloading
-                    width: parent.width
-                    value: modelData.progress
-                }
+                truncationMode: TruncationMode.Fade
+                text: modelData.name + (modelData.installed ? "  ✓" : "")
+                color: item.highlighted ? Theme.highlightColor : Theme.primaryColor
+            }
+            Label {
+                anchors { left: nameLabel.left; top: nameLabel.bottom }
+                width: nameLabel.width
+                truncationMode: TruncationMode.Fade
+                font.pixelSize: Theme.fontSizeExtraSmall
+                color: Theme.secondaryColor
+                text: modelData.downloading ? qsTr("Downloading… %1%").arg(Math.round(modelData.progress * 100))
+                    : modelData.installed ? qsTr("Installed")
+                    : modelData.size
             }
 
             menu: ContextMenu {
@@ -86,11 +90,6 @@ Page {
             onClicked: if (!modelData.installed && !modelData.downloading) voiceStore.download(modelData.lang)
         }
 
-        ViewPlaceholder {
-            enabled: voiceStore.voices.length === 0 && !voiceStore.busy
-            text: qsTr("No voices")
-            hintText: voiceStore.status
-        }
         VerticalScrollDecorator {}
     }
 }

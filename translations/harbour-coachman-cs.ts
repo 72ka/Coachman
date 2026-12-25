@@ -346,8 +346,8 @@
         <translation>Odebrat</translation>
     </message>
     <message>
-        <source>No voices</source>
-        <translation>Žádné hlasy</translation>
+        <source>No voices yet</source>
+        <translation>Zatím žádné hlasy</translation>
     </message>
 </context>
 <context>

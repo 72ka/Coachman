@@ -346,7 +346,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>No voices</source>
+        <source>No voices yet</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
