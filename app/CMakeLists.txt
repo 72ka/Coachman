@@ -39,9 +39,9 @@ target_link_libraries(harbour-coachman PRIVATE
 
 install(TARGETS harbour-coachman RUNTIME DESTINATION bin)
 
-# Neural Czech voice (aarch64 only; see tools/fetch-piper.sh). Ship the prebuilt
-# sherpa-onnx library, the model, tokens and espeak-ng-data, and point the binary's
-# RPATH at the bundled library.
+# Neural-voice runtime (aarch64 only; see tools/fetch-piper.sh). Ship the prebuilt
+# sherpa-onnx library, espeak-ng-data and tokens.txt — but no voice model, which the
+# app downloads — and point the binary's RPATH at the bundled library.
 if(EXISTS ${CMAKE_SOURCE_DIR}/third_party/piper/lib)
     set_target_properties(harbour-coachman PROPERTIES
         INSTALL_RPATH "/usr/share/harbour-coachman/piper/lib"
@@ -51,8 +51,9 @@ if(EXISTS ${CMAKE_SOURCE_DIR}/third_party/piper/lib)
             FILES_MATCHING PATTERN "*.so*")
     install(DIRECTORY ${CMAKE_SOURCE_DIR}/third_party/piper/espeak-ng-data
             DESTINATION share/harbour-coachman/piper)
-    install(FILES ${CMAKE_SOURCE_DIR}/third_party/piper/cs_CZ-kasandra-medium.onnx
-                  ${CMAKE_SOURCE_DIR}/third_party/piper/tokens.txt
+    # The voice models are not bundled; the app downloads them (Settings -> Voices).
+    # Only the shared runtime ships: the library, espeak-ng-data and tokens.txt.
+    install(FILES ${CMAKE_SOURCE_DIR}/third_party/piper/tokens.txt
             DESTINATION share/harbour-coachman/piper)
 endif()
 install(FILES ${CMAKE_SOURCE_DIR}/rpm/coachman-usbd.service DESTINATION lib/systemd/system)

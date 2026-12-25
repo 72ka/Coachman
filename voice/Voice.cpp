@@ -59,8 +59,9 @@ bool readable(const std::string &path)
     return f.good();
 }
 // The neural model to speak a language with: first one the user downloaded in the app
-// (~/.local/share/harbour-coachman/voices/<lang>.onnx), then the voice bundled with the
-// app (only Czech ships one), else none — the caller uses the English Flite voice.
+// (~/.local/share/harbour-coachman/voices/<lang>.onnx), then a Czech model bundled with
+// the app should a build ship one (none does by default now), else none — the caller
+// uses the English Flite voice.
 std::string piperModelFor(const std::string &lang)
 {
     const std::string code = lang.substr(0, 2);
