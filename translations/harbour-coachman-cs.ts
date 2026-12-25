@@ -683,6 +683,30 @@
         <source>“Gas station”, “take me home” or a name and town</source>
         <translation>„Benzinka“, „jeď domů“ nebo název a město</translation>
     </message>
+    <message>
+        <source>Gas</source>
+        <translation>Benzín</translation>
+    </message>
+    <message>
+        <source>Food</source>
+        <translation>Jídlo</translation>
+    </message>
+    <message>
+        <source>Coffee</source>
+        <translation>Káva</translation>
+    </message>
+    <message>
+        <source>Groceries</source>
+        <translation>Potraviny</translation>
+    </message>
+    <message>
+        <source>Parking</source>
+        <translation>Parkování</translation>
+    </message>
+    <message>
+        <source>Hotels</source>
+        <translation>Hotely</translation>
+    </message>
 </context>
 <context>
     <name>Navigator</name>
@@ -769,6 +793,30 @@
     <message>
         <source>mph</source>
         <translation>mph</translation>
+    </message>
+    <message>
+        <source>Gas station</source>
+        <translation>Benzinka</translation>
+    </message>
+    <message>
+        <source>Restaurant</source>
+        <translation>Restaurace</translation>
+    </message>
+    <message>
+        <source>Coffee shop</source>
+        <translation>Kavárna</translation>
+    </message>
+    <message>
+        <source>Supermarket</source>
+        <translation>Supermarket</translation>
+    </message>
+    <message>
+        <source>Parking</source>
+        <translation>Parkoviště</translation>
+    </message>
+    <message>
+        <source>Hotel</source>
+        <translation>Hotel</translation>
     </message>
 </context>
 <context>

@@ -771,13 +771,21 @@ void Navigator::ask(const QNetworkRequest &req, const std::function<void(bool, c
 
 const QVector<Navigator::Category> &Navigator::categories()
 {
+    // The button labels are translated in CarScreen (tr(cat.label)); the "single" names in
+    // Navigator (tr(c.single)). Mark both for lupdate in their own contexts.
     static const QVector<Category> all{
-        {"gas", "Gas", "Gas station", "amenity:fuel", "fuel"},
-        {"food", "Food", "Restaurant", "amenity:restaurant amenity:fast_food", "restaurant fast_food"},
-        {"coffee", "Coffee", "Coffee shop", "amenity:cafe", "cafe"},
-        {"groceries", "Groceries", "Supermarket", "shop:supermarket", "supermarket grocery"},
-        {"parking", "Parking", "Parking", "amenity:parking", "parking"},
-        {"hotels", "Hotels", "Hotel", "tourism:hotel tourism:motel", "hotel motel lodging"},
+        {"gas", QT_TRANSLATE_NOOP("CarScreen", "Gas"), QT_TRANSLATE_NOOP("Navigator", "Gas station"),
+         "amenity:fuel", "fuel"},
+        {"food", QT_TRANSLATE_NOOP("CarScreen", "Food"), QT_TRANSLATE_NOOP("Navigator", "Restaurant"),
+         "amenity:restaurant amenity:fast_food", "restaurant fast_food"},
+        {"coffee", QT_TRANSLATE_NOOP("CarScreen", "Coffee"), QT_TRANSLATE_NOOP("Navigator", "Coffee shop"),
+         "amenity:cafe", "cafe"},
+        {"groceries", QT_TRANSLATE_NOOP("CarScreen", "Groceries"), QT_TRANSLATE_NOOP("Navigator", "Supermarket"),
+         "shop:supermarket", "supermarket grocery"},
+        {"parking", QT_TRANSLATE_NOOP("CarScreen", "Parking"), QT_TRANSLATE_NOOP("Navigator", "Parking"),
+         "amenity:parking", "parking"},
+        {"hotels", QT_TRANSLATE_NOOP("CarScreen", "Hotels"), QT_TRANSLATE_NOOP("Navigator", "Hotel"),
+         "tourism:hotel tourism:motel", "hotel motel lodging"},
     };
     return all;
 }

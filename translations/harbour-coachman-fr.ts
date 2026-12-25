@@ -683,6 +683,30 @@
         <source>“Gas station”, “take me home” or a name and town</source>
         <translation>« Station-service », « ramène-moi à la maison » ou un nom et une ville</translation>
     </message>
+    <message>
+        <source>Gas</source>
+        <translation>Carburant</translation>
+    </message>
+    <message>
+        <source>Food</source>
+        <translation>Resto</translation>
+    </message>
+    <message>
+        <source>Coffee</source>
+        <translation>Café</translation>
+    </message>
+    <message>
+        <source>Groceries</source>
+        <translation>Courses</translation>
+    </message>
+    <message>
+        <source>Parking</source>
+        <translation>Parking</translation>
+    </message>
+    <message>
+        <source>Hotels</source>
+        <translation>Hôtels</translation>
+    </message>
 </context>
 <context>
     <name>Navigator</name>
@@ -769,6 +793,30 @@
     <message>
         <source>mph</source>
         <translation>mph</translation>
+    </message>
+    <message>
+        <source>Gas station</source>
+        <translation>Station-service</translation>
+    </message>
+    <message>
+        <source>Restaurant</source>
+        <translation>Restaurant</translation>
+    </message>
+    <message>
+        <source>Coffee shop</source>
+        <translation>Café</translation>
+    </message>
+    <message>
+        <source>Supermarket</source>
+        <translation>Supermarché</translation>
+    </message>
+    <message>
+        <source>Parking</source>
+        <translation>Parking</translation>
+    </message>
+    <message>
+        <source>Hotel</source>
+        <translation>Hôtel</translation>
     </message>
 </context>
 <context>

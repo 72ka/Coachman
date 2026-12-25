@@ -683,6 +683,30 @@
         <source>“Gas station”, “take me home” or a name and town</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Gas</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Food</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Coffee</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Groceries</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Parking</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Hotels</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>Navigator</name>
@@ -768,6 +792,30 @@
     </message>
     <message>
         <source>mph</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Gas station</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Restaurant</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Coffee shop</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Supermarket</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Parking</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Hotel</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
