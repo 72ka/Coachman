@@ -12,15 +12,15 @@ Page {
 
         PullDownMenu {
             MenuItem {
-                text: "Settings"
+                text: qsTr("Settings")
                 onClicked: pageStack.push(Qt.resolvedUrl("SettingsPage.qml"))
             }
             MenuItem {
-                text: "Maps"
+                text: qsTr("Maps")
                 onClicked: pageStack.push(Qt.resolvedUrl("MapsPage.qml"))
             }
             MenuItem {
-                text: "Copy log"
+                text: qsTr("Copy log")
                 onClicked: {
                     var lines = []
                     for (var i = page.log.count - 1; i >= 0; --i)
@@ -29,12 +29,12 @@ Page {
                 }
             }
             MenuItem {
-                text: "Connect to test head unit"
+                text: qsTr("Connect to test head unit")
                 onClicked: pageStack.push(Qt.resolvedUrl("DirectConnectDialog.qml"))
             }
             MenuItem {
                 visible: coachman.wirelessAvailable || coachman.busy || coachman.streaming
-                text: coachman.busy || coachman.streaming ? "Stop" : "Connect to car"
+                text: coachman.busy || coachman.streaming ? qsTr("Stop") : qsTr("Connect to car")
                 onClicked: {
                     if (coachman.busy || coachman.streaming)
                         coachman.stop()
@@ -69,10 +69,10 @@ Page {
             }
 
             TextSwitch {
-                text: "Wired (USB)"
+                text: qsTr("Wired (USB)")
                 description: coachman.wiredEnabled
-                             ? (coachman.wiredDetail.length ? coachman.wiredDetail : "Starting…")
-                             : "Plug into the car's USB port. Turn this off to use USB with a computer again."
+                             ? (coachman.wiredDetail.length ? coachman.wiredDetail : qsTr("Starting…"))
+                             : qsTr("Plug into the car's USB port. Turn this off to use USB with a computer again.")
                 checked: coachman.wiredEnabled
                 automaticCheck: false
                 busy: coachman.wiredEnabled && coachman.wiredState === "off"
@@ -82,17 +82,17 @@ Page {
             Button {
                 anchors.horizontalCenter: parent.horizontalCenter
                 visible: coachman.wiredState === "stopped" || coachman.busy || coachman.streaming
-                text: coachman.wiredState === "stopped" ? "Connect again" : "Stop"
+                text: coachman.wiredState === "stopped" ? qsTr("Connect again") : qsTr("Stop")
                 onClicked: coachman.wiredState === "stopped" ? coachman.resumeWired() : coachman.stop()
             }
 
             DetailItem {
-                label: "Head unit"
+                label: qsTr("Head unit")
                 value: coachman.headUnit
                 visible: coachman.headUnit.length > 0
             }
             DetailItem {
-                label: "Last touch on car screen"
+                label: qsTr("Last touch on car screen")
                 value: coachman.lastTouch
                 visible: coachman.lastTouch.length > 0
             }
@@ -102,12 +102,12 @@ Page {
                 width: parent.width
                 visible: coachman.wifiSsid.length > 0 && !coachman.busy && !coachman.streaming
                 spacing: Theme.paddingSmall
-                SectionHeader { text: "Car Wi-Fi" }
-                DetailItem { label: "Network"; value: coachman.wifiSsid }
-                DetailItem { label: "Key"; value: coachman.wifiKey }
+                SectionHeader { text: qsTr("Car Wi-Fi") }
+                DetailItem { label: qsTr("Network"); value: coachman.wifiSsid }
+                DetailItem { label: qsTr("Key"); value: coachman.wifiKey }
                 Button {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: "I've joined it — Continue"
+                    text: qsTr("I've joined it — Continue")
                     onClicked: coachman.continueAfterManualWifi()
                 }
             }
@@ -115,30 +115,30 @@ Page {
             Button {
                 anchors.horizontalCenter: parent.horizontalCenter
                 visible: coachman.wirelessAvailable && !coachman.busy && !coachman.streaming
-                text: "Connect to car"
+                text: qsTr("Connect to car")
                 onClicked: pageStack.push(Qt.resolvedUrl("CarPickerPage.qml"))
             }
 
             Button {
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: "Maps"
+                text: qsTr("Maps")
                 onClicked: pageStack.push(Qt.resolvedUrl("MapsPage.qml"))
             }
 
             Button {
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: "Try the car screen here"
+                text: qsTr("Try the car screen here")
                 onClicked: pageStack.push(Qt.resolvedUrl("PreviewPage.qml"))
             }
 
-            SectionHeader { text: "Log" }
+            SectionHeader { text: qsTr("Log") }
 
             Button {
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: "Save log"
+                text: qsTr("Save log")
                 onClicked: {
                     var name = coachman.saveLog()
-                    savedLabel.text = name.length ? "Saved in Documents as " + name : "Could not save the log"
+                    savedLabel.text = name.length ? qsTr("Saved in Documents as %1").arg(name) : qsTr("Could not save the log")
                 }
             }
             Label {

@@ -1,4 +1,4 @@
-find_package(Qt5 REQUIRED COMPONENTS Core Gui Qml Quick Network DBus Positioning)
+find_package(Qt5 REQUIRED COMPONENTS Core Gui Qml Quick Network DBus Positioning LinguistTools)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(SAILFISHAPP REQUIRED IMPORTED_TARGET sailfishapp)
 pkg_check_modules(PULSE REQUIRED IMPORTED_TARGET libpulse libpulse-simple)
@@ -43,6 +43,15 @@ install(FILES ${CMAKE_SOURCE_DIR}/third_party/openh264/LICENSE DESTINATION share
 install(FILES ${CMAKE_SOURCE_DIR}/third_party/flite/COPYING DESTINATION share/harbour-coachman
         RENAME LICENSE.flite)
 install(DIRECTORY qml DESTINATION share/harbour-coachman)
+
+# Translations: compile every translations/harbour-coachman-<lang>.ts to .qm and
+# install them. translations/harbour-coachman.ts is the lupdate source template.
+file(GLOB TS_FILES ${CMAKE_SOURCE_DIR}/translations/harbour-coachman-*.ts)
+if(TS_FILES)
+    qt5_add_translation(QM_FILES ${TS_FILES})
+    add_custom_target(coachman-translations ALL DEPENDS ${QM_FILES})
+    install(FILES ${QM_FILES} DESTINATION share/harbour-coachman/translations)
+endif()
 install(FILES ${CMAKE_SOURCE_DIR}/harbour-coachman.desktop DESTINATION share/applications)
 foreach(size 86x86 108x108 128x128 172x172)
     install(FILES ${CMAKE_SOURCE_DIR}/icons/${size}/harbour-coachman.png

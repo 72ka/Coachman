@@ -1,0 +1,414 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE TS>
+<TS version="2.1" language="en">
+<context>
+    <name>MainPage</name>
+    <message>
+        <source>Settings</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Maps</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Copy log</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Connect to test head unit</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Connect to car</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Wired (USB)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Starting…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Plug into the car's USB port. Turn this off to use USB with a computer again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Connect again</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Head unit</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Last touch on car screen</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Car Wi-Fi</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Network</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Key</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>I've joined it — Continue</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Try the car screen here</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Log</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Save log</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Saved in Documents as %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not save the log</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>SettingsPage</name>
+    <message>
+        <source>Settings</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Phone certificate</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cars only talk to phones that present a certificate they trust. The default downloads the Android Auto certificate the car already trusts; the self-signed options only work on older, lenient head units.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unique certificate for this phone</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Shared Coachman certificate</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Use my own certificate files</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Android Auto certificate (recommended)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Downloads the Android Auto certificate the car trusts, and keeps it up to date. The one option likely to work on newer cars.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This self-signed certificate is shared by all Coachman installs and does not identify this phone.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>A unique self-signed certificate is generated and kept on this phone.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Choose the PEM certificate and matching private-key files below.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Certificate (PEM)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Private key (PEM)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Make test certificate</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Installed version: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No certificate downloaded yet.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Check for update</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Or load a certificate from a URL. A community certificate works on older head units; many newer cars require one the car already trusts.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Certificate URL</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Private key URL (leave blank if the file above holds both)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Download and use</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Wired (USB)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Show up to the car as</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Accessory right away</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Phone first, then switch</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Phone first is what Android phones do. If the car says nothing, Coachman tries the other by itself.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Check this phone's USB support</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Car screen</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Menu bar at the bottom</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Instead of on the left.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Map and music on the home screen</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Side by side. Off: a large clock and the music.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Sound</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Play music in the car</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>While connected, music comes out of the car instead of the phone. Its loudness also follows the phone's own volume, so keep that up.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Check sound without a car</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Map</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Spoken directions</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The voice is made on the phone; nothing is sent for it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search by voice with the car's microphone</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Off: with the phone's. Either way the app Speech Note (from OpenRepos) turns speech into text on the phone, offline.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Colours</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>By the sun</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Always light</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Always dark</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Last head unit</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Certificate fingerprint</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>none yet</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>CarPickerPage</name>
+    <message>
+        <source>Refresh</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Pick your car</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Pair the phone with the car in Bluetooth settings first. Coachman then asks the car to start wireless Android Auto.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source> · connected</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No paired devices</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Pair with your car in Settings → Bluetooth</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>DirectConnectDialog</name>
+    <message>
+        <source>Connect</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Run coachman-fakehu on a computer on the same Wi-Fi, then enter its address. Skips Bluetooth and the car.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Computer's IP address</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Port</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>MapsPage</name>
+    <message>
+        <source>Turn demo drive off</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Turn demo drive on</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>End route</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Maps</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Waiting for GPS</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Driving to %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Demo drive: the map follows the route by itself, without the car moving.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Save as Home</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Save as Work</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Forget</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Home: </source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Work: </source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Where to?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search for a place. Hold one to save it as Home or Work.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Place or address</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>PreviewPage</name>
+    <message>
+        <source>The car shows this now.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The car's screen. Touch it, or turn the phone for a larger one.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Demo drive</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Follows a route by itself, with the voice, while you stand still.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+</TS>
