@@ -844,7 +844,9 @@ TEST(directions_are_spoken)
     CHECK(hu.speechStarted && hu.audioStarted && loudest > 0x300 && loudest < 0x500);
     rig.play(3500);
     CHECK(!hu.speechStarted && hu.audioStarted && loudest == 0x1111);
-    CHECK(hu.focusRequests.size() == asked && hu.speechStarts == 2 && rig.pauses == 0);
+    // We now always ask the car for focus before speaking, even over our own music
+    // (GainMayDuck + Release), so the car actually plays the speech channel.
+    CHECK(hu.focusRequests.size() == asked + 2 && hu.speechStarts == 2 && rig.pauses == 0);
     CHECK(hu.error.empty());
 
     // a car that does not answer still gets the words

@@ -13,7 +13,7 @@ constexpr int64_t kAnswerUs = 700000;   // longer than this, a turn is missed
 constexpr int64_t kStaleUs = 6000000;
 constexpr int64_t kLeadUs = 300000;     // sent ahead of time
 constexpr int64_t kTailUs = 250000;     // for the car to play the last of it
-constexpr int kQuietMs = 150;           // before the first word, while other sound fades
+constexpr int kQuietMs = 500;           // before the first word, while the car opens the channel and other sound ducks
 } // namespace
 
 SpeechPlayer::SpeechPlayer(const AudioConfig &config, Callbacks callbacks)
@@ -53,11 +53,11 @@ void SpeechPlayer::say(const Bytes &mono, uint32_t rate, int64_t nowUs)
         return;
     m_state = State::Asking;
     m_sinceUs = nowUs;
-    m_asked = !m_cb.musicPlays();
-    if (m_asked)
-        m_cb.requestFocus(AudioFocus::GainMayDuck);
-    else
-        begin(nowUs);
+    // Always ask the car for focus, even while our own music plays: without it the car
+    // does not play the speech channel (the directions pile up and only come out once the
+    // music stops). GainMayDuck lets the music keep going, quieter.
+    m_asked = true;
+    m_cb.requestFocus(AudioFocus::GainMayDuck);
 }
 
 void SpeechPlayer::begin(int64_t nowUs)
@@ -107,7 +107,7 @@ void SpeechPlayer::finish(int64_t)
     m_cb.stop();
     m_cb.duckMusic(false);
     m_state = State::Idle;
-    if (m_asked && !m_cb.musicPlays())
+    if (m_asked)
         m_cb.requestFocus(AudioFocus::Release);
     m_asked = false;
 }
