@@ -112,9 +112,10 @@ USB cable:
 
 1. On the phone: turn on **Wired (USB)** in Coachman.
 2. Plug the phone into your Linux PC.
-3. On the PC: `sudo ./coachman-usbhost --save got.h264`
+3. On the PC: `sudo ./coachman-usbhost --save got.h264 --save-audio music.pcm --save-speech speech.pcm`
    (with *Phone first, then switch*, the default: add `--switch VID:PID`, the phone's IDs from `lsusb`).
-4. `ffplay got.h264` shows what the "car" received.
+4. `ffplay got.h264` shows what the "car" received; the `.pcm` files play as above (the music is
+   turned down while the directions play).
 
 ## The log
 
