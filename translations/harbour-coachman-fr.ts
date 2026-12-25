@@ -1009,4 +1009,63 @@
         <translation>, puis %1</translation>
     </message>
 </context>
+<context>
+    <name>Controller</name>
+    <message>
+        <source>Add a phone certificate in Settings</source>
+        <translation>Ajoutez un certificat de téléphone dans les Réglages</translation>
+    </message>
+    <message>
+        <source>Bluetooth connection failed</source>
+        <translation>Échec de la connexion Bluetooth</translation>
+    </message>
+    <message>
+        <source>Calling the car over Bluetooth</source>
+        <translation>Appel de la voiture par Bluetooth</translation>
+    </message>
+    <message>
+        <source>Car connected over USB</source>
+        <translation>Voiture connectée en USB</translation>
+    </message>
+    <message>
+        <source>Certificate is not usable</source>
+        <translation>Certificat inutilisable</translation>
+    </message>
+    <message>
+        <source>Connecting to %1:%2</source>
+        <translation>Connexion à %1:%2</translation>
+    </message>
+    <message>
+        <source>Connection lost</source>
+        <translation>Connexion perdue</translation>
+    </message>
+    <message>
+        <source>Could not create this phone's certificate</source>
+        <translation>Impossible de créer le certificat du téléphone</translation>
+    </message>
+    <message>
+        <source>Disconnected</source>
+        <translation>Déconnecté</translation>
+    </message>
+    <message>
+        <source>Join "%1" by hand, then tap Continue</source>
+        <translation>Connectez-vous à « %1 » à la main, puis touchez Continuer</translation>
+    </message>
+    <message>
+        <source>Joining the car's Wi-Fi</source>
+        <translation>Connexion au Wi-Fi de la voiture</translation>
+    </message>
+    <message>
+        <source>Ready</source>
+        <translation>Prêt</translation>
+    </message>
+    <message>
+        <source>Talking to %1</source>
+        <translation>Communication avec %1</translation>
+    </message>
+    <message>
+        <source>Wired: waiting for the car</source>
+        <translation>Filaire : en attente de la voiture</translation>
+    </message>
+</context>
 </TS>

@@ -1009,4 +1009,63 @@
         <translation>, poté %1</translation>
     </message>
 </context>
+<context>
+    <name>Controller</name>
+    <message>
+        <source>Add a phone certificate in Settings</source>
+        <translation>Přidej certifikát telefonu v Nastavení</translation>
+    </message>
+    <message>
+        <source>Bluetooth connection failed</source>
+        <translation>Připojení přes Bluetooth selhalo</translation>
+    </message>
+    <message>
+        <source>Calling the car over Bluetooth</source>
+        <translation>Volám auto přes Bluetooth</translation>
+    </message>
+    <message>
+        <source>Car connected over USB</source>
+        <translation>Auto připojeno přes USB</translation>
+    </message>
+    <message>
+        <source>Certificate is not usable</source>
+        <translation>Certifikát není použitelný</translation>
+    </message>
+    <message>
+        <source>Connecting to %1:%2</source>
+        <translation>Připojuji k %1:%2</translation>
+    </message>
+    <message>
+        <source>Connection lost</source>
+        <translation>Spojení ztraceno</translation>
+    </message>
+    <message>
+        <source>Could not create this phone's certificate</source>
+        <translation>Nepodařilo se vytvořit certifikát telefonu</translation>
+    </message>
+    <message>
+        <source>Disconnected</source>
+        <translation>Odpojeno</translation>
+    </message>
+    <message>
+        <source>Join "%1" by hand, then tap Continue</source>
+        <translation>Připoj „%1“ ručně, pak klepni na Pokračovat</translation>
+    </message>
+    <message>
+        <source>Joining the car's Wi-Fi</source>
+        <translation>Připojuji k Wi-Fi auta</translation>
+    </message>
+    <message>
+        <source>Ready</source>
+        <translation>Připraveno</translation>
+    </message>
+    <message>
+        <source>Talking to %1</source>
+        <translation>Komunikuji s %1</translation>
+    </message>
+    <message>
+        <source>Wired: waiting for the car</source>
+        <translation>Kabelem: čekám na auto</translation>
+    </message>
+</context>
 </TS>

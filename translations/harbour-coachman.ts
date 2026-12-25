@@ -1009,4 +1009,63 @@
         <translation type="unfinished"></translation>
     </message>
 </context>
+<context>
+    <name>Controller</name>
+    <message>
+        <source>Add a phone certificate in Settings</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Bluetooth connection failed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Calling the car over Bluetooth</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Car connected over USB</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Certificate is not usable</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Connecting to %1:%2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Connection lost</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not create this phone's certificate</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Disconnected</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Join "%1" by hand, then tap Continue</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Joining the car's Wi-Fi</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Ready</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Talking to %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Wired: waiting for the car</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
 </TS>

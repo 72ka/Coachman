@@ -1009,4 +1009,63 @@
         <translation>, dann %1</translation>
     </message>
 </context>
+<context>
+    <name>Controller</name>
+    <message>
+        <source>Add a phone certificate in Settings</source>
+        <translation>Füge in den Einstellungen ein Telefonzertifikat hinzu</translation>
+    </message>
+    <message>
+        <source>Bluetooth connection failed</source>
+        <translation>Bluetooth-Verbindung fehlgeschlagen</translation>
+    </message>
+    <message>
+        <source>Calling the car over Bluetooth</source>
+        <translation>Rufe das Auto über Bluetooth</translation>
+    </message>
+    <message>
+        <source>Car connected over USB</source>
+        <translation>Auto über USB verbunden</translation>
+    </message>
+    <message>
+        <source>Certificate is not usable</source>
+        <translation>Zertifikat ist unbrauchbar</translation>
+    </message>
+    <message>
+        <source>Connecting to %1:%2</source>
+        <translation>Verbinde mit %1:%2</translation>
+    </message>
+    <message>
+        <source>Connection lost</source>
+        <translation>Verbindung verloren</translation>
+    </message>
+    <message>
+        <source>Could not create this phone's certificate</source>
+        <translation>Zertifikat des Telefons konnte nicht erstellt werden</translation>
+    </message>
+    <message>
+        <source>Disconnected</source>
+        <translation>Getrennt</translation>
+    </message>
+    <message>
+        <source>Join "%1" by hand, then tap Continue</source>
+        <translation>Tritt „%1“ von Hand bei, dann auf Weiter tippen</translation>
+    </message>
+    <message>
+        <source>Joining the car's Wi-Fi</source>
+        <translation>Verbinde mit dem WLAN des Autos</translation>
+    </message>
+    <message>
+        <source>Ready</source>
+        <translation>Bereit</translation>
+    </message>
+    <message>
+        <source>Talking to %1</source>
+        <translation>Kommuniziere mit %1</translation>
+    </message>
+    <message>
+        <source>Wired: waiting for the car</source>
+        <translation>Kabel: warte auf das Auto</translation>
+    </message>
+</context>
 </TS>

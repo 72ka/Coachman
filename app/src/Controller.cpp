@@ -112,7 +112,7 @@ Controller::Controller(QObject *parent)
     connect(m_bt, &BluetoothLink::error, this, [this](const QString &e) {
         log(e);
         if (!m_session)
-            setStatus(QStringLiteral("Bluetooth connection failed"), false);
+            setStatus(tr("Bluetooth connection failed"), false);
     });
 
     connect(m_wifiJoiner, &WifiJoiner::progress, this, &Controller::log);
@@ -133,7 +133,7 @@ Controller::Controller(QObject *parent)
                 if (m_transport != Transport::Tcp && m_session)
                     return;
                 if (!m_session || m_session->state() != PhoneSession::State::Closed)
-                    setStatus(QStringLiteral("Connection lost"), false);
+                    setStatus(tr("Connection lost"), false);
                 endSession();
             });
 
@@ -324,7 +324,7 @@ void Controller::setCertificateMode(int mode)
     if (mode == certificateMode())
         return;
     if (mode == kPerDeviceCertificate && !ensurePerDeviceCertificate()) {
-        setStatus(QStringLiteral("Could not create this phone's certificate"), false);
+        setStatus(tr("Could not create this phone's certificate"), false);
         return;
     }
     m_settings.setValue(QStringLiteral("certificateMode"), mode);
@@ -543,7 +543,7 @@ void Controller::downloadAndroidAutoCertificate(const QString &version)
                 log(QStringLiteral("Android Auto certificate ready (%1).").arg(info));
                 emit settingsChanged();
                 if (!m_busy && certificateMode() == kAndroidAutoCertificate)
-                    setStatus(QStringLiteral("Ready"), false);
+                    setStatus(tr("Ready"), false);
             } else {
                 log(QStringLiteral("Downloaded certificate rejected: ") + info);
             }
@@ -621,7 +621,7 @@ bool Controller::generateTestCertificate()
     setKeyPath(keyFile);
     log(QStringLiteral("Made a self-signed test certificate (works with the test head unit; real cars will refuse it)"));
     if (!m_busy)
-        setStatus(QStringLiteral("Ready"), false);
+        setStatus(tr("Ready"), false);
     return true;
 }
 
@@ -690,7 +690,7 @@ bool Controller::useCombinedPemFile(const QString &path)
     if (checkCertificate(&info)) {
         log(QStringLiteral("Loaded certificate from %1 (%2)").arg(p, info));
         if (!m_busy)
-            setStatus(QStringLiteral("Ready"), false);
+            setStatus(tr("Ready"), false);
         return true;
     }
     log(QStringLiteral("That file is not a usable certificate + key: ") + info);
@@ -724,7 +724,7 @@ void Controller::downloadCertificate(const QString &certUrlIn, const QString &ke
             if (writeCertFiles(cert, QByteArray()) && checkCertificate(&info)) {
                 log(QStringLiteral("Certificate loaded (%1). Fingerprint checks happen when you connect.").arg(info));
                 if (!m_busy)
-                    setStatus(QStringLiteral("Ready"), false);
+                    setStatus(tr("Ready"), false);
             } else {
                 log(QStringLiteral("The downloaded file is not a usable certificate + key: ") + info);
             }
@@ -744,7 +744,7 @@ void Controller::downloadCertificate(const QString &certUrlIn, const QString &ke
             if (writeCertFiles(cert, keyReply->readAll()) && checkCertificate(&info)) {
                 log(QStringLiteral("Certificate and key loaded (%1).").arg(info));
                 if (!m_busy)
-                    setStatus(QStringLiteral("Ready"), false);
+                    setStatus(tr("Ready"), false);
             } else {
                 log(QStringLiteral("Downloaded files are not a usable certificate + key: ") + info);
             }
@@ -762,11 +762,11 @@ void Controller::connectWireless(const QString &devicePath)
     if (!wirelessAvailable())
         return;
     if (!haveCertificate()) {
-        setStatus(QStringLiteral("Add a phone certificate in Settings"), false);
+        setStatus(tr("Add a phone certificate in Settings"), false);
         return;
     }
     stop();
-    setStatus(QStringLiteral("Calling the car over Bluetooth"), true);
+    setStatus(tr("Calling the car over Bluetooth"), true);
     m_bt->connectTo(devicePath);
 }
 
@@ -778,7 +778,7 @@ void Controller::onBluetoothConnected(const QString &name)
         m_bt->close();
         return;
     }
-    setStatus(QStringLiteral("Talking to %1").arg(name), true);
+    setStatus(tr("Talking to %1").arg(name), true);
 
     coachman::WirelessBootstrap::Callbacks cb;
     cb.send = [this](const Bytes &b) {
@@ -788,7 +788,7 @@ void Controller::onBluetoothConnected(const QString &name)
     cb.ready = [this](const coachman::WifiDetails &d) {
         m_wifi = d;
         emit wifiChanged();
-        setStatus(QStringLiteral("Joining the car's Wi-Fi"), true);
+        setStatus(tr("Joining the car's Wi-Fi"), true);
         m_wifiJoiner->join(QString::fromStdString(d.ssid), QString::fromStdString(d.key));
     };
     cb.failed = [this](const std::string &s) { log(QString::fromStdString(s)); };
@@ -812,7 +812,7 @@ void Controller::onWifiJoined(const QString &ipv4)
 void Controller::onWifiFailed(const QString &reason, int status)
 {
     log(reason);
-    setStatus(QStringLiteral("Join \"%1\" by hand, then tap Continue").arg(wifiSsid()), false);
+    setStatus(tr("Join \"%1\" by hand, then tap Continue").arg(wifiSsid()), false);
     Q_UNUSED(status); // reported only if the user gives up; the car may retry on its own
 }
 
@@ -830,7 +830,7 @@ void Controller::continueAfterManualWifi()
 void Controller::connectDirect(const QString &host, int port)
 {
     if (!haveCertificate()) {
-        setStatus(QStringLiteral("Add a phone certificate in Settings"), false);
+        setStatus(tr("Add a phone certificate in Settings"), false);
         return;
     }
     stop();
@@ -839,7 +839,7 @@ void Controller::connectDirect(const QString &host, int port)
 
 void Controller::startTcp(const QString &host, quint16 port)
 {
-    setStatus(QStringLiteral("Connecting to %1:%2").arg(host).arg(port), true);
+    setStatus(tr("Connecting to %1:%2").arg(host).arg(port), true);
     m_socket->abort();
     m_socket->connectToHost(host, port);
 }
@@ -878,7 +878,7 @@ void Controller::startSession(Transport transport)
     std::string certPem, keyPem, certError;
     if (!loadCertificateMaterial(certPem, keyPem, certError)) {
         log(QStringLiteral("Could not load phone certificate: ") + QString::fromStdString(certError));
-        setStatus(QStringLiteral("Certificate is not usable"), false);
+        setStatus(tr("Certificate is not usable"), false);
         return;
     }
     cfg.certPem = std::move(certPem);
@@ -1334,7 +1334,7 @@ void Controller::onSocketClosed()
     log(QStringLiteral("Head unit connection closed"));
     endSession();
     if (m_busy || m_status == QLatin1String("Streaming"))
-        setStatus(QStringLiteral("Disconnected"), false);
+        setStatus(tr("Disconnected"), false);
 }
 
 void Controller::endSession()
@@ -1402,7 +1402,7 @@ void Controller::setWiredEnabled(bool on)
     if (on == wiredEnabled())
         return;
     if (on && !haveCertificate()) {
-        setStatus(QStringLiteral("Add a phone certificate in Settings"), false);
+        setStatus(tr("Add a phone certificate in Settings"), false);
         emit settingsChanged(); // flip the switch back in the UI
         return;
     }
@@ -1458,7 +1458,7 @@ void Controller::onUsbCarConnected()
     }
     m_socket->abort();
     log(QStringLiteral("Car connected over USB"));
-    setStatus(QStringLiteral("Car connected over USB"), true);
+    setStatus(tr("Car connected over USB"), true);
     startSession(Transport::Usb);
 }
 
@@ -1474,5 +1474,5 @@ void Controller::onUsbCarDisconnected()
         return;
     log(QStringLiteral("USB link to the car closed"));
     endSession();
-    setStatus(QStringLiteral("Wired: waiting for the car"), false);
+    setStatus(tr("Wired: waiting for the car"), false);
 }

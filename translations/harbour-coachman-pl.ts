@@ -1009,4 +1009,63 @@
         <translation>, potem %1</translation>
     </message>
 </context>
+<context>
+    <name>Controller</name>
+    <message>
+        <source>Add a phone certificate in Settings</source>
+        <translation>Dodaj certyfikat telefonu w Ustawieniach</translation>
+    </message>
+    <message>
+        <source>Bluetooth connection failed</source>
+        <translation>Połączenie Bluetooth nie powiodło się</translation>
+    </message>
+    <message>
+        <source>Calling the car over Bluetooth</source>
+        <translation>Łączę z autem przez Bluetooth</translation>
+    </message>
+    <message>
+        <source>Car connected over USB</source>
+        <translation>Auto połączone przez USB</translation>
+    </message>
+    <message>
+        <source>Certificate is not usable</source>
+        <translation>Certyfikat jest nieużyteczny</translation>
+    </message>
+    <message>
+        <source>Connecting to %1:%2</source>
+        <translation>Łączę z %1:%2</translation>
+    </message>
+    <message>
+        <source>Connection lost</source>
+        <translation>Utracono połączenie</translation>
+    </message>
+    <message>
+        <source>Could not create this phone's certificate</source>
+        <translation>Nie udało się utworzyć certyfikatu telefonu</translation>
+    </message>
+    <message>
+        <source>Disconnected</source>
+        <translation>Rozłączono</translation>
+    </message>
+    <message>
+        <source>Join "%1" by hand, then tap Continue</source>
+        <translation>Połącz „%1“ ręcznie, potem naciśnij Dalej</translation>
+    </message>
+    <message>
+        <source>Joining the car's Wi-Fi</source>
+        <translation>Łączę z Wi-Fi auta</translation>
+    </message>
+    <message>
+        <source>Ready</source>
+        <translation>Gotowe</translation>
+    </message>
+    <message>
+        <source>Talking to %1</source>
+        <translation>Komunikuję z %1</translation>
+    </message>
+    <message>
+        <source>Wired: waiting for the car</source>
+        <translation>Kablem: czekam na auto</translation>
+    </message>
+</context>
 </TS>
