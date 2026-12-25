@@ -6,6 +6,7 @@
 
 #include <cmath>
 #include <cstring>
+#include <map>
 
 #ifndef PIPER_DIR
 #define PIPER_DIR "/usr/share/harbour-coachman/piper"
@@ -14,16 +15,16 @@
 namespace coachman {
 namespace {
 
-// Kasandra, −20 % speed (length_scale 1.2), natural pitch. Chosen by the user.
-const SherpaOnnxOfflineTts *makeTts()
+// A Piper voice at −20 % speed (length_scale 1.2), natural pitch — chosen by the user.
+// tokens and espeak-ng-data are the bundled ones; every Piper voice shares them.
+const SherpaOnnxOfflineTts *makeTts(const std::string &modelPath)
 {
-    static const std::string model = std::string(PIPER_DIR) + "/cs_CZ-kasandra-medium.onnx";
     static const std::string tokens = std::string(PIPER_DIR) + "/tokens.txt";
     static const std::string dataDir = std::string(PIPER_DIR) + "/espeak-ng-data";
 
     SherpaOnnxOfflineTtsConfig config;
     std::memset(&config, 0, sizeof(config));
-    config.model.vits.model = model.c_str();
+    config.model.vits.model = modelPath.c_str();
     config.model.vits.tokens = tokens.c_str();
     config.model.vits.data_dir = dataDir.c_str();
     config.model.vits.noise_scale = 0.667f;
@@ -37,9 +38,13 @@ const SherpaOnnxOfflineTts *makeTts()
 
 } // namespace
 
-bool synthesizePiper(const std::string &text, Bytes &pcm, uint32_t &sampleRate)
+bool synthesizePiper(const std::string &text, const std::string &modelPath, Bytes &pcm, uint32_t &sampleRate)
 {
-    static const SherpaOnnxOfflineTts *const tts = makeTts(); // loaded once, reused
+    static std::map<std::string, const SherpaOnnxOfflineTts *> cache; // one thread at a time
+    auto it = cache.find(modelPath);
+    if (it == cache.end())
+        it = cache.emplace(modelPath, makeTts(modelPath)).first;
+    const SherpaOnnxOfflineTts *const tts = it->second;
     if (!tts)
         return false;
     const SherpaOnnxGeneratedAudio *audio = SherpaOnnxOfflineTtsGenerate(tts, text.c_str(), 0, 1.0f);

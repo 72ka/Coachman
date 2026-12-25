@@ -14,7 +14,9 @@
 namespace coachman {
 
 // 16-bit little-endian mono samples, like synthesize(). Call from one thread at a time.
-// Returns false if the engine or the model could not be loaded.
-bool synthesizePiper(const std::string &text, Bytes &pcm, uint32_t &sampleRate);
+// modelPath is the .onnx to speak with (tokens and espeak-ng-data are the bundled ones,
+// shared by every Piper voice). Each model is loaded once and kept, so the caller may
+// switch languages freely. Returns false if the engine or that model could not be loaded.
+bool synthesizePiper(const std::string &text, const std::string &modelPath, Bytes &pcm, uint32_t &sampleRate);
 
 } // namespace coachman
