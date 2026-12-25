@@ -20,13 +20,13 @@ Android Auto does, with no Google software involved.
 | Protocol core (framing, TLS, version, service discovery, channels, video setup, acks, touch, ping, shutdown) | ✅ done, covered by tests |
 | Wireless bootstrap messages (Bluetooth RFCOMM: where to connect, car Wi-Fi details) | ✅ done, covered by tests |
 | Fake head unit + PC phone tool, streaming real H.264 end to end over TCP | ✅ done, checked on every push |
-| Sailfish app: Bluetooth via BlueZ, joining the car Wi-Fi via ConnMan, video encoded with the bundled OpenH264, Silica UI | ✅ runs on a Commodore Callback 8020 and shows its picture in a 2023 Chevrolet Trailblazer over USB; 🚧 wireless |
+| Sailfish app: Bluetooth via BlueZ, joining the car Wi-Fi via ConnMan, video encoded with the bundled OpenH264, Silica UI | ✅ runs on a Commodore Callback 8020 and shows its picture in a 2023 Chevrolet Trailblazer, both over USB and wirelessly |
 | Wired USB: accessory protocol, FunctionFS descriptors, phone-side helper, relay | ✅ done; core and relay covered by tests |
 | Wired USB on the Callback itself | ✅ works in the car |
 | Car screen: clock, music controls (SimpMusic first, or any other MPRIS player), touch and steering-wheel media keys | 🚧 checked on a PC; new in the car |
 | Map: moving, tilted vector map; search and nearby places from the car; a choice of routes; stops on the way; lanes, exits and speed limits; rerouting; tiles stored along the route | 🚧 checked on a PC with real map data; new in the car |
-| Music through the car's speakers, over Android Auto's own sound channel | 🚧 checked on a PC with a real PulseAudio; new in the car |
-| Spoken directions, on the car's own speech channel, with the music turned down meanwhile | 🚧 checked on a PC; new in the car |
+| Music through the car's speakers, over Android Auto's own sound channel | ✅ works in the car |
+| Spoken directions, on the car's own speech channel, with the music turned down meanwhile | ✅ works in the car (this fork adds a Czech neural voice, Piper "Kasandra") |
 | Live traffic, calls and messages | ⏳ later |
 
 ## How a session goes
