@@ -66,6 +66,7 @@ class Navigator : public QObject
     Q_PROPERTY(int colours READ colours WRITE setColours NOTIFY changed) // 0: by the sun, 1: day, 2: night
     Q_PROPERTY(bool avoidTolls READ avoidTolls WRITE setAvoidTolls NOTIFY changed)
     Q_PROPERTY(bool traffic READ traffic WRITE setTraffic NOTIFY changed) // live traffic from Google (experimental)
+    Q_PROPERTY(bool routeChoice READ routeChoice WRITE setRouteChoice NOTIFY changed) // offer alternative routes
     Q_PROPERTY(bool searching READ searching NOTIFY resultsChanged)
     Q_PROPERTY(QString searchMessage READ searchMessage NOTIFY resultsChanged)
     Q_PROPERTY(QVariantList results READ results NOTIFY resultsChanged)
@@ -89,6 +90,8 @@ public:
     void setAvoidTolls(bool on);
     bool traffic() const;
     void setTraffic(bool on);
+    bool routeChoice() const;
+    void setRouteChoice(bool on);
     bool moving() const { return m_speed > 2.5; } // no time to type
     bool searching() const { return m_searching; }
     QString searchMessage() const { return m_searchMessage; }

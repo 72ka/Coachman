@@ -98,10 +98,11 @@ void GoogleTraffic::warm(const std::function<void()> &then)
     });
 }
 
-void GoogleTraffic::factorFor(const LatLon &origin, const LatLon &dest, const std::function<void(double)> &done)
+void GoogleTraffic::factorFor(const LatLon &origin, const LatLon &dest,
+                             const std::function<void(double, const QVector<Jam> &)> &done)
 {
     if (!origin.valid() || !dest.valid()) {
-        done(0);
+        done(0, {});
         return;
     }
     const int id = ++m_request;
@@ -124,19 +125,20 @@ void GoogleTraffic::factorFor(const LatLon &origin, const LatLon &dest, const st
             const QByteArray body = reply->readAll();
             if (reply->error() != QNetworkReply::NoError) {
                 emit logLine(QStringLiteral("Traffic: no answer from Google: ") + reply->errorString());
-                done(0);
+                done(0, {});
                 return;
             }
-            const double factor = parseFactor(body);
+            QVector<Jam> jams;
+            const double factor = parse(body, jams);
             if (factor <= 0) {
                 // Likely a consent page or a changed format: log a short head to calibrate.
                 emit logLine(QStringLiteral("Traffic: could not read Google's answer (%1 bytes): %2")
                                  .arg(body.size())
                                  .arg(QString::fromUtf8(body.left(160)).simplified()));
             } else {
-                emit logLine(QStringLiteral("Traffic: factor %1").arg(factor, 0, 'f', 2));
+                emit logLine(QStringLiteral("Traffic: factor %1, %2 jams").arg(factor, 0, 'f', 2).arg(jams.size()));
             }
-            done(factor);
+            done(factor, jams);
         });
     };
     if (m_warmed)
@@ -145,7 +147,7 @@ void GoogleTraffic::factorFor(const LatLon &origin, const LatLon &dest, const st
         warm(ask);
 }
 
-double GoogleTraffic::parseFactor(const QByteArray &body) const
+double GoogleTraffic::parse(const QByteArray &body, QVector<Jam> &jams) const
 {
     int i = 0; // the reply starts with )]}' then the JSON
     while (i < body.size() && body.at(i) != '[' && body.at(i) != '{')
@@ -153,12 +155,18 @@ double GoogleTraffic::parseFactor(const QByteArray &body) const
     const QJsonDocument doc = QJsonDocument::fromJson(body.mid(i));
     if (!doc.isArray())
         return 0;
-    const QJsonValue root = doc.array();
-    const QJsonValue routes = at(at(root, 0), 1); // root[0][1]
-    const QJsonValue summary = at(at(routes, 0), 0); // first route, its summary
+    const QJsonValue route = at(at(at(doc.array(), 0), 1), 0); // root[0][1][0] = first route
+    const QJsonValue summary = at(route, 0);                   // route[0]
     const double typical = at(at(summary, 3), 0).toDouble(-1); // [3][0], free-flow seconds
     if (typical <= 0)
         return 0;
+    // Congested stretches: route[3][5][0], each [level, startMetres, lengthMetres].
+    for (const QJsonValue &s : at(at(at(route, 3), 5), 0).toArray()) {
+        const int level = at(s, 0).toInt(0);
+        const double start = at(s, 1).toDouble(-1), length = at(s, 2).toDouble(-1);
+        if (level >= 1 && start >= 0 && length > 0)
+            jams.append({start, length, level});
+    }
     const double traffic = at(at(at(summary, 10), 0), 0).toDouble(-1); // [10][0][0], in-traffic seconds
     if (traffic <= 0)
         return 1.0; // Google gave no live figure (e.g. off-peak): leave the time unchanged

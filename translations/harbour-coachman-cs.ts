@@ -298,6 +298,14 @@
         <source>Adjusts arrival times for current traffic. Reads Google Maps without an account; it may stop working if Google changes, and contacts Google only while navigating.</source>
         <translation>Upravuje časy příjezdu podle aktuálního provozu. Čte Google Mapy bez účtu; může přestat fungovat, když Google něco změní, a spojuje se s Googlem jen během navigace.</translation>
     </message>
+    <message>
+        <source>Choose from alternative routes</source>
+        <translation>Vybírat z více tras</translation>
+    </message>
+    <message>
+        <source>Before a drive, offer a few routes to pick from on the car screen. Off: start the fastest one straight away.</source>
+        <translation>Před jízdou nabídne na obrazovce auta několik tras k výběru. Vypnuto: rovnou spustí nejrychlejší.</translation>
+    </message>
 </context>
 <context>
     <name>CarPickerPage</name>

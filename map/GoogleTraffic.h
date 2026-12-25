@@ -17,6 +17,7 @@
 
 #include <QObject>
 #include <QString>
+#include <QVector>
 
 #include <functional>
 
@@ -29,11 +30,20 @@ class GoogleTraffic : public QObject
 public:
     explicit GoogleTraffic(QObject *parent = nullptr);
 
+    // A stretch of slow traffic along Google's route: where it starts and how long it
+    // runs, in metres, and how bad (1 slow .. 3 heavy).
+    struct Jam
+    {
+        double start = 0, length = 0;
+        int level = 0;
+    };
+
     // Asks Google for the driving time origin->dest and calls back with the ratio
-    // in-traffic / free-flow (≈1 in light traffic, >1 when slow), clamped to [0.5, 4].
-    // Calls back with 0 on any failure (no change should be applied then). Only one
-    // request runs at a time; a newer call supersedes an older one.
-    void factorFor(const LatLon &origin, const LatLon &dest, const std::function<void(double)> &done);
+    // in-traffic / free-flow (≈1 in light traffic, >1 when slow), clamped to [0.5, 4],
+    // plus the congested stretches. Calls back with factor 0 on any failure (no change
+    // should be applied then). Only one request runs at a time; a newer call supersedes.
+    void factorFor(const LatLon &origin, const LatLon &dest,
+                   const std::function<void(double factor, const QVector<Jam> &jams)> &done);
 
     // Fetches Vela's calibration.json so the request shape stays current. Safe to call
     // at startup and whenever the feature is switched on; it updates in the background.
@@ -56,7 +66,7 @@ private:
     static Calibration defaults();
     void warm(const std::function<void()> &then);
     QNetworkReply *get(const QString &url, bool navigation);
-    double parseFactor(const QByteArray &body) const; // 0 = unusable, 1 = no live traffic
+    double parse(const QByteArray &body, QVector<Jam> &jams) const; // factor; 0 = unusable, 1 = no live traffic
 
     QNetworkAccessManager *m_net; // our own, so the Google session cookies stay here
     Calibration m_cal;

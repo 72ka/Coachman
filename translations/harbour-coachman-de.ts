@@ -298,6 +298,14 @@
         <source>Adjusts arrival times for current traffic. Reads Google Maps without an account; it may stop working if Google changes, and contacts Google only while navigating.</source>
         <translation>Passt die Ankunftszeiten an den aktuellen Verkehr an. Liest Google Maps ohne Konto; kann ausfallen, wenn Google sich ändert, und kontaktiert Google nur während der Navigation.</translation>
     </message>
+    <message>
+        <source>Choose from alternative routes</source>
+        <translation>Zwischen Routen wählen</translation>
+    </message>
+    <message>
+        <source>Before a drive, offer a few routes to pick from on the car screen. Off: start the fastest one straight away.</source>
+        <translation>Bietet vor der Fahrt am Autobildschirm mehrere Routen zur Auswahl. Aus: startet sofort die schnellste.</translation>
+    </message>
 </context>
 <context>
     <name>CarPickerPage</name>

@@ -463,6 +463,11 @@ QVariantList CarScreen::shownResults() const
 
 void CarScreen::openPlan(const QVariantMap &place, bool asStop)
 {
+    if (!asStop && !m_navigator->routeChoice()) { // go straight to the fastest route
+        m_navigator->go(place);
+        setPage(Page::Maps);
+        return;
+    }
     m_planFrom = m_page;
     m_navigator->planRoute(place, asStop);
     m_navigator->map()->showOverview();

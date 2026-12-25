@@ -210,6 +210,13 @@ Page {
                 onClicked: navigator.avoidTolls = !navigator.avoidTolls
             }
             TextSwitch {
+                text: qsTr("Choose from alternative routes")
+                description: qsTr("Before a drive, offer a few routes to pick from on the car screen. Off: start the fastest one straight away.")
+                checked: navigator.routeChoice
+                automaticCheck: false
+                onClicked: navigator.routeChoice = !navigator.routeChoice
+            }
+            TextSwitch {
                 text: qsTr("Live traffic (experimental)")
                 description: qsTr("Adjusts arrival times for current traffic. Reads Google Maps without an account; it may stop working if Google changes, and contacts Google only while navigating.")
                 checked: navigator.traffic

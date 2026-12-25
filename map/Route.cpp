@@ -238,6 +238,14 @@ int Route::limitAt(double metres) const
     return limit;
 }
 
+int Route::congestionAt(double metres) const
+{
+    for (const Congestion &c : congestion)
+        if (metres >= c.from && metres < c.to)
+            return c.level;
+    return 0;
+}
+
 QByteArray Route::shape(double from, double to) const
 {
     QByteArray out;

@@ -44,6 +44,10 @@ struct Route
     QVector<QPointF> pace;             // metres and seconds from the start, rising
     QVector<QPair<double, int>> limits; // from so many metres on, this many km/h; 0: unknown
 
+    struct Congestion { double from = 0, to = 0; int level = 0; }; // level 1 slow .. 3 heavy
+    QVector<Congestion> congestion; // from live traffic, by metres along; empty if unknown
+    int congestionAt(double metres) const; // 0 none, 1 slow .. 3 heavy
+
     bool isEmpty() const { return line.size() < 2; }
     double metres() const { return along.isEmpty() ? 0 : along.last(); }
     QPointF at(double metres, double *bearingDeg = nullptr) const;

@@ -298,6 +298,14 @@
         <source>Adjusts arrival times for current traffic. Reads Google Maps without an account; it may stop working if Google changes, and contacts Google only while navigating.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Choose from alternative routes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Before a drive, offer a few routes to pick from on the car screen. Off: start the fastest one straight away.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>CarPickerPage</name>

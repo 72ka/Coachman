@@ -691,16 +691,32 @@ void Navigator::setTraffic(bool on)
         askTraffic(); // apply it to the trip we are on
     }
 }
+bool Navigator::routeChoice() const
+{
+    return m_settings->value(QStringLiteral("map/routeChoice"), true).toBool();
+}
+void Navigator::setRouteChoice(bool on)
+{
+    if (on == routeChoice())
+        return;
+    m_settings->setValue(QStringLiteral("map/routeChoice"), on);
+    emit changed();
+}
+
 void Navigator::askTraffic()
 {
     if (!m_traffic || !traffic() || !navigating() || m_destination.isEmpty())
         return;
     const LatLon dest = placeAt(m_destination);
     const int id = m_routeRequest;
-    m_traffic->factorFor(m_pos, dest, [this, id](double factor) {
+    m_traffic->factorFor(m_pos, dest, [this, id](double factor, const QVector<GoogleTraffic::Jam> &jams) {
         if (id != m_routeRequest || factor <= 0)
             return; // superseded, or nothing usable: keep the free-flow time
         m_trafficFactor = factor;
+        QVector<Route::Congestion> cong;
+        for (const GoogleTraffic::Jam &j : jams)
+            cong.append({j.start, j.start + j.length, j.level});
+        m_follower.route().congestion = cong; // colour the drawn route by traffic
         emit changed();
     });
 }
