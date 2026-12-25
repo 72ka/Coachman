@@ -3,6 +3,7 @@
 #include "Controller.h"
 #include "Navigator.h"
 #include "ScreenPreview.h"
+#include "VoiceStore.h"
 
 #include <sailfishapp.h>
 
@@ -29,9 +30,11 @@ int main(int argc, char *argv[])
     qmlRegisterType<ScreenPreview>("harbour.coachman", 1, 0, "ScreenPreview");
     Controller controller;
     ScreenPreview::setScreen(controller.screen());
+    VoiceStore voiceStore;
     QScopedPointer<QQuickView> view(SailfishApp::createView());
     view->rootContext()->setContextProperty(QStringLiteral("coachman"), &controller);
     view->rootContext()->setContextProperty(QStringLiteral("navigator"), controller.navigator());
+    view->rootContext()->setContextProperty(QStringLiteral("voiceStore"), &voiceStore);
     view->setSource(SailfishApp::pathToMainQml());
     view->show();
     return app->exec();

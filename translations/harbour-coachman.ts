@@ -306,6 +306,76 @@
         <source>Before a drive, offer a few routes to pick from on the car screen. Off: start the fastest one straight away.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Voices</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>VoicesPage</name>
+    <message>
+        <source>Refresh</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Voices</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Download the neural voice for your language; it is not shipped with the app. English always works without a download.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Downloading… %1%</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Installed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Download</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No voices</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>VoiceStore</name>
+    <message>
+        <source>Looking for voices…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not reach the voice list</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No voices available</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cannot write to storage</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 ready</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Download failed: </source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>CarPickerPage</name>

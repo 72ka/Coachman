@@ -186,6 +186,16 @@ Page {
                 automaticCheck: false
                 onClicked: navigator.voice = !navigator.voice
             }
+            BackgroundItem {
+                height: Theme.itemSizeSmall
+                Label {
+                    x: Theme.horizontalPageMargin
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: qsTr("Voices")
+                    color: parent.highlighted ? Theme.highlightColor : Theme.primaryColor
+                }
+                onClicked: pageStack.push(Qt.resolvedUrl("VoicesPage.qml"))
+            }
             TextSwitch {
                 text: qsTr("Search by voice with the car's microphone")
                 description: qsTr("Off: with the phone's. Either way the app Speech Note (from OpenRepos) turns speech into text on the phone, offline.")

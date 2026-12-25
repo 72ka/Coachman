@@ -306,6 +306,76 @@
         <source>Before a drive, offer a few routes to pick from on the car screen. Off: start the fastest one straight away.</source>
         <translation>Bietet vor der Fahrt am Autobildschirm mehrere Routen zur Auswahl. Aus: startet sofort die schnellste.</translation>
     </message>
+    <message>
+        <source>Voices</source>
+        <translation>Stimmen</translation>
+    </message>
+</context>
+<context>
+    <name>VoicesPage</name>
+    <message>
+        <source>Refresh</source>
+        <translation>Aktualisieren</translation>
+    </message>
+    <message>
+        <source>Voices</source>
+        <translation>Stimmen</translation>
+    </message>
+    <message>
+        <source>Download the neural voice for your language; it is not shipped with the app. English always works without a download.</source>
+        <translation>Lade die neuronale Stimme für deine Sprache herunter; sie ist nicht in der App enthalten. Englisch funktioniert immer ohne Download.</translation>
+    </message>
+    <message>
+        <source>Downloading… %1%</source>
+        <translation>Lädt… %1 %</translation>
+    </message>
+    <message>
+        <source>Installed</source>
+        <translation>Installiert</translation>
+    </message>
+    <message>
+        <source>Download</source>
+        <translation>Herunterladen</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Abbrechen</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Entfernen</translation>
+    </message>
+    <message>
+        <source>No voices</source>
+        <translation>Keine Stimmen</translation>
+    </message>
+</context>
+<context>
+    <name>VoiceStore</name>
+    <message>
+        <source>Looking for voices…</source>
+        <translation>Suche Stimmen…</translation>
+    </message>
+    <message>
+        <source>Could not reach the voice list</source>
+        <translation>Stimmenliste nicht erreichbar</translation>
+    </message>
+    <message>
+        <source>No voices available</source>
+        <translation>Keine Stimmen verfügbar</translation>
+    </message>
+    <message>
+        <source>Cannot write to storage</source>
+        <translation>Kann nicht in den Speicher schreiben</translation>
+    </message>
+    <message>
+        <source>%1 ready</source>
+        <translation>%1 bereit</translation>
+    </message>
+    <message>
+        <source>Download failed: </source>
+        <translation>Download fehlgeschlagen: </translation>
+    </message>
 </context>
 <context>
     <name>CarPickerPage</name>

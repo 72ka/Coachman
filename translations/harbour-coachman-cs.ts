@@ -306,6 +306,76 @@
         <source>Before a drive, offer a few routes to pick from on the car screen. Off: start the fastest one straight away.</source>
         <translation>Před jízdou nabídne na obrazovce auta několik tras k výběru. Vypnuto: rovnou spustí nejrychlejší.</translation>
     </message>
+    <message>
+        <source>Voices</source>
+        <translation>Hlasy</translation>
+    </message>
+</context>
+<context>
+    <name>VoicesPage</name>
+    <message>
+        <source>Refresh</source>
+        <translation>Obnovit</translation>
+    </message>
+    <message>
+        <source>Voices</source>
+        <translation>Hlasy</translation>
+    </message>
+    <message>
+        <source>Download the neural voice for your language; it is not shipped with the app. English always works without a download.</source>
+        <translation>Stáhni neuronový hlas pro svůj jazyk; není součástí aplikace. Angličtina funguje vždy i bez stažení.</translation>
+    </message>
+    <message>
+        <source>Downloading… %1%</source>
+        <translation>Stahuji… %1 %</translation>
+    </message>
+    <message>
+        <source>Installed</source>
+        <translation>Nainstalováno</translation>
+    </message>
+    <message>
+        <source>Download</source>
+        <translation>Stáhnout</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Zrušit</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Odebrat</translation>
+    </message>
+    <message>
+        <source>No voices</source>
+        <translation>Žádné hlasy</translation>
+    </message>
+</context>
+<context>
+    <name>VoiceStore</name>
+    <message>
+        <source>Looking for voices…</source>
+        <translation>Hledám hlasy…</translation>
+    </message>
+    <message>
+        <source>Could not reach the voice list</source>
+        <translation>Nepodařilo se načíst seznam hlasů</translation>
+    </message>
+    <message>
+        <source>No voices available</source>
+        <translation>Žádné hlasy k dispozici</translation>
+    </message>
+    <message>
+        <source>Cannot write to storage</source>
+        <translation>Nelze zapsat do úložiště</translation>
+    </message>
+    <message>
+        <source>%1 ready</source>
+        <translation>%1 připraven</translation>
+    </message>
+    <message>
+        <source>Download failed: </source>
+        <translation>Stažení selhalo: </translation>
+    </message>
 </context>
 <context>
     <name>CarPickerPage</name>

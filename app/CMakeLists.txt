@@ -18,6 +18,7 @@ add_executable(harbour-coachman
     src/AndroidApp.cpp
     src/VideoSource.cpp
     src/VoiceSearch.cpp
+    src/VoiceStore.cpp
     src/WifiJoiner.cpp
     src/UsbLink.cpp
     certificates.qrc
