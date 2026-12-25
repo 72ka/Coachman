@@ -1214,8 +1214,20 @@ void CarScreen::paintPlan(QImage *image)
         paintText(p, QRectF(r.left() + u(18), r.top() + u(6), u(190), u(38)), o.minutes, 28, chosen ? kGreen : kText, true);
         paintText(p, QRectF(r.right() - u(130), r.top() + u(6), u(114), u(38)), o.distance, 22, kText, false,
                   Qt::AlignRight | Qt::AlignVCenter);
-        paintText(p, QRectF(r.left() + u(18), r.top() + u(42), r.width() - u(34), u(28)),
+        const double delayW = o.delay.isEmpty() ? 0 : u(132);
+        paintText(p, QRectF(r.left() + u(18), r.top() + u(42), r.width() - u(34) - delayW, u(28)),
                   o.via.isEmpty() ? QString() : tr("via %1").arg(o.via), 18, kDim);
+        if (!o.delay.isEmpty()) { // how much current traffic adds, in red with a little jam glyph
+            const QColor jam(0xe0, 0x3b, 0x2f);
+            const QRectF dz(r.right() - u(18) - delayW, r.top() + u(42), delayW, u(28));
+            const QRectF icon(dz.left(), dz.center().y() - u(8), u(16), u(16));
+            p.setPen(Qt::NoPen);
+            p.setBrush(jam);
+            for (int b = 0; b < 3; ++b) // three stacked bars, like a queue of cars
+                p.drawRoundedRect(QRectF(icon.left(), icon.top() + b * u(6), u(16), u(3)), u(1.5), u(1.5));
+            paintText(p, QRectF(dz.left() + u(24), dz.top(), dz.width() - u(24), dz.height()),
+                      o.delay, 20, jam, true, Qt::AlignLeft | Qt::AlignVCenter);
+        }
     }
     const bool ready = !plan.options.isEmpty();
     const QRectF start = buttonRect(StartRoute);

@@ -525,8 +525,20 @@ void Navigator::usePlan(const QByteArray &osrm)
     }
     m_planMessage = m_plans.isEmpty() ? error : QString();
     m_planChosen = 0;
+    m_planFactor = 1.0; // a fresh set of routes: no traffic delay until Google answers
     m_map.setChoices(m_plans, 0);
     emit planChanged();
+    // Ask Google how much the current traffic adds, to show a delay on each route.
+    if (m_traffic && traffic() && !m_planAsStop && !m_plans.isEmpty()) {
+        const LatLon dest = placeAt(m_planPlace);
+        const int id = m_planRequest;
+        m_traffic->factorFor(m_pos, dest, [this, id](double factor, const QVector<GoogleTraffic::Jam> &) {
+            if (id != m_planRequest || factor <= 0)
+                return;
+            m_planFactor = factor;
+            emit planChanged();
+        });
+    }
 }
 
 PlanState Navigator::plan() const
@@ -544,6 +556,11 @@ PlanState Navigator::plan() const
         o.minutes = minutesText(r.seconds);
         o.distance = distanceText(r.metres(), usesMiles());
         o.via = r.summary;
+        if (!m_planAsStop && m_planFactor > 1.0) { // how much current traffic adds
+            const double extra = r.seconds * (m_planFactor - 1.0);
+            if (extra >= 45)
+                o.delay = minutesText(extra);
+        }
         if (m_planAsStop) {
             const double more = r.seconds - m_follower.secondsLeft();
             o.minutes = more < 60 ? tr("No detour") : tr("+%1").arg(minutesText(more));

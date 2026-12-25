@@ -44,6 +44,7 @@ struct PlanState
     struct Option
     {
         QString minutes, distance, via;
+        QString delay; // extra time from current traffic ("5 min"), empty if none/unknown
     };
     bool active = false;
     bool asStop = false;    // on the way to where we are going already
@@ -194,6 +195,7 @@ private:
     bool m_tollFallback = false; // toll-free (Valhalla) routing failed; use the normal router this trip
     GoogleTraffic *m_traffic = nullptr;
     double m_trafficFactor = 1.0; // multiplies the free-flow time to the live one, when known
+    double m_planFactor = 1.0;    // same, for the routes shown to choose from before a drive
     bool m_routing = false;
     qint64 m_lastRouteMs = 0;
     QString m_message;
