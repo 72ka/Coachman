@@ -27,15 +27,15 @@ trap 'rm -rf "$tmp"' EXIT
 cd "$tmp"
 
 echo "fetch-piper: sherpa-onnx $sherpa_ver (aarch64) library + header"
-curl -fsSL -o sherpa.tar.bz2 \
+curl -fsSL --retry 6 --retry-delay 3 --retry-all-errors -o sherpa.tar.bz2 \
   "https://github.com/k2-fsa/sherpa-onnx/releases/download/v$sherpa_ver/sherpa-onnx-v$sherpa_ver-linux-aarch64-shared-cpu-lib.tar.bz2"
 tar xjf sherpa.tar.bz2
 cp -av sherpa-onnx-v$sherpa_ver-linux-aarch64-shared-cpu-lib/lib/*.so* "$dir/lib/"
-curl -fsSL -o "$dir/include/c-api.h" \
+curl -fsSL --retry 6 --retry-delay 3 --retry-all-errors -o "$dir/include/c-api.h" \
   "https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/v$sherpa_ver/sherpa-onnx/c-api/c-api.h"
 
 echo "fetch-piper: espeak-ng-data (from the sherpa Czech Piper model archive)"
-curl -fsSL -o jirka.tar.bz2 \
+curl -fsSL --retry 6 --retry-delay 3 --retry-all-errors -o jirka.tar.bz2 \
   "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-cs_CZ-jirka-medium.tar.bz2"
 tar xjf jirka.tar.bz2
 cp -a vits-piper-cs_CZ-jirka-medium/espeak-ng-data "$dir/"
@@ -43,10 +43,10 @@ cp -a vits-piper-cs_CZ-jirka-medium/espeak-ng-data "$dir/"
 echo "fetch-piper: Kasandra model + metadata/tokens"
 mkdir -p model && cd model
 hf="https://huggingface.co/rhasspy/piper-voices/resolve/main/cs/cs_CZ/kasandra/medium"
-curl -fsSL -o cs_CZ-kasandra-medium.onnx "$hf/cs_CZ-kasandra-medium.onnx"
-curl -fsSL -o cs_CZ-kasandra-medium.onnx.json "$hf/cs_CZ-kasandra-medium.onnx.json"
+curl -fsSL --retry 6 --retry-delay 3 --retry-all-errors -o cs_CZ-kasandra-medium.onnx "$hf/cs_CZ-kasandra-medium.onnx"
+curl -fsSL --retry 6 --retry-delay 3 --retry-all-errors -o cs_CZ-kasandra-medium.onnx.json "$hf/cs_CZ-kasandra-medium.onnx.json"
 # sherpa needs sample_rate etc. in the ONNX metadata and its own tokens.txt
-curl -fsSL -o add_meta_data.py \
+curl -fsSL --retry 6 --retry-delay 3 --retry-all-errors -o add_meta_data.py \
   "https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/v$sherpa_ver/scripts/piper/add_meta_data.py"
 # add_meta_data.py needs python3 with onnx + iso639-lang. Prefer $PIPER_PY, then a
 # python that already has them, then a venv, then a --user install.
