@@ -179,6 +179,22 @@
         <translation>Kabel (USB)</translation>
     </message>
     <message>
+        <source>Wireless (Bluetooth)</source>
+        <translation>Drahtlos (Bluetooth)</translation>
+    </message>
+    <message>
+        <source>Connect to the car automatically</source>
+        <translation>Automatisch mit dem Auto verbinden</translation>
+    </message>
+    <message>
+        <source>Keeps trying to reach %1 whenever it is in range.</source>
+        <translation>Versucht %1 zu erreichen, sobald es in Reichweite ist.</translation>
+    </message>
+    <message>
+        <source>Connect to a car once from the main screen; afterwards Coachman reaches it on its own.</source>
+        <translation>Verbinde dich einmal vom Hauptbildschirm mit einem Auto; danach erreicht Coachman es von selbst.</translation>
+    </message>
+    <message>
         <source>Show up to the car as</source>
         <translation>Dem Auto erscheinen als</translation>
     </message>
@@ -1070,6 +1086,10 @@
     <message>
         <source>Wired: waiting for the car</source>
         <translation>Kabel: warte auf das Auto</translation>
+    </message>
+    <message>
+        <source>Looking for the car…</source>
+        <translation>Suche das Auto…</translation>
     </message>
 </context>
 </TS>

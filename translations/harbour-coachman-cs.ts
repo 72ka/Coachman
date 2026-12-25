@@ -179,6 +179,22 @@
         <translation>Kabelem (USB)</translation>
     </message>
     <message>
+        <source>Wireless (Bluetooth)</source>
+        <translation>Bezdrát (Bluetooth)</translation>
+    </message>
+    <message>
+        <source>Connect to the car automatically</source>
+        <translation>Připojovat se k autu automaticky</translation>
+    </message>
+    <message>
+        <source>Keeps trying to reach %1 whenever it is in range.</source>
+        <translation>Zkouší se spojit s %1, kdykoli je v dosahu.</translation>
+    </message>
+    <message>
+        <source>Connect to a car once from the main screen; afterwards Coachman reaches it on its own.</source>
+        <translation>Připoj se k autu jednou z hlavní obrazovky; dál se k němu Coachman spojí sám.</translation>
+    </message>
+    <message>
         <source>Show up to the car as</source>
         <translation>Hlásit se autu jako</translation>
     </message>
@@ -1070,6 +1086,10 @@
     <message>
         <source>Wired: waiting for the car</source>
         <translation>Kabelem: čekám na auto</translation>
+    </message>
+    <message>
+        <source>Looking for the car…</source>
+        <translation>Hledám auto…</translation>
     </message>
 </context>
 </TS>

@@ -179,6 +179,22 @@
         <translation>Filaire (USB)</translation>
     </message>
     <message>
+        <source>Wireless (Bluetooth)</source>
+        <translation>Sans fil (Bluetooth)</translation>
+    </message>
+    <message>
+        <source>Connect to the car automatically</source>
+        <translation>Se connecter à la voiture automatiquement</translation>
+    </message>
+    <message>
+        <source>Keeps trying to reach %1 whenever it is in range.</source>
+        <translation>Tente de joindre %1 dès qu'elle est à portée.</translation>
+    </message>
+    <message>
+        <source>Connect to a car once from the main screen; afterwards Coachman reaches it on its own.</source>
+        <translation>Connectez-vous à une voiture une fois depuis l'écran principal ; ensuite Coachman la rejoint tout seul.</translation>
+    </message>
+    <message>
         <source>Show up to the car as</source>
         <translation>Se présenter à la voiture comme</translation>
     </message>
@@ -1070,6 +1086,10 @@
     <message>
         <source>Wired: waiting for the car</source>
         <translation>Filaire : en attente de la voiture</translation>
+    </message>
+    <message>
+        <source>Looking for the car…</source>
+        <translation>Recherche de la voiture…</translation>
     </message>
 </context>
 </TS>

@@ -102,6 +102,7 @@ Controller::Controller(QObject *parent)
     m_tick->setInterval(1000);
     connect(m_tick, &QTimer::timeout, this, &Controller::onTick);
     m_tick->start();
+    m_preferredDevice = m_settings.value(QStringLiteral("preferredDevice")).toString();
     if (certificateMode() == kPerDeviceCertificate)
         ensurePerDeviceCertificate();
     else if (certificateMode() == kAndroidAutoCertificate)
@@ -111,7 +112,13 @@ Controller::Controller(QObject *parent)
     connect(m_bt, &BluetoothLink::dataReceived, this, &Controller::onBluetoothData);
     connect(m_bt, &BluetoothLink::error, this, [this](const QString &e) {
         log(e);
-        if (!m_session)
+        const bool wasAuto = m_autoAttempting;
+        m_autoAttempting = false; // this attempt is over; onTick may try again later
+        if (m_session)
+            return;
+        if (wasAuto) // the car was simply not there: stay quietly idle, don't alarm the user
+            setStatus(haveCertificate() ? tr("Ready") : tr("Add a phone certificate in Settings"), false);
+        else
             setStatus(tr("Bluetooth connection failed"), false);
     });
 
@@ -206,7 +213,7 @@ Controller::Controller(QObject *parent)
             log(QStringLiteral("Bluetooth profile not registered: ") + err);
     });
 
-    setStatus(haveCertificate() ? QStringLiteral("Ready") : QStringLiteral("Add a phone certificate in Settings"), false);
+    setStatus(haveCertificate() ? tr("Ready") : tr("Add a phone certificate in Settings"), false);
 }
 
 Controller::~Controller()
@@ -282,6 +289,32 @@ void Controller::onTick()
     }
     if (m_awake && m_ticks % 30 == 0)
         keepAwake(true); // it lapses after a minute
+    if (m_ticks - m_lastAutoTry >= 12) // reach for the remembered car about every 12 s
+        tryAutoConnect();
+}
+
+void Controller::tryAutoConnect()
+{
+    if (!wirelessAvailable() || !autoConnect() || m_autoPaused)
+        return;
+    if (m_autoAttempting || m_busy || m_session || m_transport != Transport::None)
+        return;
+    if (!haveCertificate() || m_preferredDevice.isEmpty())
+        return;
+    bool known = false; // only if the car is still paired with the phone
+    for (const QVariant &v : m_bt->pairedDevices())
+        if (v.toMap().value(QStringLiteral("path")).toString() == m_preferredDevice) {
+            known = true;
+            break;
+        }
+    if (!known)
+        return;
+    m_lastAutoTry = m_ticks;
+    m_autoAttempting = true;
+    log(QStringLiteral("Auto-connect: reaching for the car over Bluetooth"));
+    if (m_status == tr("Ready")) // a gentle hint, without the busy spinner
+        setStatus(tr("Looking for the car…"), false);
+    m_bt->connectTo(m_preferredDevice);
 }
 
 void Controller::setStatus(const QString &status, bool busy)
@@ -765,7 +798,19 @@ void Controller::connectWireless(const QString &devicePath)
         setStatus(tr("Add a phone certificate in Settings"), false);
         return;
     }
-    stop();
+    teardown();
+    // Remember this car so it can be reached automatically from now on, and lift any pause.
+    m_autoPaused = false;
+    if (m_preferredDevice != devicePath) {
+        m_preferredDevice = devicePath;
+        m_settings.setValue(QStringLiteral("preferredDevice"), devicePath);
+        for (const QVariant &v : m_bt->pairedDevices()) {
+            const QVariantMap d = v.toMap();
+            if (d.value(QStringLiteral("path")).toString() == devicePath)
+                m_settings.setValue(QStringLiteral("preferredDeviceName"), d.value(QStringLiteral("name")));
+        }
+        emit settingsChanged();
+    }
     setStatus(tr("Calling the car over Bluetooth"), true);
     m_bt->connectTo(devicePath);
 }
@@ -773,6 +818,7 @@ void Controller::connectWireless(const QString &devicePath)
 void Controller::onBluetoothConnected(const QString &name)
 {
     log(QStringLiteral("Bluetooth link to %1").arg(name));
+    m_autoAttempting = false; // we are in: the retry loop stands down
     if (!haveCertificate()) {
         log(QStringLiteral("Ignoring the car: no phone certificate set"));
         m_bt->close();
@@ -833,7 +879,7 @@ void Controller::connectDirect(const QString &host, int port)
         setStatus(tr("Add a phone certificate in Settings"), false);
         return;
     }
-    stop();
+    teardown();
     startTcp(host, quint16(port));
 }
 
@@ -1363,7 +1409,7 @@ void Controller::endSession()
     emit statusChanged();
 }
 
-void Controller::stop()
+void Controller::teardown()
 {
     if (m_session) {
         m_session->requestShutdown();
@@ -1378,8 +1424,15 @@ void Controller::stop()
     m_wifiJoiner->cancel();
     m_bt->close();
     m_bootstrap.reset();
+    m_autoAttempting = false;
     endSession();
-    setStatus(haveCertificate() ? QStringLiteral("Ready") : QStringLiteral("Add a phone certificate in Settings"), false);
+    setStatus(haveCertificate() ? tr("Ready") : tr("Add a phone certificate in Settings"), false);
+}
+
+void Controller::stop()
+{
+    m_autoPaused = true; // the user asked to stop: do not auto-reconnect until they connect again
+    teardown();
 }
 
 void Controller::resumeWired()
@@ -1390,6 +1443,26 @@ void Controller::resumeWired()
 bool Controller::wirelessAvailable() const
 {
     return COACHMAN_WIRELESS;
+}
+
+bool Controller::autoConnect() const
+{
+    return m_settings.value(QStringLiteral("autoConnect"), true).toBool();
+}
+
+void Controller::setAutoConnect(bool on)
+{
+    if (on == autoConnect())
+        return;
+    m_settings.setValue(QStringLiteral("autoConnect"), on);
+    if (on)
+        m_autoPaused = false; // turning it on means: try again now
+    emit settingsChanged();
+}
+
+QString Controller::autoConnectDevice() const
+{
+    return m_settings.value(QStringLiteral("preferredDeviceName")).toString();
 }
 
 bool Controller::wiredEnabled() const
@@ -1409,7 +1482,7 @@ void Controller::setWiredEnabled(bool on)
     m_settings.setValue(QStringLiteral("wiredEnabled"), on);
     emit settingsChanged();
     if (!on && m_transport == Transport::Usb)
-        stop();
+        teardown(); // just drop the USB session; don't pause wireless auto-connect
     m_usb->setEnabled(on, usbSwitchMode());
 }
 

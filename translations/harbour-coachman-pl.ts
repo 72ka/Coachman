@@ -179,6 +179,22 @@
         <translation>Kablem (USB)</translation>
     </message>
     <message>
+        <source>Wireless (Bluetooth)</source>
+        <translation>Bezprzewodowo (Bluetooth)</translation>
+    </message>
+    <message>
+        <source>Connect to the car automatically</source>
+        <translation>Łącz się z autem automatycznie</translation>
+    </message>
+    <message>
+        <source>Keeps trying to reach %1 whenever it is in range.</source>
+        <translation>Próbuje połączyć się z %1, gdy tylko jest w zasięgu.</translation>
+    </message>
+    <message>
+        <source>Connect to a car once from the main screen; afterwards Coachman reaches it on its own.</source>
+        <translation>Połącz się z autem raz z ekranu głównego; potem Coachman sam je znajdzie.</translation>
+    </message>
+    <message>
         <source>Show up to the car as</source>
         <translation>Przedstawiaj się autu jako</translation>
     </message>
@@ -1070,6 +1086,10 @@
     <message>
         <source>Wired: waiting for the car</source>
         <translation>Kablem: czekam na auto</translation>
+    </message>
+    <message>
+        <source>Looking for the car…</source>
+        <translation>Szukam auta…</translation>
     </message>
 </context>
 </TS>

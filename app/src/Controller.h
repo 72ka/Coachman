@@ -62,6 +62,10 @@ class Controller : public QObject
     // False while wireless Android Auto is left out of the app (COACHMAN_WIRELESS).
     Q_PROPERTY(bool wirelessAvailable READ wirelessAvailable CONSTANT)
     Q_PROPERTY(bool wiredEnabled READ wiredEnabled WRITE setWiredEnabled NOTIFY settingsChanged)
+    // Keep trying to connect to the remembered car over Bluetooth whenever it is in range.
+    Q_PROPERTY(bool autoConnect READ autoConnect WRITE setAutoConnect NOTIFY settingsChanged)
+    // The name of that remembered car, empty until the first manual wireless connection.
+    Q_PROPERTY(QString autoConnectDevice READ autoConnectDevice NOTIFY settingsChanged)
     Q_PROPERTY(bool usbSwitchMode READ usbSwitchMode WRITE setUsbSwitchMode NOTIFY settingsChanged)
     // Music plays in the car instead of on the phone while connected.
     Q_PROPERTY(bool menuAtBottom READ menuAtBottom WRITE setMenuAtBottom NOTIFY settingsChanged)
@@ -100,6 +104,9 @@ public:
     bool wirelessAvailable() const;
     bool wiredEnabled() const;
     void setWiredEnabled(bool on);
+    bool autoConnect() const;
+    void setAutoConnect(bool on);
+    QString autoConnectDevice() const;
     bool usbSwitchMode() const;
     void setUsbSwitchMode(bool on);
     bool menuAtBottom() const;
@@ -183,6 +190,8 @@ private:
     bool writeCertFiles(const QByteArray &cert, const QByteArray &key); // key empty => cert is combined PEM
     void writeToHeadUnit(const coachman::Bytes &bytes);
     void closeHeadUnitLink();
+    void teardown(); // the cleanup shared by stop() and the internal re-connects
+    void tryAutoConnect(); // called from onTick to reach the remembered car
     void endSession();
     void onSessionState(coachman::PhoneSession::State s);
     void onVideoFocus(bool focused);
@@ -247,4 +256,8 @@ private:
     int m_framesDropped = 0;
     int m_ticks = 0;
     bool m_awake = false;
+    QString m_preferredDevice;      // BlueZ path of the car to auto-connect to, from settings
+    bool m_autoAttempting = false;  // an auto-connect ConnectProfile is in flight
+    bool m_autoPaused = false;      // the user pressed Stop: no auto-connect until they reconnect
+    int m_lastAutoTry = 0;          // tick of the last attempt, to space them out
 };

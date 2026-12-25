@@ -179,6 +179,22 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Wireless (Bluetooth)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Connect to the car automatically</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Keeps trying to reach %1 whenever it is in range.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Connect to a car once from the main screen; afterwards Coachman reaches it on its own.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Show up to the car as</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1069,6 +1085,10 @@
     </message>
     <message>
         <source>Wired: waiting for the car</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Looking for the car…</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

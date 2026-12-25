@@ -125,6 +125,21 @@ Page {
                 onClicked: coachman.downloadCertificate(certUrlField.text, keyUrlField.text)
             }
 
+            SectionHeader {
+                text: qsTr("Wireless (Bluetooth)")
+                visible: coachman.wirelessAvailable
+            }
+            TextSwitch {
+                visible: coachman.wirelessAvailable
+                text: qsTr("Connect to the car automatically")
+                description: coachman.autoConnectDevice.length > 0
+                    ? qsTr("Keeps trying to reach %1 whenever it is in range.").arg(coachman.autoConnectDevice)
+                    : qsTr("Connect to a car once from the main screen; afterwards Coachman reaches it on its own.")
+                checked: coachman.autoConnect
+                automaticCheck: false
+                onClicked: coachman.autoConnect = !coachman.autoConnect
+            }
+
             SectionHeader { text: qsTr("Wired (USB)") }
             ComboBox {
                 label: qsTr("Show up to the car as")
