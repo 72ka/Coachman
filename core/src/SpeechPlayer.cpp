@@ -108,7 +108,10 @@ void SpeechPlayer::finish(int64_t)
     m_cb.stop();
     m_cb.duckMusic(false);
     m_state = State::Idle;
-    if (m_asked)
+    // Release the focus only when our own music is not playing. While it is, we never
+    // took full focus — we only asked the car to duck it for a moment — so releasing
+    // would tell the car we are done with all audio and it would pause the music.
+    if (m_asked && !m_cb.musicPlays())
         m_cb.requestFocus(AudioFocus::Release);
     m_asked = false;
 }
