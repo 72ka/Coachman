@@ -37,6 +37,8 @@ jobs:
           cs cs_CZ kasandra medium Kasandra (čeština)
           de de_DE thorsten medium Thorsten (Deutsch)
           en en_US ryan medium Ryan (English)
+          pl pl_PL gosia medium Gosia (polski)
+          fr fr_FR siwis medium Siwis (français)
           "
           echo '{"voices":[' > out/voices.json
           first=1
