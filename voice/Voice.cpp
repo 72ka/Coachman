@@ -5,6 +5,10 @@
 #include <algorithm>
 #include <cstdlib>
 
+#ifdef COACHMAN_PIPER
+#include "Piper.h"
+#endif
+
 extern "C" {
 #include "flite.h"
 cst_voice *register_cmu_us_slt(const char *voxdir);
@@ -40,6 +44,17 @@ bool synthesize(const std::string &text, Bytes &pcm, uint32_t &sampleRate)
     }
     delete_wave(wave);
     return n > 0;
+}
+
+bool synthesize(const std::string &text, const std::string &lang, Bytes &pcm, uint32_t &sampleRate)
+{
+#ifdef COACHMAN_PIPER
+    if (lang.rfind("cs", 0) == 0 && synthesizePiper(text, pcm, sampleRate))
+        return true;
+#else
+    (void)lang;
+#endif
+    return synthesize(text, pcm, sampleRate); // the English voice
 }
 
 } // namespace coachman

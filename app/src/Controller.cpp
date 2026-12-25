@@ -25,6 +25,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QLocale>
 #include <QSaveFile>
 #include <QUrl>
 #include <QGeoPositionInfoSource>
@@ -996,8 +997,9 @@ void Controller::speak(const QString &text)
         bool ok = false;
     };
     const auto words = QSharedPointer<Words>::create();
+    const std::string lang = QLocale().name().left(2).toStdString(); // "cs" picks the Czech voice
     Task::run(&m_voicePool, this,
-              [words, text] { words->ok = coachman::synthesize(text.toStdString(), words->pcm, words->rate); },
+              [words, text, lang] { words->ok = coachman::synthesize(text.toStdString(), lang, words->pcm, words->rate); },
               [this, words] {
                   if (!words->ok) {
                       log(QStringLiteral("The voice failed"));
