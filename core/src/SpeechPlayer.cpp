@@ -12,7 +12,8 @@ namespace {
 constexpr int64_t kAnswerUs = 700000;   // longer than this, a turn is missed
 constexpr int64_t kStaleUs = 6000000;
 constexpr int64_t kLeadUs = 300000;     // sent ahead of time
-constexpr int64_t kTailUs = 250000;     // for the car to play the last of it
+constexpr int64_t kTailUs = 450000;     // wait for the car to play ALL we sent (> kLeadUs)
+                                        // before stopping, so no leftover replays on the next prompt
 constexpr int kQuietMs = 500;           // before the first word, while the car opens the channel and other sound ducks
 } // namespace
 
