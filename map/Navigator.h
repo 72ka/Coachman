@@ -16,6 +16,7 @@
 #include <functional>
 
 class QNetworkAccessManager;
+class QNetworkReply;
 class QNetworkRequest;
 class QTimer;
 class GoogleTraffic;
@@ -147,6 +148,9 @@ private:
     void adopt(const Route &route, bool rerouted);
     void remember(const QVariantMap &place);
     QUrl routeUrl(const QVector<LatLon> &points, int alternatives) const;
+    // Sends a route query: the normal OSRM server, or Valhalla with tolls avoided when
+    // that is asked for (Valhalla's osrm output format parses with Route::fromOsrm).
+    QNetworkReply *sendRoute(const QVector<LatLon> &points, int alternatives);
     void ask(const QNetworkRequest &request, const std::function<void(bool ok, const QByteArray &)> &answer);
     void askNominatim(const QString &query, double degrees, const QString &unnamed, const QStringList &kinds);
     void askTiles(const QStringList &kinds, const QString &unnamed);
@@ -181,8 +185,7 @@ private:
     int m_planRequest = 0;
     bool m_wantRoute = false; // as soon as there is a position
     int m_routeRequest = 0;
-    bool m_excludeDropped = false; // avoid-tolls asked, but no toll-free route this trip; drop it for this trip
-    bool m_excludeUnsupported = false; // the route server rejects exclude outright; stop sending it this run
+    bool m_tollFallback = false; // toll-free (Valhalla) routing failed; use the normal router this trip
     GoogleTraffic *m_traffic = nullptr;
     double m_trafficFactor = 1.0; // multiplies the free-flow time to the live one, when known
     bool m_routing = false;

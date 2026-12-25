@@ -287,8 +287,8 @@
         <translation>Mautstraßen vermeiden</translation>
     </message>
     <message>
-        <source>Routes around toll sections where possible. Not every road server honours this; then it routes normally.</source>
-        <translation>Führt die Route nach Möglichkeit um Mautabschnitte herum. Nicht jeder Routen-Server beachtet das; dann wird normal geroutet.</translation>
+        <source>Plans the route around toll roads where possible; if no toll-free route is found, it routes normally.</source>
+        <translation>Plant die Route nach Möglichkeit um Mautstraßen herum; findet sich keine mautfreie Route, wird normal geroutet.</translation>
     </message>
     <message>
         <source>Live traffic (experimental)</source>

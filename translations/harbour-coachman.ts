@@ -287,7 +287,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Routes around toll sections where possible. Not every road server honours this; then it routes normally.</source>
+        <source>Plans the route around toll roads where possible; if no toll-free route is found, it routes normally.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

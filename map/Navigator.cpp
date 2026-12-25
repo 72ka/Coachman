@@ -26,7 +26,26 @@ const char kRouter[] = "https://routing.openstreetmap.de/routed-car/route/v1/dri
 const char kGeocoder[] = "https://photon.komoot.io/";
 const char kGeocoder2[] = "https://nominatim.openstreetmap.org/search";
 const char kLimits[] = "https://valhalla1.openstreetmap.de/trace_attributes";
+const char kTollFreeRouter[] = "https://valhalla1.openstreetmap.de/route"; // Valhalla, for avoiding tolls
 constexpr double kLimitsMetres = 40000; // asked for at a time
+
+// A Valhalla /route request that avoids tolls, asking for OSRM-format output so the
+// same Route::fromOsrm parser reads it.
+QByteArray valhallaTollFreeBody(const QVector<LatLon> &points, int alternates)
+{
+    QJsonArray locations;
+    for (const LatLon &p : points)
+        locations.append(QJsonObject{{QStringLiteral("lat"), p.lat}, {QStringLiteral("lon"), p.lon}});
+    QJsonObject body{
+        {QStringLiteral("locations"), locations},
+        {QStringLiteral("costing"), QStringLiteral("auto")},
+        {QStringLiteral("costing_options"),
+         QJsonObject{{QStringLiteral("auto"), QJsonObject{{QStringLiteral("use_tolls"), 0}}}}},
+        {QStringLiteral("format"), QStringLiteral("osrm")}};
+    if (alternates > 0)
+        body.insert(QStringLiteral("alternates"), alternates);
+    return QJsonDocument(body).toJson(QJsonDocument::Compact);
+}
 constexpr double kNearRoute = 2500;     // metres off the route still count as along it
 
 QNetworkRequest request(const QUrl &url)
@@ -252,7 +271,7 @@ void Navigator::go(const QVariantMap &place)
     stop();
     m_destination = place;
     m_wantRoute = true;
-    m_excludeDropped = false; // try the toll choice afresh for this trip
+    m_tollFallback = false; // try toll-free routing afresh for this trip
     m_trafficFactor = 1.0;
     remember(place);
 
@@ -289,13 +308,21 @@ QUrl Navigator::routeUrl(const QVector<LatLon> &points, int alternatives) const
     q.addQueryItem(QStringLiteral("steps"), QStringLiteral("true"));
     if (alternatives > 0)
         q.addQueryItem(QStringLiteral("alternatives"), QString::number(alternatives));
-    if (avoidTolls() && !m_excludeDropped && !m_excludeUnsupported) // OSRM: toll is excludable where the profile allows it
-        q.addQueryItem(QStringLiteral("exclude"), QStringLiteral("toll"));
     if (m_speed > 3 && m_course >= 0) // go on the way we are going
         q.addQueryItem(QStringLiteral("bearings"), QStringLiteral("%1,60").arg(qRound(m_course) % 360)
                                                        + QString(points.size() - 1, QLatin1Char(';')));
     url.setQuery(q);
     return url;
+}
+
+QNetworkReply *Navigator::sendRoute(const QVector<LatLon> &points, int alternatives)
+{
+    if (avoidTolls() && !m_tollFallback) { // Valhalla, tolls avoided, OSRM-format answer
+        QNetworkRequest req = request(QUrl(QString::fromLatin1(kTollFreeRouter)));
+        req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+        return m_net->post(req, valhallaTollFreeBody(points, alternatives));
+    }
+    return m_net->get(request(routeUrl(points, alternatives)));
 }
 
 void Navigator::requestRoute()
@@ -312,7 +339,7 @@ void Navigator::requestRoute()
         points.append(placeAt(stop));
     points.append(placeAt(m_destination));
     const int id = ++m_routeRequest;
-    QNetworkReply *reply = m_net->get(request(routeUrl(points, 0)));
+    QNetworkReply *reply = sendRoute(points, 0);
     QTimer::singleShot(20000, reply, &QNetworkReply::abort);
     connect(reply, &QNetworkReply::finished, this, [this, reply, id] {
         reply->deleteLater();
@@ -320,6 +347,12 @@ void Navigator::requestRoute()
             return;
         const QByteArray body = reply->readAll();
         if (reply->error() != QNetworkReply::NoError && !body.contains("\"code\"")) {
+            if (avoidTolls() && !m_tollFallback) { // the toll-free router did not answer; use the normal one
+                m_tollFallback = true;
+                emit logLine(QStringLiteral("Map: toll-free router unreachable; routing normally"));
+                requestRoute();
+                return;
+            }
             m_routing = false;
             emit logLine(QStringLiteral("Map: no answer from the route server: ") + reply->errorString());
             if (m_follower.active())
@@ -341,14 +374,9 @@ void Navigator::useRoute(const QByteArray &osrm)
     QString error;
     const Route route = Route::fromOsrm(osrm, &error);
     if (route.isEmpty()) {
-        if (avoidTolls() && !m_excludeDropped && !m_excludeUnsupported) { // try again without toll avoidance
-            if (error.contains(QStringLiteral("xclude"), Qt::CaseInsensitive)) {
-                m_excludeUnsupported = true; // "Exclude flag combination is not supported" — this server can't
-                emit logLine(QStringLiteral("Map: this route server can't avoid tolls; the option is ignored"));
-            } else {
-                m_excludeDropped = true;
-                emit logLine(QStringLiteral("Map: no toll-free route found; routing normally"));
-            }
+        if (avoidTolls() && !m_tollFallback) { // toll-free routing gave nothing; use the normal router
+            m_tollFallback = true;
+            emit logLine(QStringLiteral("Map: no toll-free route; routing normally"));
             requestRoute();
             return;
         }
@@ -466,11 +494,18 @@ void Navigator::requestPlan()
             points.append(placeAt(stop));
         points.append(placeAt(m_destination));
     }
-    ask(request(routeUrl(points, m_planAsStop ? 0 : 3)), [this, id](bool ok, const QByteArray &body) {
+    QNetworkReply *reply = sendRoute(points, m_planAsStop ? 0 : 3);
+    QTimer::singleShot(15000, reply, &QNetworkReply::abort);
+    connect(reply, &QNetworkReply::finished, this, [this, reply, id] {
+        reply->deleteLater();
         if (id != m_planRequest || !m_planning)
             return;
-        if (ok || body.contains("\"code\"")) {
+        const QByteArray body = reply->readAll();
+        if (reply->error() == QNetworkReply::NoError || body.contains("\"code\"")) {
             usePlan(body);
+        } else if (avoidTolls() && !m_tollFallback) { // toll-free router unreachable; use the normal one
+            m_tollFallback = true;
+            requestPlan();
         } else {
             m_planMessage = tr("No connection to the route server");
             emit planChanged();
@@ -482,14 +517,10 @@ void Navigator::usePlan(const QByteArray &osrm)
 {
     QString error;
     m_plans = Route::allFromOsrm(osrm, &error).mid(0, 3);
-    if (m_plans.isEmpty() && avoidTolls() && !m_excludeDropped && !m_excludeUnsupported) {
-        if (error.contains(QStringLiteral("xclude"), Qt::CaseInsensitive)) {
-            m_excludeUnsupported = true;
-            emit logLine(QStringLiteral("Map: this route server can't avoid tolls; the option is ignored"));
-        } else {
-            m_excludeDropped = true;
-        }
-        requestPlan(); // again, without the toll avoidance
+    if (m_plans.isEmpty() && avoidTolls() && !m_tollFallback) { // toll-free routing gave nothing; route normally
+        m_tollFallback = true;
+        emit logLine(QStringLiteral("Map: no toll-free route; routing normally"));
+        requestPlan();
         return;
     }
     m_planMessage = m_plans.isEmpty() ? error : QString();
@@ -636,7 +667,7 @@ void Navigator::setAvoidTolls(bool on)
     if (on == avoidTolls())
         return;
     m_settings->setValue(QStringLiteral("map/avoidTolls"), on);
-    m_excludeDropped = false; // give the new choice a fresh try
+    m_tollFallback = false; // give the new choice a fresh try
     emit changed();
     if (navigating() && !m_destination.isEmpty())
         requestRoute(); // recompute the current route with the new choice

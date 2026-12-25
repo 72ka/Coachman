@@ -287,8 +287,8 @@
         <translation>Vyhýbat se placeným úsekům</translation>
     </message>
     <message>
-        <source>Routes around toll sections where possible. Not every road server honours this; then it routes normally.</source>
-        <translation>Když to jde, vede trasu mimo placené úseky. Ne každý server tras to respektuje; pak jede normálně.</translation>
+        <source>Plans the route around toll roads where possible; if no toll-free route is found, it routes normally.</source>
+        <translation>Naplánuje trasu mimo placené úseky, pokud to jde; když se trasa bez mýta nenajde, jede normálně.</translation>
     </message>
     <message>
         <source>Live traffic (experimental)</source>

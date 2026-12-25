@@ -204,7 +204,7 @@ Page {
             }
             TextSwitch {
                 text: qsTr("Avoid toll roads")
-                description: qsTr("Routes around toll sections where possible. Not every road server honours this; then it routes normally.")
+                description: qsTr("Plans the route around toll roads where possible; if no toll-free route is found, it routes normally.")
                 checked: navigator.avoidTolls
                 automaticCheck: false
                 onClicked: navigator.avoidTolls = !navigator.avoidTolls
