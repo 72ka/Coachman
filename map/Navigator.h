@@ -181,7 +181,8 @@ private:
     int m_planRequest = 0;
     bool m_wantRoute = false; // as soon as there is a position
     int m_routeRequest = 0;
-    bool m_excludeDropped = false; // avoid-tolls asked, but the route server would not; drop it for this trip
+    bool m_excludeDropped = false; // avoid-tolls asked, but no toll-free route this trip; drop it for this trip
+    bool m_excludeUnsupported = false; // the route server rejects exclude outright; stop sending it this run
     GoogleTraffic *m_traffic = nullptr;
     double m_trafficFactor = 1.0; // multiplies the free-flow time to the live one, when known
     bool m_routing = false;

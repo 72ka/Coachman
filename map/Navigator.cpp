@@ -289,7 +289,7 @@ QUrl Navigator::routeUrl(const QVector<LatLon> &points, int alternatives) const
     q.addQueryItem(QStringLiteral("steps"), QStringLiteral("true"));
     if (alternatives > 0)
         q.addQueryItem(QStringLiteral("alternatives"), QString::number(alternatives));
-    if (avoidTolls() && !m_excludeDropped) // OSRM car profile: toll is excludable
+    if (avoidTolls() && !m_excludeDropped && !m_excludeUnsupported) // OSRM: toll is excludable where the profile allows it
         q.addQueryItem(QStringLiteral("exclude"), QStringLiteral("toll"));
     if (m_speed > 3 && m_course >= 0) // go on the way we are going
         q.addQueryItem(QStringLiteral("bearings"), QStringLiteral("%1,60").arg(qRound(m_course) % 360)
@@ -341,9 +341,14 @@ void Navigator::useRoute(const QByteArray &osrm)
     QString error;
     const Route route = Route::fromOsrm(osrm, &error);
     if (route.isEmpty()) {
-        if (avoidTolls() && !m_excludeDropped) { // the server would not avoid tolls; route normally
-            m_excludeDropped = true;
-            emit logLine(QStringLiteral("Map: the route server would not avoid tolls; routing normally"));
+        if (avoidTolls() && !m_excludeDropped && !m_excludeUnsupported) { // try again without toll avoidance
+            if (error.contains(QStringLiteral("xclude"), Qt::CaseInsensitive)) {
+                m_excludeUnsupported = true; // "Exclude flag combination is not supported" — this server can't
+                emit logLine(QStringLiteral("Map: this route server can't avoid tolls; the option is ignored"));
+            } else {
+                m_excludeDropped = true;
+                emit logLine(QStringLiteral("Map: no toll-free route found; routing normally"));
+            }
             requestRoute();
             return;
         }
@@ -477,6 +482,16 @@ void Navigator::usePlan(const QByteArray &osrm)
 {
     QString error;
     m_plans = Route::allFromOsrm(osrm, &error).mid(0, 3);
+    if (m_plans.isEmpty() && avoidTolls() && !m_excludeDropped && !m_excludeUnsupported) {
+        if (error.contains(QStringLiteral("xclude"), Qt::CaseInsensitive)) {
+            m_excludeUnsupported = true;
+            emit logLine(QStringLiteral("Map: this route server can't avoid tolls; the option is ignored"));
+        } else {
+            m_excludeDropped = true;
+        }
+        requestPlan(); // again, without the toll avoidance
+        return;
+    }
     m_planMessage = m_plans.isEmpty() ? error : QString();
     m_planChosen = 0;
     m_map.setChoices(m_plans, 0);
