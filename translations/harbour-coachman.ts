@@ -349,6 +349,18 @@
         <source>No voices yet</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Remove all voices</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Downloading… %1 MB</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Kept in %1 — they stay when the app is updated or removed; use “Remove all voices” to free the space.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>VoiceStore</name>
@@ -374,6 +386,10 @@
     </message>
     <message>
         <source>Download failed: </source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Removed the downloaded voices</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

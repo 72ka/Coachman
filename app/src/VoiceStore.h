@@ -34,6 +34,8 @@ public:
     Q_INVOKABLE void download(const QString &lang);
     Q_INVOKABLE void cancel();
     Q_INVOKABLE void remove(const QString &lang);
+    Q_INVOKABLE void removeAll();                // delete every downloaded voice
+    Q_INVOKABLE QString location() const;        // where the voices are kept, for the UI to show
 
 signals:
     void changed();
@@ -54,6 +56,7 @@ private:
     QString m_status;
     QString m_downloadingLang;
     double m_progress = 0;
+    qint64 m_received = 0, m_total = 0; // bytes, for showing progress even without a total
     QNetworkReply *m_downloading = nullptr;
     QFile *m_file = nullptr;
 };

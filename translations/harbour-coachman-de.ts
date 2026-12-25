@@ -349,6 +349,18 @@
         <source>No voices yet</source>
         <translation>Noch keine Stimmen</translation>
     </message>
+    <message>
+        <source>Remove all voices</source>
+        <translation>Alle Stimmen entfernen</translation>
+    </message>
+    <message>
+        <source>Downloading… %1 MB</source>
+        <translation>Lädt… %1 MB</translation>
+    </message>
+    <message>
+        <source>Kept in %1 — they stay when the app is updated or removed; use “Remove all voices” to free the space.</source>
+        <translation>Gespeichert in %1 — bleiben bei Update und Deinstallation erhalten; mit „Alle Stimmen entfernen“ den Speicher freigeben.</translation>
+    </message>
 </context>
 <context>
     <name>VoiceStore</name>
@@ -375,6 +387,10 @@
     <message>
         <source>Download failed: </source>
         <translation>Download fehlgeschlagen: </translation>
+    </message>
+    <message>
+        <source>Removed the downloaded voices</source>
+        <translation>Heruntergeladene Stimmen entfernt</translation>
     </message>
 </context>
 <context>

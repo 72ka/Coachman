@@ -13,6 +13,10 @@ Page {
         model: voiceStore.voices
 
         PullDownMenu {
+            MenuItem {
+                text: qsTr("Remove all voices")
+                onClicked: voiceStore.removeAll()
+            }
             MenuItem { text: qsTr("Refresh"); onClicked: voiceStore.refresh() }
         }
 
@@ -28,6 +32,14 @@ Page {
                 font.pixelSize: Theme.fontSizeSmall
                 color: Theme.secondaryColor
                 text: qsTr("Download the neural voice for your language; it is not shipped with the app. English always works without a download.")
+            }
+            Label {
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * Theme.horizontalPageMargin
+                wrapMode: Text.WrapAnywhere
+                font.pixelSize: Theme.fontSizeExtraSmall
+                color: Theme.secondaryColor
+                text: qsTr("Kept in %1 — they stay when the app is updated or removed; use “Remove all voices” to free the space.").arg(voiceStore.location())
             }
             Item { width: 1; height: Theme.paddingMedium }
             Label {
@@ -64,7 +76,11 @@ Page {
                 truncationMode: TruncationMode.Fade
                 font.pixelSize: Theme.fontSizeExtraSmall
                 color: Theme.secondaryColor
-                text: modelData.downloading ? qsTr("Downloading… %1%").arg(Math.round(modelData.progress * 100))
+                text: modelData.downloading
+                    ? (modelData.totalMb > 0
+                        ? qsTr("Downloading… %1%").arg(Math.round(modelData.progress * 100))
+                          + " (" + modelData.receivedMb.toFixed(0) + "/" + modelData.totalMb.toFixed(0) + " MB)"
+                        : qsTr("Downloading… %1 MB").arg(modelData.receivedMb.toFixed(1)))
                     : modelData.installed ? qsTr("Installed")
                     : modelData.size
             }

@@ -349,6 +349,18 @@
         <source>No voices yet</source>
         <translation>Zatím žádné hlasy</translation>
     </message>
+    <message>
+        <source>Remove all voices</source>
+        <translation>Odebrat všechny hlasy</translation>
+    </message>
+    <message>
+        <source>Downloading… %1 MB</source>
+        <translation>Stahuji… %1 MB</translation>
+    </message>
+    <message>
+        <source>Kept in %1 — they stay when the app is updated or removed; use “Remove all voices” to free the space.</source>
+        <translation>Uloženo v %1 — zůstanou při aktualizaci i odinstalaci aplikace; místo uvolníš přes „Odebrat všechny hlasy“.</translation>
+    </message>
 </context>
 <context>
     <name>VoiceStore</name>
@@ -375,6 +387,10 @@
     <message>
         <source>Download failed: </source>
         <translation>Stažení selhalo: </translation>
+    </message>
+    <message>
+        <source>Removed the downloaded voices</source>
+        <translation>Stažené hlasy odebrány</translation>
     </message>
 </context>
 <context>

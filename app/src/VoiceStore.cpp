@@ -4,6 +4,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -66,6 +67,8 @@ QVariantList VoiceStore::voices() const
         const bool here = m_downloading && v.lang == m_downloadingLang;
         m.insert(QStringLiteral("downloading"), here);
         m.insert(QStringLiteral("progress"), here ? m_progress : 0.0);
+        m.insert(QStringLiteral("receivedMb"), here ? double(m_received) / (1024 * 1024) : 0.0);
+        m.insert(QStringLiteral("totalMb"), here ? double(m_total) / (1024 * 1024) : 0.0);
         out.append(m);
     }
     return out;
@@ -121,6 +124,8 @@ void VoiceStore::download(const QString &lang)
     }
     m_downloadingLang = lang;
     m_progress = 0;
+    m_received = 0;
+    m_total = voice->size;
     m_status = QString();
     const QString name = voice->name;
     m_downloading = m_net->get(following(QUrl(voice->url)));
@@ -129,7 +134,10 @@ void VoiceStore::download(const QString &lang)
             m_file->write(m_downloading->readAll());
     });
     connect(m_downloading, &QNetworkReply::downloadProgress, this, [this](qint64 got, qint64 total) {
-        m_progress = total > 0 ? double(got) / double(total) : 0;
+        m_received = got;
+        if (total > 0)
+            m_total = total;
+        m_progress = m_total > 0 ? double(got) / double(m_total) : 0;
         emit changed();
     });
     connect(m_downloading, &QNetworkReply::finished, this, [this, lang, name] {
@@ -170,4 +178,21 @@ void VoiceStore::remove(const QString &lang)
         return;
     QFile::remove(pathFor(lang));
     emit changed();
+}
+
+void VoiceStore::removeAll()
+{
+    if (m_downloading)
+        return;
+    for (const QFileInfo &f : QDir(dir()).entryInfoList(QStringList() << QStringLiteral("*.onnx")
+                                                                      << QStringLiteral("*.part"),
+                                                        QDir::Files))
+        QFile::remove(f.absoluteFilePath());
+    m_status = tr("Removed the downloaded voices");
+    emit changed();
+}
+
+QString VoiceStore::location() const
+{
+    return dir();
 }
