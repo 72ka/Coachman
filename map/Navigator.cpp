@@ -76,6 +76,22 @@ LatLon placeAt(const QVariantMap &place)
     return p;
 }
 
+// Delay from the congested stretches Google marks along the whole route, so jams hours
+// ahead count too (the summary figure leans on conditions near the start). Each jam's
+// free-flow time is stretched by how slow it is: light ~1.3x, medium ~2x, heavy ~3.3x.
+double jamDelaySeconds(const QVector<GoogleTraffic::Jam> &jams, double metres, double seconds)
+{
+    if (metres <= 0 || seconds <= 0)
+        return 0;
+    const double freeFlowSpeed = metres / seconds; // m/s over the whole route
+    double extra = 0;
+    for (const GoogleTraffic::Jam &j : jams) {
+        const double slower = j.level >= 3 ? 2.3 : j.level == 2 ? 1.0 : 0.33; // added fraction of time
+        extra += (j.length / freeFlowSpeed) * slower;
+    }
+    return extra;
+}
+
 QString minutesText(double seconds)
 {
     const int minutes = qMax(1, qRound(seconds / 60));
@@ -526,6 +542,7 @@ void Navigator::usePlan(const QByteArray &osrm)
     m_planMessage = m_plans.isEmpty() ? error : QString();
     m_planChosen = 0;
     m_planFactor = 1.0; // a fresh set of routes: no traffic delay until Google answers
+    m_planJamDelay = 0;
     // Ask Google how much the current traffic adds, to show a delay on each route.
     m_planTrafficBusy = m_traffic && traffic() && !m_planAsStop && !m_plans.isEmpty();
     m_map.setChoices(m_plans, 0);
@@ -533,12 +550,19 @@ void Navigator::usePlan(const QByteArray &osrm)
     if (m_planTrafficBusy) {
         const LatLon dest = placeAt(m_planPlace);
         const int id = m_planRequest;
-        m_traffic->factorFor(m_pos, dest, [this, id](double factor, const QVector<GoogleTraffic::Jam> &) {
+        m_traffic->factorFor(m_pos, dest, [this, id](double factor, const QVector<GoogleTraffic::Jam> &jams) {
             if (id != m_planRequest)
                 return; // a newer plan took over; leave its status alone
             m_planTrafficBusy = false; // answered or failed: the "checking" note goes away
             if (factor > 0)
                 m_planFactor = factor;
+            // Whole-route delay from the jams, as a floor under the summary figure.
+            if (!m_plans.isEmpty())
+                m_planJamDelay = jamDelaySeconds(jams, m_plans.first().metres(), m_plans.first().seconds);
+            emit logLine(QStringLiteral("Traffic: plan delay %1 s from summary, %2 s from %3 jams on the route")
+                             .arg(qRound(m_plans.isEmpty() ? 0 : m_plans.first().seconds * (m_planFactor - 1.0)))
+                             .arg(qRound(m_planJamDelay))
+                             .arg(jams.size()));
             emit planChanged();
         });
     }
@@ -556,13 +580,16 @@ PlanState Navigator::plan() const
     s.chosen = m_planChosen;
     if (m_planTrafficBusy)
         s.trafficStatus = tr("Checking traffic…");
-    for (const Route &r : m_plans) {
+    for (int idx = 0; idx < m_plans.size(); ++idx) {
+        const Route &r = m_plans[idx];
         PlanState::Option o;
         o.minutes = minutesText(r.seconds);
         o.distance = distanceText(r.metres(), usesMiles());
         o.via = r.summary;
-        if (!m_planAsStop && m_planFactor > 1.0) { // how much current traffic adds
-            const double extra = r.seconds * (m_planFactor - 1.0);
+        if (!m_planAsStop) { // how much current + predicted traffic adds
+            double extra = r.seconds * (m_planFactor - 1.0);
+            if (idx == 0) // the jam spans are Google's best route, i.e. this one
+                extra = qMax(extra, m_planJamDelay);
             if (extra >= 45)
                 o.delay = minutesText(extra);
         }

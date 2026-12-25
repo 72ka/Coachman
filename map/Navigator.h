@@ -197,6 +197,7 @@ private:
     GoogleTraffic *m_traffic = nullptr;
     double m_trafficFactor = 1.0; // multiplies the free-flow time to the live one, when known
     double m_planFactor = 1.0;    // same, for the routes shown to choose from before a drive
+    double m_planJamDelay = 0;    // seconds of delay from the jams spread along the whole route
     bool m_planTrafficBusy = false; // a traffic request for the plan is in flight
     bool m_routing = false;
     qint64 m_lastRouteMs = 0;
