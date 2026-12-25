@@ -744,4 +744,103 @@
         <translation type="unfinished"></translation>
     </message>
 </context>
+<context>
+    <name>Guidance</name>
+    <message numerus="yes">
+        <source>%n meters</source>
+        <translation type="unfinished"><numerusform></numerusform><numerusform></numerusform><numerusform></numerusform></translation>
+    </message>
+    <message numerus="yes">
+        <source>%n kilometers</source>
+        <translation type="unfinished"><numerusform></numerusform><numerusform></numerusform><numerusform></numerusform></translation>
+    </message>
+    <message>
+        <source>%1 and a half kilometers</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>%n feet</source>
+        <translation type="unfinished"><numerusform></numerusform><numerusform></numerusform><numerusform></numerusform></translation>
+    </message>
+    <message>
+        <source>a quarter mile</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>half a mile</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>three quarters of a mile</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>1 mile</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>one and a half miles</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>%n miles</source>
+        <translation type="unfinished"><numerusform></numerusform><numerusform></numerusform><numerusform></numerusform></translation>
+    </message>
+    <message numerus="yes">
+        <source>%n lanes</source>
+        <translation type="unfinished"><numerusform></numerusform><numerusform></numerusform><numerusform></numerusform></translation>
+    </message>
+    <message>
+        <source>arrive at your stop</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>arrive at your destination</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>arrive at %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>use the left %1 to </source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>use the right %1 to </source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>use the middle lane to </source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Starting route. In %1, %2.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Starting route. %1.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Starting route to %1. In %2, %3.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Starting route to %1. %2.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Continue for %1.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>In %1, %2%3</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>, then %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
 </TS>

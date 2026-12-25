@@ -744,4 +744,103 @@
         <translation>Odbočte vpravo</translation>
     </message>
 </context>
+<context>
+    <name>Guidance</name>
+    <message numerus="yes">
+        <source>%n meters</source>
+        <translation><numerusform>%n metr</numerusform><numerusform>%n metry</numerusform><numerusform>%n metrů</numerusform></translation>
+    </message>
+    <message numerus="yes">
+        <source>%n kilometers</source>
+        <translation><numerusform>%n kilometr</numerusform><numerusform>%n kilometry</numerusform><numerusform>%n kilometrů</numerusform></translation>
+    </message>
+    <message>
+        <source>%1 and a half kilometers</source>
+        <translation>%1 a půl kilometru</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n feet</source>
+        <translation><numerusform>%n stopa</numerusform><numerusform>%n stopy</numerusform><numerusform>%n stop</numerusform></translation>
+    </message>
+    <message>
+        <source>a quarter mile</source>
+        <translation>čtvrt míle</translation>
+    </message>
+    <message>
+        <source>half a mile</source>
+        <translation>půl míle</translation>
+    </message>
+    <message>
+        <source>three quarters of a mile</source>
+        <translation>tři čtvrtě míle</translation>
+    </message>
+    <message>
+        <source>1 mile</source>
+        <translation>1 míle</translation>
+    </message>
+    <message>
+        <source>one and a half miles</source>
+        <translation>jeden a půl míle</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n miles</source>
+        <translation><numerusform>%n míle</numerusform><numerusform>%n míle</numerusform><numerusform>%n mil</numerusform></translation>
+    </message>
+    <message numerus="yes">
+        <source>%n lanes</source>
+        <translation><numerusform>%n pruh</numerusform><numerusform>%n pruhy</numerusform><numerusform>%n pruhů</numerusform></translation>
+    </message>
+    <message>
+        <source>arrive at your stop</source>
+        <translation>jste u zastávky</translation>
+    </message>
+    <message>
+        <source>arrive at your destination</source>
+        <translation>jste v cíli</translation>
+    </message>
+    <message>
+        <source>arrive at %1</source>
+        <translation>jste v cíli, %1</translation>
+    </message>
+    <message>
+        <source>use the left %1 to </source>
+        <translation>zařaďte se vlevo (%1) a </translation>
+    </message>
+    <message>
+        <source>use the right %1 to </source>
+        <translation>zařaďte se vpravo (%1) a </translation>
+    </message>
+    <message>
+        <source>use the middle lane to </source>
+        <translation>zařaďte se do prostředního pruhu a </translation>
+    </message>
+    <message>
+        <source>Starting route. In %1, %2.</source>
+        <translation>Trasa začíná. Za %1 %2.</translation>
+    </message>
+    <message>
+        <source>Starting route. %1.</source>
+        <translation>Trasa začíná. %1.</translation>
+    </message>
+    <message>
+        <source>Starting route to %1. In %2, %3.</source>
+        <translation>Trasa do %1 začíná. Za %2 %3.</translation>
+    </message>
+    <message>
+        <source>Starting route to %1. %2.</source>
+        <translation>Trasa do %1 začíná. %2.</translation>
+    </message>
+    <message>
+        <source>Continue for %1.</source>
+        <translation>Pokračujte %1.</translation>
+    </message>
+    <message>
+        <source>In %1, %2%3</source>
+        <translation>Za %1 %2%3</translation>
+    </message>
+    <message>
+        <source>, then %1</source>
+        <translation>, poté %1</translation>
+    </message>
+</context>
 </TS>
