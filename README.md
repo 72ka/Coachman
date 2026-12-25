@@ -156,8 +156,11 @@ How it works (`app/src/CarSound.cpp`): Coachman adds an output named `coachman` 
 (`module-pipe-sink`), moves the music to it, Android apps' included, and reads it from a pipe.
 The microphone is not involved. The log names each stream it finds, with its role and group.
 
-`coachman-fakehu --save-audio out.pcm` and `coachman-usbhost --save-audio out.pcm` keep what
-the pretend car hears: `ffplay -f s16le -ar 48000 -ac 2 out.pcm`.
+`coachman-fakehu --save-audio out.pcm` and `coachman-usbhost --save-audio out.pcm` keep the
+music the pretend car hears: `ffplay -f s16le -ar 48000 -ac 2 out.pcm`. Add
+`--save-speech speech.pcm` to keep the spoken directions on their own channel too
+(`ffplay -f s16le -ar 16000 -ac 1 speech.pcm`), to hear that the music was turned down while
+they played.
 
 ## Maps
 
