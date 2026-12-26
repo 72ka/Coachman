@@ -232,6 +232,7 @@ private:
     void stopBackend();
     void watchPort();
     void wifiJoin(const std::string &args);
+    void netFix(const std::string &ipArg);
     void pollWifi();
     bool makeGadget(uint16_t vendor, uint16_t product, const char *type, std::string &error);
     void handleEp0();
@@ -719,6 +720,8 @@ void Daemon::handleControl(const std::string &line)
             connmanResult(pid, out);
     } else if (line.rfind("wifi-join ", 0) == 0) {
         wifiJoin(line.substr(10));
+    } else if (line.rfind("netfix ", 0) == 0) {
+        netFix(line.substr(7));
     } else {
         send("log unknown command: " + line.substr(0, line.find(' ')));
     }
@@ -764,6 +767,52 @@ void Daemon::wifiJoin(const std::string &args)
                              path, "net.connman.Service.Connect"}, &m_wifiOut);
     if (m_wifiPid <= 0)
         send("wifi error could not start dbus-send");
+}
+
+// Wireless Android Auto joins the car's Wi-Fi, which has no internet of its own but is
+// made the default route, so the phone loses the internet (mobile data goes idle). Keep
+// the internet on mobile data by dropping the car's default route; the head unit stays
+// reachable over the on-link subnet route. Only removes it when a mobile-data default is
+// there to take over, so we never leave the phone with no route at all. Also logs the
+// routing/DNS state so a stack that behaves differently can be diagnosed from the log.
+void Daemon::netFix(const std::string &ipArg)
+{
+    std::string ip; // trust nothing from the socket: digits and dots only
+    for (char c : ipArg)
+        if (std::isdigit(static_cast<unsigned char>(c)) || c == '.')
+            ip.push_back(c);
+    if (ip.size() < 7 || ip.size() > 15) {
+        send("log netfix: bad head-unit address");
+        return;
+    }
+    const std::string dev = shell("ip route get " + ip + " | sed -n 's/.* dev \\([^ ]*\\).*/\\1/p' | head -n1");
+    if (dev.empty()) {
+        log("netfix: no route to the car (" + ip + ") yet");
+        return;
+    }
+    const std::string defaults = shell("ip -o route show default");
+    log("netfix: car " + ip + " is on " + dev);
+    log("netfix: default routes: " + (defaults.empty() ? std::string("(none)") : defaults));
+    log("netfix: DNS: " + shell("cat /etc/resolv.conf | tr '\\n' ' '"));
+    bool other = false; // a default route over something other than the car's Wi-Fi
+    for (size_t a = 0; a < defaults.size();) {
+        const size_t b = defaults.find('\n', a);
+        const std::string ln = defaults.substr(a, b == std::string::npos ? std::string::npos : b - a);
+        if (!ln.empty() && ln.find(" dev " + dev) == std::string::npos)
+            other = true;
+        if (b == std::string::npos)
+            break;
+        a = b + 1;
+    }
+    if (!other) {
+        log("netfix: the car's Wi-Fi is the only default route; mobile data has no default installed. "
+            "Dropping it would leave no internet at all, so leaving it be — that missing mobile-data "
+            "route is the real cause, to fix next.");
+        return;
+    }
+    log("netfix: dropping the car's default route so the internet stays on mobile data");
+    shell("ip route del default dev " + dev);
+    log("netfix: default routes after: " + shell("ip -o route show default"));
 }
 
 void Daemon::pollWifi()

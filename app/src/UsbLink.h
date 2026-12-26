@@ -28,6 +28,9 @@ public:
     // Asks the root helper to join a ConnMan Wi-Fi service, or with an empty path
     // to turn Wi-Fi on. False if the helper is not there. See wifiResult().
     bool joinWifi(const QString &servicePath, const QString &passphrase);
+    // Asks the root helper to keep the internet on mobile data while the car's Wi-Fi (which
+    // has none) is joined, by dropping that Wi-Fi's default route. See the helper's netFix().
+    void fixNetwork(const QString &headUnitIp);
     bool helperRunning() const;
     QString state() const { return m_state; }
     QString detail() const { return m_detail; }

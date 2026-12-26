@@ -852,6 +852,9 @@ void Controller::onWifiJoined(const QString &ipv4)
     log(QStringLiteral("On the car's Wi-Fi as %1").arg(ipv4));
     if (m_bootstrap)
         m_bootstrap->reportWifiResult(0, ipv4.toStdString());
+    // The car's Wi-Fi has no internet; keep the internet on mobile data (the head unit is
+    // still reachable on-link). The root helper does this and logs the routing state.
+    m_usb->fixNetwork(QString::fromStdString(m_wifi.headUnitIp));
     startTcp(QString::fromStdString(m_wifi.headUnitIp), m_wifi.headUnitPort);
 }
 

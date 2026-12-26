@@ -115,6 +115,12 @@ bool UsbLink::joinWifi(const QString &servicePath, const QString &passphrase)
     return true;
 }
 
+void UsbLink::fixNetwork(const QString &headUnitIp)
+{
+    if (helperRunning() && !headUnitIp.isEmpty())
+        sendCommand(QStringLiteral("netfix ") + headUnitIp);
+}
+
 void UsbLink::handleLine(const QString &line)
 {
     if (line.startsWith(QLatin1String("state "))) {
