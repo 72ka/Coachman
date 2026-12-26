@@ -16,6 +16,7 @@
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
+#include <QFileInfo>
 #include <QMap>
 #include <QPair>
 #include <QTimer>
@@ -152,6 +153,17 @@ QVector<Telephony::Entry> Telephony::favorites()
     emit logLine(QStringLiteral("Phone: contacts via '%1' (available: %2)")
                      .arg(m_contacts->managerName(), QContactManager::availableManagers().join(QLatin1Char(','))));
     const QList<QContact> all = m_contacts->contacts(QContactFilter(), QList<QContactSortOrder>(), hint);
+    if (all.isEmpty()) { // nothing read: show why (error code + whether we can reach the DB)
+        emit logLine(QStringLiteral("Phone: no contacts, manager error %1").arg(int(m_contacts->error())));
+        for (const QString &home : {QStringLiteral("/home/defaultuser"), QStringLiteral("/home/nemo")}) {
+            const QFileInfo priv(home + QStringLiteral("/.local/share/system/privileged/Contacts/qtcontacts-sqlite/contacts.db"));
+            const QFileInfo plain(home + QStringLiteral("/.local/share/system/Contacts/qtcontacts-sqlite/contacts.db"));
+            if (priv.exists())
+                emit logLine(QStringLiteral("Phone: privileged DB readable=%1").arg(priv.isReadable()));
+            if (plain.exists())
+                emit logLine(QStringLiteral("Phone: non-privileged DB readable=%1").arg(plain.isReadable()));
+        }
+    }
     for (const QContact &c : all) {
         if (!c.detail<QContactFavorite>().isFavorite())
             continue;
