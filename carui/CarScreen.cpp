@@ -572,7 +572,16 @@ void CarScreen::activate(Button b)
             m_navigator->map()->recenter();
         layout();
         break;
-    case Mute: m_navigator->setVoice(!m_navigator->voice()); break;
+    case Mute: // cycle: off -> speak without street names -> speak with them -> off
+        if (!m_navigator->voice()) {
+            m_navigator->setVoice(true);
+            m_navigator->setSayStreets(false);
+        } else if (!m_navigator->sayStreets()) {
+            m_navigator->setSayStreets(true);
+        } else {
+            m_navigator->setVoice(false);
+        }
+        break;
     case EndRoute:
         m_navigator->stop();
         m_navigator->map()->recenter();
@@ -1129,11 +1138,15 @@ void CarScreen::paintMaps(QImage *image)
                 horn.lineTo(c + QPointF(-u(19), u(6)));
                 horn.closeSubpath();
                 p.drawPath(horn);
-                p.setPen(QPen(m_navigator->voice() ? kText : kRed, u(3.5), Qt::SolidLine, Qt::RoundCap));
+                // Three states: off (red X), speak without street names (one wave),
+                // speak with street names (two waves).
+                const bool speaks = m_navigator->voice();
+                p.setPen(QPen(speaks ? kText : kRed, u(3.5), Qt::SolidLine, Qt::RoundCap));
                 p.setBrush(Qt::NoBrush);
-                if (m_navigator->voice()) {
+                if (speaks) {
                     p.drawArc(QRectF(c.x() - u(6), c.y() - u(8), u(16), u(16)), -50 * 16, 100 * 16);
-                    p.drawArc(QRectF(c.x() - u(12), c.y() - u(15), u(30), u(30)), -50 * 16, 100 * 16);
+                    if (m_navigator->sayStreets()) // the farther wave means the names are spoken too
+                        p.drawArc(QRectF(c.x() - u(12), c.y() - u(15), u(30), u(30)), -50 * 16, 100 * 16);
                 } else {
                     p.drawLine(c + QPointF(u(6), -u(7)), c + QPointF(u(20), u(7)));
                     p.drawLine(c + QPointF(u(20), -u(7)), c + QPointF(u(6), u(7)));
