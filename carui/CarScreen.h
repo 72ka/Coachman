@@ -8,6 +8,7 @@
 
 #include "Navigator.h"
 
+#include <QColor>
 #include <QElapsedTimer>
 #include <QImage>
 #include <QObject>
@@ -67,6 +68,10 @@ public:
     void setNavigator(Navigator *navigator); // without one there is no map
     void setMenuAtBottom(bool on); // instead of on the left
     void setMapOnHome(bool on);    // beside the music; or else a large clock and the music
+    // The accent colour (buttons, highlights). Follows the phone's ambience; the dark
+    // background stays, for readability while driving. Empty resets to the default brass.
+    void setAccent(const QColor &c);
+    QColor accent() const { return m_accent; }
 
     // The search by voice: what it is doing, its outcome, and how loud the speaker is (0…1).
     void setVoice(Voice voice);
@@ -178,4 +183,5 @@ private:
     bool m_voiceFailed = false;
     void speakPressed();
     QPointF m_panFrom;
+    QColor m_accent{0xf2, 0xb5, 0x44}; // brass by default; the phone's ambience may replace it
 };

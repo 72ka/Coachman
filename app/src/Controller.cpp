@@ -1114,6 +1114,19 @@ void Controller::setMapOnHome(bool on)
     emit settingsChanged();
 }
 
+QColor Controller::carAccent() const
+{
+    return m_screen ? m_screen->accent() : QColor();
+}
+
+void Controller::setCarAccent(const QColor &c)
+{
+    if (!m_screen || c == m_screen->accent())
+        return;
+    m_screen->setAccent(c); // the dark background stays; only the accent follows the ambience
+    emit settingsChanged();
+}
+
 void Controller::startVoice()
 {
     if (m_voice->state() != VoiceSearch::State::Idle)

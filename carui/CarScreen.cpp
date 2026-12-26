@@ -18,7 +18,6 @@ const QColor kDim(0xa3, 0xaf, 0xc2);
 const QColor kFaint(0x5b, 0x66, 0x78);
 const QColor kPanel(0x1d, 0x26, 0x35);
 const QColor kPressed(0x35, 0x44, 0x5c);
-const QColor kBrass(0xf2, 0xb5, 0x44); // the lamps on a coach
 const QColor kInk(0x14, 0x1a, 0x25);
 
 const QColor kCard(0x16, 0x1b, 0x24, 238);
@@ -177,6 +176,15 @@ void CarScreen::setMapOnHome(bool on)
     m_mapOnHome = on;
     m_pressed = None;
     layout();
+    emit changed();
+}
+
+void CarScreen::setAccent(const QColor &c)
+{
+    const QColor next = c.isValid() ? c : QColor(0xf2, 0xb5, 0x44);
+    if (next == m_accent)
+        return;
+    m_accent = next;
     emit changed();
 }
 
@@ -752,8 +760,8 @@ void CarScreen::paintRail(QPainter &p)
             p.fillRect(h.rect, kPressed);
         if (current)
             p.fillRect(m_menuAtBottom ? QRectF(h.rect.left() + u(40), h.rect.top(), h.rect.width() - u(80), u(5))
-                                      : QRectF(h.rect.left(), h.rect.top() + u(16), u(5), h.rect.height() - u(32)), kBrass);
-        const QColor c = current ? kBrass : kDim;
+                                      : QRectF(h.rect.left(), h.rect.top() + u(16), u(5), h.rect.height() - u(32)), m_accent);
+        const QColor c = current ? m_accent : kDim;
         // The name is under the picture, or beside it in the lower bar.
         const QPointF o = h.rect.center() - (m_menuAtBottom ? QPointF(u(40), -u(2)) : QPointF(0, u(16)));
         p.setPen(Qt::NoPen);
@@ -873,7 +881,7 @@ void CarScreen::paintMusic(QPainter &p)
     qreal y = a.center().y() - u(m_menuAtBottom ? 192 : 180);
     const bool on = m_np.available;
     if (on && !m_np.title.isEmpty())
-        paintText(p, QRectF(x, y, w, u(28)), m_np.player, 20, kBrass);
+        paintText(p, QRectF(x, y, w, u(28)), m_np.player, 20, m_accent);
     QString title = headline();
     QFont f = p.font();
     f.setPixelSize(qMax(1, qRound(u(34))));
@@ -899,7 +907,7 @@ void CarScreen::paintMusic(QPainter &p)
         p.setPen(Qt::NoPen);
         p.setBrush(kPressed);
         p.drawRoundedRect(bar, u(4), u(4));
-        p.setBrush(kBrass);
+        p.setBrush(m_accent);
         p.drawRoundedRect(QRectF(bar.left(), bar.top(), qMax(bar.height(), bar.width() * pos / m_np.lengthMs),
                                  bar.height()), u(4), u(4));
         const QRectF times(x, bar.bottom() + u(4), w, u(26));
@@ -1027,7 +1035,7 @@ void CarScreen::paintDash(QImage *image)
     const QRectF where = buttonRect(WhereTo);
     if (!where.isEmpty()) {
         box(p, where, pressing(WhereTo) ? kPressed : kCard, where.height() / 2);
-        paintLoupe(p, QPointF(where.left() + u(38), where.center().y()), kBrass);
+        paintLoupe(p, QPointF(where.left() + u(38), where.center().y()), m_accent);
         paintText(p, where.adjusted(u(68), 0, -u(12), 0), tr("Where to?"), 26, kText, true);
         paintSpeak(p, kCard);
     }
@@ -1156,10 +1164,10 @@ void CarScreen::paintMaps(QImage *image)
         case WhereTo:
             box(p, h.rect, pressed ? kPressed : kCard, qMin(h.rect.width(), h.rect.height()) / 2);
             if (h.rect.width() < u(100)) {
-                paintLoupe(p, c, kBrass);
+                paintLoupe(p, c, m_accent);
                 break;
             }
-            paintLoupe(p, QPointF(h.rect.left() + u(43), c.y()), kBrass);
+            paintLoupe(p, QPointF(h.rect.left() + u(43), c.y()), m_accent);
             paintText(p, h.rect.adjusted(u(72), 0, -u(16), 0), tr("Where to?"), 28, kText, true);
             break;
         case Speak: paintSpeak(p, kCard); break;
@@ -1244,7 +1252,7 @@ void CarScreen::paintPlan(QImage *image)
     }
     const bool ready = !plan.options.isEmpty();
     const QRectF start = buttonRect(StartRoute);
-    box(p, start, !ready ? kCard : pressing(StartRoute) ? kBrass.darker(130) : kBrass, start.height() / 2);
+    box(p, start, !ready ? kCard : pressing(StartRoute) ? m_accent.darker(130) : m_accent, start.height() / 2);
     paintText(p, start, plan.asStop ? tr("Add stop") : tr("Start"), 30, ready ? kInk : kFaint, true, Qt::AlignCenter);
     const QRectF other = buttonRect(SwitchPlan);
     if (!other.isEmpty()) {
@@ -1283,7 +1291,7 @@ void CarScreen::paintRow(QPainter &p, const QRectF &r, bool pressed, const QColo
     const QRectF text = r.adjusted(u(66), u(6), -u(right.isEmpty() ? 16 : 120), -u(6));
     paintText(p, detail.isEmpty() ? text : QRectF(text.left(), text.top(), text.width(), u(32)), name, 25, kText, true);
     paintText(p, QRectF(text.left(), text.top() + u(31), text.width(), u(27)), detail, 19, kDim);
-    paintText(p, QRectF(r.right() - u(116), r.top(), u(100), r.height()), right, 21, kBrass, true, Qt::AlignRight | Qt::AlignVCenter);
+    paintText(p, QRectF(r.right() - u(116), r.top(), u(100), r.height()), right, 21, m_accent, true, Qt::AlignRight | Qt::AlignVCenter);
 }
 
 void CarScreen::paintPlaces(QPainter &p)
@@ -1292,7 +1300,7 @@ void CarScreen::paintPlaces(QPainter &p)
     paintHeader(p, QString());
     const QRectF field = buttonRect(SearchField);
     box(p, field, pressing(SearchField) ? kPressed : kPanel, field.height() / 2);
-    paintLoupe(p, QPointF(field.left() + u(36), field.center().y()), kBrass);
+    paintLoupe(p, QPointF(field.left() + u(36), field.center().y()), m_accent);
     paintText(p, field.adjusted(u(66), 0, -u(16), 0), navigating() ? tr("Search for a stop") : tr("Where to?"), 25, kDim, true);
     paintSpeak(p, kPanel);
 
@@ -1310,7 +1318,7 @@ void CarScreen::paintPlaces(QPainter &p)
         const QString kind = place.value(QStringLiteral("kind")).toString();
         const QString name = place.value(QStringLiteral("name")).toString();
         const bool named = kind == QLatin1String("home") || kind == QLatin1String("work");
-        paintRow(p, buttonRect(Button(Place0 + i)), pressing(Button(Place0 + i)), named ? kBrass : kFaint,
+        paintRow(p, buttonRect(Button(Place0 + i)), pressing(Button(Place0 + i)), named ? m_accent : kFaint,
                  !named ? name : kind == QLatin1String("home") ? tr("Home") : tr("Work"),
                  named ? name : place.value(QStringLiteral("detail")).toString(), QString());
     }
@@ -1344,7 +1352,7 @@ void CarScreen::paintKeyboard(QPainter &p)
         else if (h.button == DoSearch) {
             label = tr("Search");
             if (h.enabled) {
-                fill = kBrass;
+                fill = m_accent;
                 ink = kInk;
             }
         } else
@@ -1377,7 +1385,7 @@ void CarScreen::paintSpeak(QPainter &p, const QColor &fill)
     if (r.isEmpty())
         return;
     box(p, r, pressing(Speak) ? kPressed : fill, r.height() / 2);
-    paintMicrophone(p, r.center(), r.height() * 0.5, kBrass);
+    paintMicrophone(p, r.center(), r.height() * 0.5, m_accent);
 }
 
 void CarScreen::paintVoice(QPainter &p)
@@ -1392,9 +1400,9 @@ void CarScreen::paintVoice(QPainter &p)
         const qreal r = u(78 + 24 * qBound(0.0, m_voiceLevel, 1.0));
         p.drawEllipse(c, r, r);
     }
-    p.setBrush(pressing(Speak) ? kPressed : listening ? kBrass : kPanel);
+    p.setBrush(pressing(Speak) ? kPressed : listening ? m_accent : kPanel);
     p.drawEllipse(c, u(72), u(72));
-    paintMicrophone(p, c, u(72), listening ? kInk : m_voice == Voice::Idle ? kBrass : kFaint);
+    paintMicrophone(p, c, u(72), listening ? kInk : m_voice == Voice::Idle ? m_accent : kFaint);
 
     const QString what = m_voiceFailed ? m_voiceText
                          : m_voice == Voice::Thinking ? tr("Thinking…")
@@ -1404,7 +1412,7 @@ void CarScreen::paintVoice(QPainter &p)
     const QString more = m_voiceFailed ? tr("Tap the microphone to try again")
                          : !m_voiceText.isEmpty() ? m_voiceText
                          : listening ? tr("“Gas station”, “take me home” or a name and town") : QString();
-    paintText(p, text.translated(0, u(44)), more, 22, m_voiceFailed || m_voiceText.isEmpty() ? kDim : kBrass, false, Qt::AlignCenter);
+    paintText(p, text.translated(0, u(44)), more, 22, m_voiceFailed || m_voiceText.isEmpty() ? kDim : m_accent, false, Qt::AlignCenter);
 }
 
 void CarScreen::paintResults(QPainter &p)
@@ -1515,7 +1523,7 @@ void CarScreen::paintArt(QPainter &p, const QRectF &r)
     p.setPen(Qt::NoPen);
     p.setBrush(kInk);
     p.drawEllipse(c, r.width() * 0.36, r.width() * 0.36);
-    p.setBrush(kBrass);
+    p.setBrush(m_accent);
     p.drawEllipse(c, r.width() * 0.12, r.width() * 0.12);
     p.setBrush(kInk);
     p.drawEllipse(c, r.width() * 0.025, r.width() * 0.025);
@@ -1535,7 +1543,7 @@ void CarScreen::paintControl(QPainter &p, Button b)
     const qreal r = qMin(h->rect.width(), h->rect.height()) / 2 - u(4);
     p.setPen(Qt::NoPen);
     if (main && h->enabled) {
-        p.setBrush(pressed ? kBrass.darker(130) : kBrass);
+        p.setBrush(pressed ? m_accent.darker(130) : m_accent);
         p.drawEllipse(c, r, r);
     } else if (pressed) {
         p.setBrush(QColor(255, 255, 255, 45));

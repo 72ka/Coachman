@@ -10,6 +10,7 @@
 #include "coachman/SpeechPlayer.h"
 #include "coachman/WirelessBootstrap.h"
 
+#include <QColor>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QObject>
@@ -70,6 +71,8 @@ class Controller : public QObject
     // Music plays in the car instead of on the phone while connected.
     Q_PROPERTY(bool menuAtBottom READ menuAtBottom WRITE setMenuAtBottom NOTIFY settingsChanged)
     Q_PROPERTY(bool mapOnHome READ mapOnHome WRITE setMapOnHome NOTIFY settingsChanged)
+    // The accent colour of the car screen, bound to the phone's ambience from QML.
+    Q_PROPERTY(QColor carAccent READ carAccent WRITE setCarAccent NOTIFY settingsChanged)
     Q_PROPERTY(bool carSound READ carSound WRITE setCarSound NOTIFY settingsChanged)
     Q_PROPERTY(bool carMicrophone READ carMicrophone WRITE setCarMicrophone NOTIFY settingsChanged)
     Q_PROPERTY(QString wiredState READ wiredState NOTIFY wiredStateChanged)
@@ -113,6 +116,8 @@ public:
     void setMenuAtBottom(bool on);
     bool mapOnHome() const;
     void setMapOnHome(bool on);
+    QColor carAccent() const;
+    void setCarAccent(const QColor &c);
     bool carSound() const;
     void setCarSound(bool on);
     bool carMicrophone() const;
