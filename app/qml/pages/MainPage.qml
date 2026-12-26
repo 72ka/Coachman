@@ -90,7 +90,7 @@ Page {
                             width: parent.width; horizontalAlignment: Text.AlignHCenter
                             font.pixelSize: Theme.fontSizeSmall; color: Theme.secondaryColor
                             text: coachman.streaming ? qsTr("Connected")
-                                  : coachman.busy ? qsTr("Connecting…") : qsTr("Tap to connect")
+                                  : coachman.busy ? qsTr("Connecting…") : qsTr("Connect")
                         }
                     }
                 }
@@ -123,7 +123,7 @@ Page {
                         Label {
                             width: parent.width; horizontalAlignment: Text.AlignHCenter
                             font.pixelSize: Theme.fontSizeSmall; color: Theme.secondaryColor
-                            text: coachman.wiredState === "stopped" ? qsTr("Tap to connect")
+                            text: coachman.wiredState === "stopped" ? qsTr("Connect")
                                   : coachman.wiredEnabled ? qsTr("On") : qsTr("Off")
                         }
                     }

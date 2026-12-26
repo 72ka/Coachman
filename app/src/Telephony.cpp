@@ -6,7 +6,10 @@
 #include <QContactDetailFilter>
 #include <QContactDisplayLabel>
 #include <QContactFavorite>
+#include <QContactFetchHint>
+#include <QContactFilter>
 #include <QContactManager>
+#include <QContactSortOrder>
 #include <QContactName>
 #include <QContactPhoneNumber>
 #include <QDBusArgument>
@@ -140,10 +143,16 @@ QVector<Telephony::Entry> Telephony::favorites()
     QVector<Entry> out;
     if (!m_contacts)
         m_contacts = new QContactManager(QStringLiteral("org.nemomobile.contacts"), 0, QMap<QString, QString>(), this);
-    QContactDetailFilter fav;
-    fav.setDetailType(QContactFavorite::Type, QContactFavorite::FieldFavorite);
-    fav.setValue(true);
-    for (const QContact &c : m_contacts->contacts(fav)) {
+    // Read all contacts and keep the favourites: the backend's favourite filter is
+    // unreliable, so decide from the fetched detail instead. A hint keeps it light.
+    QContactFetchHint hint;
+    hint.setDetailTypesHint(QList<QContactDetail::DetailType>()
+                            << QContactName::Type << QContactPhoneNumber::Type
+                            << QContactFavorite::Type << QContactDisplayLabel::Type);
+    const QList<QContact> all = m_contacts->contacts(QContactFilter(), QList<QContactSortOrder>(), hint);
+    for (const QContact &c : all) {
+        if (!c.detail<QContactFavorite>().isFavorite())
+            continue;
         const QList<QContactPhoneNumber> nums = c.details<QContactPhoneNumber>();
         if (nums.isEmpty())
             continue;
@@ -158,6 +167,8 @@ QVector<Telephony::Entry> Telephony::favorites()
             e.name = e.number;
         out.append(e);
     }
+    emit logLine(QStringLiteral("Phone: %1 of %2 contacts are favourites with a number")
+                     .arg(out.size()).arg(all.size()));
     return out;
 }
 

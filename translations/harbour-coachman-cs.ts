@@ -63,6 +63,10 @@
         <translation>Připojuji…</translation>
     </message>
     <message>
+        <source>Connect</source>
+        <translation>Připojit</translation>
+    </message>
+    <message>
         <source>Tap to connect</source>
         <translation>Ťukni pro připojení</translation>
     </message>

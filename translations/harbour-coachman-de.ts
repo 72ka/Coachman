@@ -63,6 +63,10 @@
         <translation>Verbinde…</translation>
     </message>
     <message>
+        <source>Connect</source>
+        <translation>Verbinden</translation>
+    </message>
+    <message>
         <source>Tap to connect</source>
         <translation>Zum Verbinden tippen</translation>
     </message>
