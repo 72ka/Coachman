@@ -214,12 +214,19 @@ Controller::Controller(QObject *parent)
     connect(m_screen, &CarScreen::hangUpCall, m_telephony, &Telephony::hangup);
     connect(m_screen, &CarScreen::toggleCallMute, m_telephony, &Telephony::toggleMute);
     connect(m_screen, &CarScreen::dialNumber, m_telephony, &Telephony::dial);
-    connect(m_screen, &CarScreen::phoneOpened, this, [this] {
+    connect(m_screen, &CarScreen::phoneOpened, this, [this] { m_usb->fetchContacts(); });
+    connect(m_usb, &UsbLink::contactsLoaded, this, [this](const QVector<UsbLink::Contact> &cs) {
+        QVector<Telephony::ContactRec> recs;
+        for (const UsbLink::Contact &c : cs)
+            recs.append({c.name, c.number, c.favorite});
+        m_telephony->setContacts(recs);
         QVector<CarScreen::Contact> favs;
         for (const Telephony::Entry &e : m_telephony->favorites())
             favs.append({e.name, e.number});
         m_screen->setFavorites(favs);
     });
+    // Load the phonebook once at startup too, so an incoming call can show the caller's name.
+    QTimer::singleShot(3000, this, [this] { m_usb->fetchContacts(); });
     m_speechTimer->setInterval(20);
     m_speechTimer->setTimerType(Qt::PreciseTimer);
     connect(m_speechTimer, &QTimer::timeout, this, [this] {

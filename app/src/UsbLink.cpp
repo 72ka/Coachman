@@ -121,6 +121,15 @@ void UsbLink::fixNetwork(const QString &headUnitIp)
         sendCommand(QStringLiteral("netfix ") + headUnitIp);
 }
 
+void UsbLink::fetchContacts()
+{
+    m_contacts.clear();
+    if (helperRunning())
+        sendCommand(QStringLiteral("contacts"));
+    else
+        emit contactsLoaded(m_contacts); // no helper: an empty list, so the UI can settle
+}
+
 void UsbLink::handleLine(const QString &line)
 {
     if (line.startsWith(QLatin1String("state "))) {
@@ -142,6 +151,20 @@ void UsbLink::handleLine(const QString &line)
         emit logLine(QStringLiteral("  ") + line.mid(6));
     } else if (line == QLatin1String("probe-end")) {
         emit logLine(QStringLiteral("USB check done (you can copy these lines from the log)"));
+    } else if (line.startsWith(QLatin1String("contact "))) {
+        // "contact <0|1> <number> <name...>"
+        const QString rest = line.mid(8);
+        const int sp1 = rest.indexOf(QLatin1Char(' '));
+        const int sp2 = sp1 < 0 ? -1 : rest.indexOf(QLatin1Char(' '), sp1 + 1);
+        if (sp1 > 0 && sp2 > sp1) {
+            Contact c;
+            c.favorite = rest.left(sp1) == QLatin1String("1");
+            c.number = rest.mid(sp1 + 1, sp2 - sp1 - 1);
+            c.name = rest.mid(sp2 + 1);
+            m_contacts.append(c);
+        }
+    } else if (line == QLatin1String("contacts-end")) {
+        emit contactsLoaded(m_contacts);
     }
 }
 

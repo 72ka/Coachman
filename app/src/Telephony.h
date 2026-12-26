@@ -16,7 +16,6 @@
 #include <QVector>
 
 class QTimer;
-namespace QtContacts { class QContactManager; }
 
 class Telephony : public QObject
 {
@@ -30,10 +29,19 @@ public:
         QString number;
     };
 
+    struct ContactRec // one phone number from the phonebook
+    {
+        QString name;
+        QString number;
+        bool favorite = false;
+    };
+
     explicit Telephony(QObject *parent = nullptr);
 
-    // Favourite contacts (marked as such on the phone) that have a phone number.
-    QVector<Entry> favorites();
+    // The phonebook, read for us by the root helper (the app cannot reach the database).
+    void setContacts(const QVector<ContactRec> &contacts);
+    // Favourite contacts that have a phone number.
+    QVector<Entry> favorites() const;
 
     State state() const { return m_state; }
     QString name() const { return m_name; }     // caller/callee name, empty if the network gave none
@@ -66,7 +74,7 @@ private:
     void clearCall();
     void applyProps(const QVariantMap &props);
     void setState(State s);
-    QString contactName(const QString &number); // name from the phone's contacts, or empty
+    QString contactName(const QString &number) const; // name from the cached phonebook, or empty
 
     QDBusConnection m_bus; // the system bus, where oFono lives
     QString m_modem;       // also the VoiceCallManager and CallVolume object path
@@ -76,6 +84,6 @@ private:
     bool m_muted = false;
     int m_seconds = 0;
     QTimer *m_tick = nullptr;
-    QtContacts::QContactManager *m_contacts = nullptr; // lazily created on the first lookup
-    QString m_lookedUp;                                // number already searched for, to do it once
+    QVector<ContactRec> m_phonebook; // cached, from the helper
+    QString m_lookedUp;              // number already searched for, to do it once
 };

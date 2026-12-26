@@ -104,7 +104,9 @@ endif()
 
 if(COACHMAN_BUILD_USBD)
     add_executable(coachman-usbd tools/usbd/main.cpp)
-    target_link_libraries(coachman-usbd PRIVATE coachman-core coachman-relay)
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(SQLITE REQUIRED IMPORTED_TARGET sqlite3) # read the contacts database
+    target_link_libraries(coachman-usbd PRIVATE coachman-core coachman-relay PkgConfig::SQLITE)
     install(TARGETS coachman-usbd RUNTIME DESTINATION libexec/harbour-coachman)
 endif()
 

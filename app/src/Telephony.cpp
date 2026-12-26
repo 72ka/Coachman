@@ -2,27 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "Telephony.h"
 
-#include <QContact>
-#include <QContactDetailFilter>
-#include <QContactDisplayLabel>
-#include <QContactFavorite>
-#include <QContactFetchHint>
-#include <QContactFilter>
-#include <QContactManager>
-#include <QContactSortOrder>
-#include <QContactName>
-#include <QContactPhoneNumber>
 #include <QDBusArgument>
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
-#include <QFileInfo>
 #include <QMap>
 #include <QPair>
 #include <QTimer>
 #include <QVector>
-
-QTCONTACTS_USE_NAMESPACE
 
 namespace {
 const QString kService = QStringLiteral("org.ofono");
@@ -139,50 +126,42 @@ void Telephony::clearCall()
     setState(State::None); // stops the timer and emits changed
 }
 
-QVector<Telephony::Entry> Telephony::favorites()
+namespace {
+// The last up to nine digits of a number, for matching regardless of spacing or country code.
+QString digitsTail(const QString &number)
+{
+    QString d;
+    for (QChar c : number)
+        if (c.isDigit())
+            d.append(c);
+    return d.right(9);
+}
+} // namespace
+
+void Telephony::setContacts(const QVector<ContactRec> &contacts)
+{
+    m_phonebook = contacts;
+    int favs = 0;
+    for (const ContactRec &c : contacts)
+        if (c.favorite)
+            ++favs;
+    emit logLine(QStringLiteral("Phone: %1 contacts cached (%2 favourite)").arg(contacts.size()).arg(favs));
+    // A call may already be on screen with only a number: fill its name now.
+    if (!m_number.isEmpty() && m_name.isEmpty()) {
+        const QString n = contactName(m_number);
+        if (!n.isEmpty()) {
+            m_name = n;
+            emit changed();
+        }
+    }
+}
+
+QVector<Telephony::Entry> Telephony::favorites() const
 {
     QVector<Entry> out;
-    if (!m_contacts)
-        m_contacts = new QContactManager(QStringLiteral("org.nemomobile.contacts.sqlite"), 0, QMap<QString, QString>{{QStringLiteral("nonprivileged"), QStringLiteral("true")}}, this);
-    // Read all contacts and keep the favourites: the backend's favourite filter is
-    // unreliable, so decide from the fetched detail instead. A hint keeps it light.
-    QContactFetchHint hint;
-    hint.setDetailTypesHint(QList<QContactDetail::DetailType>()
-                            << QContactName::Type << QContactPhoneNumber::Type
-                            << QContactFavorite::Type << QContactDisplayLabel::Type);
-    emit logLine(QStringLiteral("Phone: contacts via '%1' (available: %2)")
-                     .arg(m_contacts->managerName(), QContactManager::availableManagers().join(QLatin1Char(','))));
-    const QList<QContact> all = m_contacts->contacts(QContactFilter(), QList<QContactSortOrder>(), hint);
-    if (all.isEmpty()) { // nothing read: show why (error code + whether we can reach the DB)
-        emit logLine(QStringLiteral("Phone: no contacts, manager error %1").arg(int(m_contacts->error())));
-        for (const QString &home : {QStringLiteral("/home/defaultuser"), QStringLiteral("/home/nemo")}) {
-            const QFileInfo priv(home + QStringLiteral("/.local/share/system/privileged/Contacts/qtcontacts-sqlite/contacts.db"));
-            const QFileInfo plain(home + QStringLiteral("/.local/share/system/Contacts/qtcontacts-sqlite/contacts.db"));
-            if (priv.exists())
-                emit logLine(QStringLiteral("Phone: privileged DB readable=%1").arg(priv.isReadable()));
-            if (plain.exists())
-                emit logLine(QStringLiteral("Phone: non-privileged DB readable=%1").arg(plain.isReadable()));
-        }
-    }
-    for (const QContact &c : all) {
-        if (!c.detail<QContactFavorite>().isFavorite())
-            continue;
-        const QList<QContactPhoneNumber> nums = c.details<QContactPhoneNumber>();
-        if (nums.isEmpty())
-            continue;
-        Entry e;
-        e.name = c.detail<QContactDisplayLabel>().label();
-        if (e.name.isEmpty()) {
-            const QContactName n = c.detail<QContactName>();
-            e.name = (n.firstName() + QLatin1Char(' ') + n.lastName()).trimmed();
-        }
-        e.number = nums.first().number();
-        if (e.name.isEmpty())
-            e.name = e.number;
-        out.append(e);
-    }
-    emit logLine(QStringLiteral("Phone: %1 of %2 contacts are favourites with a number")
-                     .arg(out.size()).arg(all.size()));
+    for (const ContactRec &c : m_phonebook)
+        if (c.favorite && !c.number.isEmpty())
+            out.append({c.name.isEmpty() ? c.number : c.name, c.number});
     return out;
 }
 
@@ -196,25 +175,15 @@ void Telephony::dial(const QString &number)
     m_bus.asyncCall(m);
 }
 
-QString Telephony::contactName(const QString &number)
+QString Telephony::contactName(const QString &number) const
 {
-    if (number.isEmpty())
+    const QString want = digitsTail(number);
+    if (want.isEmpty())
         return QString();
-    if (!m_contacts)
-        m_contacts = new QContactManager(QStringLiteral("org.nemomobile.contacts.sqlite"), 0, QMap<QString, QString>{{QStringLiteral("nonprivileged"), QStringLiteral("true")}}, this);
-    QContactDetailFilter f;
-    f.setDetailType(QContactPhoneNumber::Type, QContactPhoneNumber::FieldNumber);
-    f.setValue(number);
-    f.setMatchFlags(QContactFilter::MatchPhoneNumber); // tolerant of spacing and country code
-    const QList<QContact> hits = m_contacts->contacts(f);
-    if (hits.isEmpty())
-        return QString();
-    QString label = hits.first().detail<QContactDisplayLabel>().label();
-    if (label.isEmpty()) {
-        const QContactName n = hits.first().detail<QContactName>();
-        label = (n.firstName() + QLatin1Char(' ') + n.lastName()).trimmed();
-    }
-    return label;
+    for (const ContactRec &c : m_phonebook)
+        if (digitsTail(c.number) == want)
+            return c.name;
+    return QString();
 }
 
 void Telephony::applyProps(const QVariantMap &props)

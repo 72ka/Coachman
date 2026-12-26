@@ -2,7 +2,6 @@ find_package(Qt5 REQUIRED COMPONENTS Core Gui Qml Quick Network DBus Positioning
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(SAILFISHAPP REQUIRED IMPORTED_TARGET sailfishapp)
 pkg_check_modules(PULSE REQUIRED IMPORTED_TARGET libpulse libpulse-simple)
-pkg_check_modules(CONTACTS REQUIRED IMPORTED_TARGET Qt5Contacts) # contact lookup for calls
 
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
@@ -37,7 +36,6 @@ target_link_libraries(harbour-coachman PRIVATE
     Qt5::Core Qt5::Gui Qt5::Qml Qt5::Quick Qt5::Network Qt5::DBus Qt5::Positioning
     PkgConfig::SAILFISHAPP
     PkgConfig::PULSE
-    PkgConfig::CONTACTS
 )
 
 install(TARGETS harbour-coachman RUNTIME DESTINATION bin)

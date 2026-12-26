@@ -13,6 +13,7 @@
 //                              hold (after this session, ignore the car until it is
 //                              unplugged) | resume
 //                              wifi-on | wifi-join <connman service> <hex passphrase>
+//                              contacts (stream the user's contacts: see sendContacts)
 //                            replies/events:
 //                              state <idle|waiting|connected|error|stopped> <detail>
 //                              log <text>
@@ -38,6 +39,8 @@
 #include "coachman/Aoa.h"
 
 #include <grp.h>
+#include <pwd.h>
+#include <sqlite3.h>
 #include <linux/usb/functionfs.h>
 #include <poll.h>
 #include <signal.h>
@@ -233,6 +236,7 @@ private:
     void watchPort();
     void wifiJoin(const std::string &args);
     void netFix(const std::string &ipArg);
+    void sendContacts();
     void pollWifi();
     bool makeGadget(uint16_t vendor, uint16_t product, const char *type, std::string &error);
     void handleEp0();
@@ -722,6 +726,8 @@ void Daemon::handleControl(const std::string &line)
         wifiJoin(line.substr(10));
     } else if (line.rfind("netfix ", 0) == 0) {
         netFix(line.substr(7));
+    } else if (line == "contacts") {
+        sendContacts();
     } else {
         send("log unknown command: " + line.substr(0, line.find(' ')));
     }
@@ -813,6 +819,62 @@ void Daemon::netFix(const std::string &ipArg)
     log("netfix: dropping the car's default route so the internet stays on mobile data");
     shell("ip route del default dev " + dev);
     log("netfix: default routes after: " + shell("ip -o route show default"));
+}
+
+// Reads the user's contacts from qtcontacts-sqlite and streams favourites and numbers to
+// the app, one "contact <0|1 favourite> <number> <name>" line each. The app itself cannot
+// reach the privileged database; as root we can. Opened immutable so a live WAL cannot
+// block us and we need no write access.
+void Daemon::sendContacts()
+{
+    const passwd *pw = ::getpwuid(m_uid);
+    const std::string home = pw && pw->pw_dir ? pw->pw_dir : "/home/defaultuser";
+    const std::string db = home + "/.local/share/system/privileged/Contacts/qtcontacts-sqlite/contacts.db";
+    const std::string uri = "file:" + db + "?immutable=1";
+    sqlite3 *h = nullptr;
+    if (sqlite3_open_v2(uri.c_str(), &h, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI, nullptr) != SQLITE_OK) {
+        send(std::string("log contacts: cannot open ") + db + ": " + (h ? sqlite3_errmsg(h) : "open failed"));
+        if (h)
+            sqlite3_close(h);
+        send("contacts-end");
+        return;
+    }
+    const char *sql =
+        "SELECT c.isFavorite, "
+        "COALESCE(NULLIF(c.displayLabel,''), TRIM(COALESCE(c.firstName,'')||' '||COALESCE(c.lastName,''))), "
+        "COALESCE(NULLIF(p.normalizedNumber,''), p.phoneNumber) "
+        "FROM Contacts c JOIN PhoneNumbers p ON p.contactId = c.contactId "
+        "WHERE p.phoneNumber IS NOT NULL AND p.phoneNumber <> ''";
+    sqlite3_stmt *st = nullptr;
+    if (sqlite3_prepare_v2(h, sql, -1, &st, nullptr) != SQLITE_OK) {
+        send(std::string("log contacts: query failed: ") + sqlite3_errmsg(h));
+        sqlite3_close(h);
+        send("contacts-end");
+        return;
+    }
+    int n = 0;
+    while (sqlite3_step(st) == SQLITE_ROW) {
+        const int fav = sqlite3_column_int(st, 0);
+        const unsigned char *name = sqlite3_column_text(st, 1);
+        const unsigned char *num = sqlite3_column_text(st, 2);
+        std::string nm = name ? reinterpret_cast<const char *>(name) : "";
+        std::string nu = num ? reinterpret_cast<const char *>(num) : "";
+        std::string number; // one token: digits and a leading +
+        for (char ch : nu)
+            if (!std::isspace(static_cast<unsigned char>(ch)))
+                number.push_back(ch);
+        for (char &ch : nm)
+            if (ch == '\n' || ch == '\r')
+                ch = ' ';
+        if (number.empty())
+            continue;
+        send("contact " + std::to_string(fav ? 1 : 0) + " " + number + " " + nm);
+        ++n;
+    }
+    sqlite3_finalize(st);
+    sqlite3_close(h);
+    send("log contacts: sent " + std::to_string(n) + " numbers");
+    send("contacts-end");
 }
 
 void Daemon::pollWifi()
