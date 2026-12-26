@@ -159,8 +159,9 @@ void Telephony::setContacts(const QVector<ContactRec> &contacts)
 QVector<Telephony::Entry> Telephony::favorites() const
 {
     QVector<Entry> out;
+    // One entry per favourite contact: its primary number, not every number it has.
     for (const ContactRec &c : m_phonebook)
-        if (c.favorite && !c.number.isEmpty())
+        if (c.favorite && c.primary && !c.number.isEmpty())
             out.append({c.name.isEmpty() ? c.number : c.name, c.number});
     return out;
 }

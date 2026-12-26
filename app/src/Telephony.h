@@ -34,6 +34,7 @@ public:
         QString name;
         QString number;
         bool favorite = false;
+        bool primary = false; // the contact's main number, shown in the favourites list
     };
 
     explicit Telephony(QObject *parent = nullptr);

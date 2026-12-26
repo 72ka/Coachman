@@ -38,6 +38,7 @@ public:
     struct Contact
     {
         bool favorite = false;
+        bool primary = false; // the one number per contact to show in the favourites list
         QString number;
         QString name;
     };

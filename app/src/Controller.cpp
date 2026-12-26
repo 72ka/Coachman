@@ -218,7 +218,7 @@ Controller::Controller(QObject *parent)
     connect(m_usb, &UsbLink::contactsLoaded, this, [this](const QVector<UsbLink::Contact> &cs) {
         QVector<Telephony::ContactRec> recs;
         for (const UsbLink::Contact &c : cs)
-            recs.append({c.name, c.number, c.favorite});
+            recs.append({c.name, c.number, c.favorite, c.primary});
         m_telephony->setContacts(recs);
         QVector<CarScreen::Contact> favs;
         for (const Telephony::Entry &e : m_telephony->favorites())

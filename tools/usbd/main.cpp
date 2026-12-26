@@ -822,7 +822,8 @@ void Daemon::netFix(const std::string &ipArg)
 }
 
 // Reads the user's contacts from qtcontacts-sqlite and streams favourites and numbers to
-// the app, one "contact <0|1 favourite> <number> <name>" line each. The app itself cannot
+// the app, one "contact <0|1 favourite> <0|1 primary> <number> <name>" line each (primary
+// marks the one number per contact to show in the favourites list). The app itself cannot
 // reach the privileged database; as root we can. We open it read-write but query_only so
 // SQLite reads the live write-ahead log — immutable/read-only would skip the WAL and miss
 // any contacts not yet checkpointed into the main file. Modern Sailfish splits names,
@@ -871,23 +872,28 @@ void Daemon::sendContacts()
     }
     send(std::string("log contacts: schema ") + (modern ? "modern" : "legacy"));
 
+    // We read the real phoneNumber, never normalizedNumber: the latter is a shortened
+    // match key (it can drop leading digits), not a dialable number. subTypes and contactId
+    // let us group a contact's numbers and pick its primary (mobile) one. Ordered by contact.
     const char *sqlModern =
-        "SELECT COALESCE(f.isFavorite,0), "
+        "SELECT p.contactId, COALESCE(f.isFavorite,0), "
         "COALESCE(NULLIF(d.displayLabel,''), "
         "NULLIF(TRIM(COALESCE(n.firstName,'')||' '||COALESCE(n.lastName,'')),''), "
         "p.phoneNumber), "
-        "COALESCE(NULLIF(p.normalizedNumber,''), p.phoneNumber) "
+        "p.phoneNumber, COALESCE(p.subTypes,'') "
         "FROM PhoneNumbers p "
         "LEFT JOIN DisplayLabels d ON d.contactId = p.contactId "
         "LEFT JOIN Names n ON n.contactId = p.contactId "
         "LEFT JOIN Favorites f ON f.contactId = p.contactId "
-        "WHERE p.phoneNumber IS NOT NULL AND p.phoneNumber <> ''";
+        "WHERE p.phoneNumber IS NOT NULL AND p.phoneNumber <> '' "
+        "ORDER BY p.contactId, p.detailId";
     const char *sqlLegacy =
-        "SELECT c.isFavorite, "
+        "SELECT c.contactId, c.isFavorite, "
         "COALESCE(NULLIF(c.displayLabel,''), TRIM(COALESCE(c.firstName,'')||' '||COALESCE(c.lastName,''))), "
-        "COALESCE(NULLIF(p.normalizedNumber,''), p.phoneNumber) "
+        "p.phoneNumber, COALESCE(p.subTypes,'') "
         "FROM Contacts c JOIN PhoneNumbers p ON p.contactId = c.contactId "
-        "WHERE p.phoneNumber IS NOT NULL AND p.phoneNumber <> ''";
+        "WHERE p.phoneNumber IS NOT NULL AND p.phoneNumber <> '' "
+        "ORDER BY c.contactId, p.detailId";
     sqlite3_stmt *st = nullptr;
     if (sqlite3_prepare_v2(h, modern ? sqlModern : sqlLegacy, -1, &st, nullptr) != SQLITE_OK) {
         send(std::string("log contacts: query failed: ") + sqlite3_errmsg(h));
@@ -895,25 +901,70 @@ void Daemon::sendContacts()
         send("contacts-end");
         return;
     }
+
+    // Turn a stored number into E.164: keep only digits and a leading +, map a 00 prefix to +,
+    // and give a bare nine-digit Czech number its +420 so the car dials it with the full code.
+    auto normalize = [](const std::string &raw) {
+        std::string t;
+        for (char ch : raw) {
+            if (std::isdigit(static_cast<unsigned char>(ch)))
+                t.push_back(ch);
+            else if (ch == '+' && t.empty())
+                t.push_back('+');
+        }
+        if (t.empty() || t[0] == '+')
+            return t;
+        if (t.rfind("00", 0) == 0)
+            return std::string("+") + t.substr(2);
+        if (t.size() == 9)
+            return std::string("+420") + t;
+        return t;
+    };
+
+    struct Row { std::string number, name; bool fav; bool mobile; };
+    std::vector<Row> group;
+    long long curId = -1;
     int n = 0;
+    // Stream every number (so an incoming call matches a name from any of them), but mark one
+    // per contact as primary — the first with a Mobile subtype, else the first — for the
+    // favourites list, which shows a single number per contact.
+    auto flush = [&]() {
+        if (group.empty())
+            return;
+        size_t primary = 0;
+        for (size_t i = 0; i < group.size(); ++i)
+            if (group[i].mobile) { primary = i; break; }
+        for (size_t i = 0; i < group.size(); ++i) {
+            send("contact " + std::to_string(group[i].fav ? 1 : 0) + " "
+                 + std::to_string(i == primary ? 1 : 0) + " " + group[i].number + " " + group[i].name);
+            ++n;
+        }
+        group.clear();
+    };
     while (sqlite3_step(st) == SQLITE_ROW) {
-        const int fav = sqlite3_column_int(st, 0);
-        const unsigned char *name = sqlite3_column_text(st, 1);
-        const unsigned char *num = sqlite3_column_text(st, 2);
+        const long long id = sqlite3_column_int64(st, 0);
+        const int fav = sqlite3_column_int(st, 1);
+        const unsigned char *name = sqlite3_column_text(st, 2);
+        const unsigned char *num = sqlite3_column_text(st, 3);
+        const unsigned char *sub = sqlite3_column_text(st, 4);
         std::string nm = name ? reinterpret_cast<const char *>(name) : "";
-        std::string nu = num ? reinterpret_cast<const char *>(num) : "";
-        std::string number; // one token: digits and a leading +
-        for (char ch : nu)
-            if (!std::isspace(static_cast<unsigned char>(ch)))
-                number.push_back(ch);
+        std::string number = normalize(num ? reinterpret_cast<const char *>(num) : "");
+        std::string sub_s = sub ? reinterpret_cast<const char *>(sub) : "";
         for (char &ch : nm)
             if (ch == '\n' || ch == '\r')
                 ch = ' ';
         if (number.empty())
             continue;
-        send("contact " + std::to_string(fav ? 1 : 0) + " " + number + " " + nm);
-        ++n;
+        for (char &ch : sub_s)
+            ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        const bool mobile = sub_s.find("mobile") != std::string::npos || sub_s.find("cell") != std::string::npos;
+        if (id != curId) {
+            flush();
+            curId = id;
+        }
+        group.push_back({number, nm, fav != 0, mobile});
     }
+    flush();
     sqlite3_finalize(st);
     sqlite3_close(h);
     send("log contacts: sent " + std::to_string(n) + " numbers");
