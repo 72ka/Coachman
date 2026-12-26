@@ -50,7 +50,7 @@ public:
         None, NavHome, NavMaps, NavMusic, NavPhone, OpenMusic, Previous, PlayPause, Next,
         ZoomIn, ZoomOut, Recenter, Overview, Mute, WhereTo, EndRoute, OpenMap, Back,
         SearchField, Erase, Space, DoSearch, MoreUp, MoreDown, StartRoute, SwitchPlan,
-        Speak, Answer, Reject, HangUp, MuteMic, PadErase, PadCall,
+        Speak, Answer, Reject, HangUp, MuteMic, PadErase, PadCall, TabKeys, TabPad, Space2,
         // Each of these counts on from the first.
         Category0,
         Place0 = Category0 + 10,
@@ -213,6 +213,7 @@ private:
     bool m_callMuted = false;
     int m_callSeconds = 0;
     QVector<Contact> m_favorites;
-    QVector<Contact> m_matches; // contacts matching the dial-pad input
-    QString m_dial;             // the number/query typed on the Phone page's dial pad
+    QVector<Contact> m_matches; // contacts matching the typed query
+    QString m_dial;             // the number/name typed on the Phone page
+    bool m_phoneKeyboard = true; // Phone page tab: true = letter keyboard (search), false = dial pad
 };

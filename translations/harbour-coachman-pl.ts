@@ -831,6 +831,30 @@
         <translation>Zadzwoń</translation>
     </message>
     <message>
+        <source>Search contacts</source>
+        <translation>Szukaj kontaktów</translation>
+    </message>
+    <message>
+        <source>Dial a number</source>
+        <translation>Wybierz numer</translation>
+    </message>
+    <message>
+        <source>Keyboard</source>
+        <translation>Klawiatura</translation>
+    </message>
+    <message>
+        <source>Keypad</source>
+        <translation>Klawiatura num.</translation>
+    </message>
+    <message>
+        <source>Type a name to find a contact</source>
+        <translation>Wpisz imię, aby znaleźć kontakt</translation>
+    </message>
+    <message>
+        <source>No match — tap Call to dial it</source>
+        <translation>Brak wyników — dotknij Zadzwoń, aby wybrać</translation>
+    </message>
+    <message>
         <source>Unknown</source>
         <translation>Nieznany</translation>
     </message>

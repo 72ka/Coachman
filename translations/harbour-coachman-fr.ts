@@ -831,6 +831,30 @@
         <translation>Appeler</translation>
     </message>
     <message>
+        <source>Search contacts</source>
+        <translation>Rechercher un contact</translation>
+    </message>
+    <message>
+        <source>Dial a number</source>
+        <translation>Composer un numéro</translation>
+    </message>
+    <message>
+        <source>Keyboard</source>
+        <translation>Clavier</translation>
+    </message>
+    <message>
+        <source>Keypad</source>
+        <translation>Pavé numérique</translation>
+    </message>
+    <message>
+        <source>Type a name to find a contact</source>
+        <translation>Saisissez un nom pour trouver un contact</translation>
+    </message>
+    <message>
+        <source>No match — tap Call to dial it</source>
+        <translation>Aucun résultat — appuyez sur Appeler pour composer</translation>
+    </message>
+    <message>
         <source>Unknown</source>
         <translation>Inconnu</translation>
     </message>

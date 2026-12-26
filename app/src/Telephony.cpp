@@ -143,25 +143,22 @@ QString digitsTail(const QString &number)
     return digitsOnly(number).right(9);
 }
 
-// One letter to its phone-keypad digit (abc→2 … wxyz→9); 0 for anything that is not a-z.
-QChar t9Digit(QChar c)
+// A name lower-cased with diacritics folded away (á→a, č→c, Ø→o …), keeping letters, digits
+// and single spaces, so "Čížek" and "cizek" match. Non-Latin scripts fold to themselves, so
+// substring matching still works for them.
+QString fold(const QString &s)
 {
-    static const char *groups[8] = {"abc", "def", "ghi", "jkl", "mno", "pqrs", "tuv", "wxyz"};
-    for (int i = 0; i < 8; ++i)
-        if (QString::fromLatin1(groups[i]).contains(c))
-            return QChar('2' + i);
-    return QChar('0');
-}
-
-// A name as the digits one would press to T9-type it, with diacritics folded (á→a, č→c …)
-// so "Čížek" and "Cizek" match the same keys. Non-letters are skipped.
-QString nameToT9(const QString &name)
-{
-    const QString folded = name.normalized(QString::NormalizationForm_KD).toLower();
+    const QString n = s.normalized(QString::NormalizationForm_KD).toLower();
     QString out;
-    for (QChar c : folded)
-        if (c.isLetter() && c.unicode() < 128)
-            out.append(t9Digit(c));
+    for (QChar c : n) {
+        const QChar::Category cat = c.category();
+        if (cat == QChar::Mark_NonSpacing || cat == QChar::Mark_SpacingCombining || cat == QChar::Mark_Enclosing)
+            continue; // a combining accent left over from the decomposition
+        if (c.isSpace())
+            out.append(QLatin1Char(' '));
+        else if (c.isLetterOrNumber())
+            out.append(c);
+    }
     return out;
 }
 } // namespace
@@ -196,25 +193,40 @@ QVector<Telephony::Entry> Telephony::favorites() const
 
 QVector<Telephony::Entry> Telephony::search(const QString &query) const
 {
-    QString q;
-    for (QChar c : query)
-        if (c.isDigit())
-            q.append(c);
+    const QString raw = query.trimmed();
     QVector<Entry> out;
-    if (q.isEmpty())
+    if (raw.isEmpty())
+        return out;
+    // Letters mean a search by name (full keyboard); otherwise the digits match a number.
+    bool hasLetter = false;
+    for (QChar c : raw)
+        if (c.isLetter()) {
+            hasLetter = true;
+            break;
+        }
+    const QString wantName = hasLetter ? fold(raw) : QString();
+    const QString wantDigits = hasLetter ? QString() : digitsOnly(raw);
+    if (wantName.isEmpty() && wantDigits.isEmpty())
         return out;
     for (const ContactRec &c : m_phonebook) {
         if (c.number.isEmpty())
             continue;
-        const bool numberHit = digitsOnly(c.number).contains(q);
-        // A name match lists the contact once, on its primary number; a number match lists
-        // the number that actually matched, even if it is not the primary one.
-        const bool nameHit = !numberHit && c.primary && !c.name.isEmpty() && nameToT9(c.name).contains(q);
-        if (numberHit || nameHit) {
-            out.append({c.name.isEmpty() ? c.number : c.name, c.number});
-            if (out.size() >= 50) // the screen shows only a few; typing more narrows it
-                break;
+        bool nameMatch = false, hit = false;
+        if (!wantName.isEmpty()) {
+            nameMatch = !c.name.isEmpty() && fold(c.name).contains(wantName);
+            hit = nameMatch;
+        } else {
+            hit = digitsOnly(c.number).contains(wantDigits);
         }
+        if (!hit)
+            continue;
+        // A name match lists a contact once, on its primary number; a number match lists the
+        // number that actually matched, even when it is not the primary one.
+        if (nameMatch && !c.primary)
+            continue;
+        out.append({c.name.isEmpty() ? c.number : c.name, c.number});
+        if (out.size() >= 50) // the screen shows only a few; typing more narrows it
+            break;
     }
     return out;
 }

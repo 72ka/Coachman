@@ -831,6 +831,30 @@
         <translation>Volat</translation>
     </message>
     <message>
+        <source>Search contacts</source>
+        <translation>Hledat kontakt</translation>
+    </message>
+    <message>
+        <source>Dial a number</source>
+        <translation>Vytočit číslo</translation>
+    </message>
+    <message>
+        <source>Keyboard</source>
+        <translation>Klávesnice</translation>
+    </message>
+    <message>
+        <source>Keypad</source>
+        <translation>Číselník</translation>
+    </message>
+    <message>
+        <source>Type a name to find a contact</source>
+        <translation>Napiš jméno a najdi kontakt</translation>
+    </message>
+    <message>
+        <source>No match — tap Call to dial it</source>
+        <translation>Nic nenalezeno — klepni na Volat a vytoč</translation>
+    </message>
+    <message>
         <source>Unknown</source>
         <translation>Neznámé</translation>
     </message>
