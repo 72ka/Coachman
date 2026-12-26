@@ -823,30 +823,73 @@ void Daemon::netFix(const std::string &ipArg)
 
 // Reads the user's contacts from qtcontacts-sqlite and streams favourites and numbers to
 // the app, one "contact <0|1 favourite> <number> <name>" line each. The app itself cannot
-// reach the privileged database; as root we can. Opened immutable so a live WAL cannot
-// block us and we need no write access.
+// reach the privileged database; as root we can. We open it read-write but query_only so
+// SQLite reads the live write-ahead log — immutable/read-only would skip the WAL and miss
+// any contacts not yet checkpointed into the main file. Modern Sailfish splits names,
+// numbers and favourites into their own tables (Names/PhoneNumbers/DisplayLabels/Favorites);
+// older ones keep them as columns of Contacts. We detect which and log what we found, so the
+// in-app Diagnostics shows the real database, schema and count without a terminal.
 void Daemon::sendContacts()
 {
     const passwd *pw = ::getpwuid(m_uid);
     const std::string home = pw && pw->pw_dir ? pw->pw_dir : "/home/defaultuser";
-    const std::string db = home + "/.local/share/system/privileged/Contacts/qtcontacts-sqlite/contacts.db";
-    const std::string uri = "file:" + db + "?immutable=1";
+    // The privileged database is the real, aggregated phonebook; the non-privileged one
+    // beside it is usually an empty shadow. Try the privileged path first, then fall back.
+    const std::string candidates[] = {
+        home + "/.local/share/system/privileged/Contacts/qtcontacts-sqlite/contacts.db",
+        home + "/.local/share/system/Contacts/qtcontacts-sqlite/contacts.db",
+    };
     sqlite3 *h = nullptr;
-    if (sqlite3_open_v2(uri.c_str(), &h, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI, nullptr) != SQLITE_OK) {
+    std::string opened;
+    for (const std::string &db : candidates) {
+        if (sqlite3_open_v2(db.c_str(), &h, SQLITE_OPEN_READWRITE, nullptr) == SQLITE_OK) {
+            opened = db;
+            break;
+        }
         send(std::string("log contacts: cannot open ") + db + ": " + (h ? sqlite3_errmsg(h) : "open failed"));
-        if (h)
+        if (h) {
             sqlite3_close(h);
+            h = nullptr;
+        }
+    }
+    if (!h) {
         send("contacts-end");
         return;
     }
-    const char *sql =
+    send(std::string("log contacts: db ") + opened);
+    sqlite3_exec(h, "PRAGMA query_only=1;", nullptr, nullptr, nullptr);
+
+    // Detect the modern split-table schema by the presence of the Names table.
+    bool modern = false;
+    {
+        sqlite3_stmt *c = nullptr;
+        if (sqlite3_prepare_v2(h, "SELECT 1 FROM sqlite_master WHERE type='table' AND name='Names'",
+                               -1, &c, nullptr) == SQLITE_OK) {
+            modern = (sqlite3_step(c) == SQLITE_ROW);
+            sqlite3_finalize(c);
+        }
+    }
+    send(std::string("log contacts: schema ") + (modern ? "modern" : "legacy"));
+
+    const char *sqlModern =
+        "SELECT COALESCE(f.isFavorite,0), "
+        "COALESCE(NULLIF(d.displayLabel,''), "
+        "NULLIF(TRIM(COALESCE(n.firstName,'')||' '||COALESCE(n.lastName,'')),''), "
+        "p.phoneNumber), "
+        "COALESCE(NULLIF(p.normalizedNumber,''), p.phoneNumber) "
+        "FROM PhoneNumbers p "
+        "LEFT JOIN DisplayLabels d ON d.contactId = p.contactId "
+        "LEFT JOIN Names n ON n.contactId = p.contactId "
+        "LEFT JOIN Favorites f ON f.contactId = p.contactId "
+        "WHERE p.phoneNumber IS NOT NULL AND p.phoneNumber <> ''";
+    const char *sqlLegacy =
         "SELECT c.isFavorite, "
         "COALESCE(NULLIF(c.displayLabel,''), TRIM(COALESCE(c.firstName,'')||' '||COALESCE(c.lastName,''))), "
         "COALESCE(NULLIF(p.normalizedNumber,''), p.phoneNumber) "
         "FROM Contacts c JOIN PhoneNumbers p ON p.contactId = c.contactId "
         "WHERE p.phoneNumber IS NOT NULL AND p.phoneNumber <> ''";
     sqlite3_stmt *st = nullptr;
-    if (sqlite3_prepare_v2(h, sql, -1, &st, nullptr) != SQLITE_OK) {
+    if (sqlite3_prepare_v2(h, modern ? sqlModern : sqlLegacy, -1, &st, nullptr) != SQLITE_OK) {
         send(std::string("log contacts: query failed: ") + sqlite3_errmsg(h));
         sqlite3_close(h);
         send("contacts-end");
