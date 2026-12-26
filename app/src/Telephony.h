@@ -15,6 +15,7 @@
 #include <QVariantMap>
 
 class QTimer;
+namespace QtContacts { class QContactManager; }
 
 class Telephony : public QObject
 {
@@ -54,6 +55,7 @@ private:
     void clearCall();
     void applyProps(const QVariantMap &props);
     void setState(State s);
+    QString contactName(const QString &number); // name from the phone's contacts, or empty
 
     QDBusConnection m_bus; // the system bus, where oFono lives
     QString m_modem;       // also the VoiceCallManager and CallVolume object path
@@ -63,4 +65,6 @@ private:
     bool m_muted = false;
     int m_seconds = 0;
     QTimer *m_tick = nullptr;
+    QtContacts::QContactManager *m_contacts = nullptr; // lazily created on the first lookup
+    QString m_lookedUp;                                // number already searched for, to do it once
 };

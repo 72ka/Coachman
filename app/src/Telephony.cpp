@@ -2,6 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "Telephony.h"
 
+#include <QContact>
+#include <QContactDetailFilter>
+#include <QContactDisplayLabel>
+#include <QContactManager>
+#include <QContactName>
+#include <QContactPhoneNumber>
 #include <QDBusArgument>
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
@@ -9,6 +15,8 @@
 #include <QPair>
 #include <QTimer>
 #include <QVector>
+
+QTCONTACTS_USE_NAMESPACE
 
 namespace {
 const QString kService = QStringLiteral("org.ofono");
@@ -121,7 +129,29 @@ void Telephony::clearCall()
     m_call.clear();
     m_name.clear();
     m_number.clear();
+    m_lookedUp.clear();
     setState(State::None); // stops the timer and emits changed
+}
+
+QString Telephony::contactName(const QString &number)
+{
+    if (number.isEmpty())
+        return QString();
+    if (!m_contacts)
+        m_contacts = new QContactManager(QStringLiteral("org.nemomobile.contacts"), this);
+    QContactDetailFilter f;
+    f.setDetailType(QContactPhoneNumber::Type, QContactPhoneNumber::FieldNumber);
+    f.setValue(number);
+    f.setMatchFlags(QContactFilter::MatchPhoneNumber); // tolerant of spacing and country code
+    const QList<QContact> hits = m_contacts->contacts(f);
+    if (hits.isEmpty())
+        return QString();
+    QString label = hits.first().detail<QContactDisplayLabel>().label();
+    if (label.isEmpty()) {
+        const QContactName n = hits.first().detail<QContactName>();
+        label = (n.firstName() + QLatin1Char(' ') + n.lastName()).trimmed();
+    }
+    return label;
 }
 
 void Telephony::applyProps(const QVariantMap &props)
@@ -130,6 +160,13 @@ void Telephony::applyProps(const QVariantMap &props)
         m_number = props.value(QStringLiteral("LineIdentification")).toString();
     if (props.contains(QStringLiteral("Name")))
         m_name = props.value(QStringLiteral("Name")).toString();
+    // The network rarely sends a name; fill it from the phone's contacts, once per number.
+    if (m_name.isEmpty() && !m_number.isEmpty() && m_number != m_lookedUp) {
+        m_lookedUp = m_number;
+        const QString found = contactName(m_number);
+        if (!found.isEmpty())
+            m_name = found;
+    }
     const QString s = props.value(QStringLiteral("State")).toString();
     State next = m_state;
     if (s == QLatin1String("incoming") || s == QLatin1String("waiting"))
