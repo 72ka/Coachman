@@ -143,7 +143,7 @@ QVector<Telephony::Entry> Telephony::favorites()
 {
     QVector<Entry> out;
     if (!m_contacts)
-        m_contacts = new QContactManager(QStringLiteral("org.nemomobile.contacts.sqlite"), 0, QMap<QString, QString>(), this);
+        m_contacts = new QContactManager(QStringLiteral("org.nemomobile.contacts.sqlite"), 0, QMap<QString, QString>{{QStringLiteral("nonprivileged"), QStringLiteral("true")}}, this);
     // Read all contacts and keep the favourites: the backend's favourite filter is
     // unreliable, so decide from the fetched detail instead. A hint keeps it light.
     QContactFetchHint hint;
@@ -201,7 +201,7 @@ QString Telephony::contactName(const QString &number)
     if (number.isEmpty())
         return QString();
     if (!m_contacts)
-        m_contacts = new QContactManager(QStringLiteral("org.nemomobile.contacts.sqlite"), 0, QMap<QString, QString>(), this);
+        m_contacts = new QContactManager(QStringLiteral("org.nemomobile.contacts.sqlite"), 0, QMap<QString, QString>{{QStringLiteral("nonprivileged"), QStringLiteral("true")}}, this);
     QContactDetailFilter f;
     f.setDetailType(QContactPhoneNumber::Type, QContactPhoneNumber::FieldNumber);
     f.setValue(number);
