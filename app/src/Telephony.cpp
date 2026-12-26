@@ -5,6 +5,7 @@
 #include <QContact>
 #include <QContactDetailFilter>
 #include <QContactDisplayLabel>
+#include <QContactFavorite>
 #include <QContactManager>
 #include <QContactName>
 #include <QContactPhoneNumber>
@@ -131,6 +132,42 @@ void Telephony::clearCall()
     m_number.clear();
     m_lookedUp.clear();
     setState(State::None); // stops the timer and emits changed
+}
+
+QVector<Telephony::Entry> Telephony::favorites()
+{
+    QVector<Entry> out;
+    if (!m_contacts)
+        m_contacts = new QContactManager(QStringLiteral("org.nemomobile.contacts"), this);
+    QContactDetailFilter fav;
+    fav.setDetailType(QContactFavorite::Type, QContactFavorite::FieldFavorite);
+    fav.setValue(true);
+    for (const QContact &c : m_contacts->contacts(fav)) {
+        const QList<QContactPhoneNumber> nums = c.details<QContactPhoneNumber>();
+        if (nums.isEmpty())
+            continue;
+        Entry e;
+        e.name = c.detail<QContactDisplayLabel>().label();
+        if (e.name.isEmpty()) {
+            const QContactName n = c.detail<QContactName>();
+            e.name = (n.firstName() + QLatin1Char(' ') + n.lastName()).trimmed();
+        }
+        e.number = nums.first().number();
+        if (e.name.isEmpty())
+            e.name = e.number;
+        out.append(e);
+    }
+    return out;
+}
+
+void Telephony::dial(const QString &number)
+{
+    if (m_modem.isEmpty() || number.isEmpty())
+        return;
+    emit logLine(QStringLiteral("Phone: dialing ") + number);
+    QDBusMessage m = QDBusMessage::createMethodCall(kService, m_modem, kVoiceMgr, QStringLiteral("Dial"));
+    m << number << QString(); // number, default caller-id
+    m_bus.asyncCall(m);
 }
 
 QString Telephony::contactName(const QString &number)

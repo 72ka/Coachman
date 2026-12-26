@@ -42,12 +42,12 @@ class CarScreen : public QObject
 {
     Q_OBJECT
 public:
-    enum class Page { Home, Maps, Places, Keyboard, Results, Plan, Music, Voice };
+    enum class Page { Home, Maps, Places, Keyboard, Results, Plan, Music, Voice, Phone };
     enum class Voice { Idle, Starting, Listening, Thinking };
     enum class Call { None, Incoming, Dialing, Active };
     enum class Touch { Down, Move, Up, Cancel };
     enum Button {
-        None, NavHome, NavMaps, NavMusic, OpenMusic, Previous, PlayPause, Next,
+        None, NavHome, NavMaps, NavMusic, NavPhone, OpenMusic, Previous, PlayPause, Next,
         ZoomIn, ZoomOut, Recenter, Overview, Mute, WhereTo, EndRoute, OpenMap, Back,
         SearchField, Erase, Space, DoSearch, MoreUp, MoreDown, StartRoute, SwitchPlan,
         Speak, Answer, Reject, HangUp, MuteMic,
@@ -56,7 +56,8 @@ public:
         Place0 = Category0 + 10,
         Result0 = Place0 + 10,
         Option0 = Result0 + 10,
-        Key0 = Option0 + 10
+        Key0 = Option0 + 10,
+        Fav0 = Key0 + 40
     };
 
     explicit CarScreen(QObject *parent = nullptr);
@@ -77,6 +78,12 @@ public:
     // up/mute) over whatever is on screen. Call::None hides it.
     void setCall(Call state, const QString &name, const QString &number, bool muted);
     void setCallSeconds(int s);
+    struct Contact
+    {
+        QString name;
+        QString number;
+    };
+    void setFavorites(const QVector<Contact> &favorites); // for the Phone page
 
     // The search by voice: what it is doing, its outcome, and how loud the speaker is (0…1).
     void setVoice(Voice voice);
@@ -106,6 +113,8 @@ signals:
     void rejectCall();
     void hangUpCall();
     void toggleCallMute();
+    void phoneOpened();              // the Phone page was opened: refresh the favourites
+    void dialNumber(const QString &number);
 
 private:
     struct Hit
@@ -136,6 +145,7 @@ private:
                   const QString &detail, const QString &right);
     void paintVoice(QPainter &p);
     void paintCall(QPainter &p);
+    void paintPhone(QPainter &p);
     void paintMicrophone(QPainter &p, const QPointF &c, qreal size, const QColor &color);
     void paintSpeak(QPainter &p, const QColor &fill);
     void paintLoupe(QPainter &p, const QPointF &c, const QColor &color);
@@ -198,4 +208,5 @@ private:
     QString m_callName, m_callNumber;
     bool m_callMuted = false;
     int m_callSeconds = 0;
+    QVector<Contact> m_favorites;
 };

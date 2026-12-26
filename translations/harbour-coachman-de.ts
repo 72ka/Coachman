@@ -732,6 +732,14 @@
         <translation>Hotels</translation>
     </message>
     <message>
+        <source>Phone</source>
+        <translation>Telefon</translation>
+    </message>
+    <message>
+        <source>Mark contacts as favourites to call them here</source>
+        <translation>Markiere Kontakte als Favoriten, um sie hier anzurufen</translation>
+    </message>
+    <message>
         <source>Unknown</source>
         <translation>Unbekannt</translation>
     </message>

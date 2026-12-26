@@ -213,6 +213,13 @@ Controller::Controller(QObject *parent)
     connect(m_screen, &CarScreen::rejectCall, m_telephony, &Telephony::hangup);
     connect(m_screen, &CarScreen::hangUpCall, m_telephony, &Telephony::hangup);
     connect(m_screen, &CarScreen::toggleCallMute, m_telephony, &Telephony::toggleMute);
+    connect(m_screen, &CarScreen::dialNumber, m_telephony, &Telephony::dial);
+    connect(m_screen, &CarScreen::phoneOpened, this, [this] {
+        QVector<CarScreen::Contact> favs;
+        for (const Telephony::Entry &e : m_telephony->favorites())
+            favs.append({e.name, e.number});
+        m_screen->setFavorites(favs);
+    });
     m_speechTimer->setInterval(20);
     m_speechTimer->setTimerType(Qt::PreciseTimer);
     connect(m_speechTimer, &QTimer::timeout, this, [this] {

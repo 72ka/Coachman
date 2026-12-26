@@ -732,6 +732,14 @@
         <translation>Hotely</translation>
     </message>
     <message>
+        <source>Phone</source>
+        <translation>Telefon</translation>
+    </message>
+    <message>
+        <source>Mark contacts as favourites to call them here</source>
+        <translation>Označ kontakty jako oblíbené a tady jim zavoláš</translation>
+    </message>
+    <message>
         <source>Unknown</source>
         <translation>Neznámé</translation>
     </message>

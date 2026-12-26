@@ -13,6 +13,7 @@
 #include <QObject>
 #include <QString>
 #include <QVariantMap>
+#include <QVector>
 
 class QTimer;
 namespace QtContacts { class QContactManager; }
@@ -23,7 +24,16 @@ class Telephony : public QObject
 public:
     enum class State { None, Incoming, Dialing, Active };
 
+    struct Entry // a contact to call
+    {
+        QString name;
+        QString number;
+    };
+
     explicit Telephony(QObject *parent = nullptr);
+
+    // Favourite contacts (marked as such on the phone) that have a phone number.
+    QVector<Entry> favorites();
 
     State state() const { return m_state; }
     QString name() const { return m_name; }     // caller/callee name, empty if the network gave none
@@ -35,6 +45,7 @@ public slots:
     void answer();
     void hangup();
     void toggleMute();
+    void dial(const QString &number);
 
 signals:
     void changed(); // state, name, number or mute changed

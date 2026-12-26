@@ -210,6 +210,15 @@ void CarScreen::setCallSeconds(int s)
         emit changed();
 }
 
+void CarScreen::setFavorites(const QVector<Contact> &favorites)
+{
+    m_favorites = favorites;
+    if (m_page == Page::Phone) {
+        layout();
+        emit changed();
+    }
+}
+
 void CarScreen::setPage(Page page)
 {
     if (page == m_page)
@@ -356,12 +365,21 @@ void CarScreen::layout()
         return;
     }
     const QRectF a = pageArea(), menu = menuArea();
-    const Button nav[] = {NavHome, NavMaps, NavMusic};
-    for (int i = 0; i < 3; ++i)
+    const Button nav[] = {NavHome, NavMaps, NavPhone, NavMusic};
+    constexpr int kNav = 4;
+    for (int i = 0; i < kNav; ++i)
         m_hits.append({nav[i],
-                       m_menuAtBottom ? QRectF(menu.left() + i * menu.width() / 3, menu.top(), menu.width() / 3, menu.height())
-                                      : QRectF(menu.left(), menu.top() + i * menu.height() / 3, menu.width(), menu.height() / 3),
+                       m_menuAtBottom ? QRectF(menu.left() + i * menu.width() / kNav, menu.top(), menu.width() / kNav, menu.height())
+                                      : QRectF(menu.left(), menu.top() + i * menu.height() / kNav, menu.width(), menu.height() / kNav),
                        true});
+
+    if (m_page == Page::Phone) { // the Phone page's own list, not a map page
+        m_hits.append({Back, QRectF(a.left() + u(10), a.top() + u(8), u(72), u(64)), true});
+        const int count = qMin(rows(), m_favorites.size());
+        for (int i = 0; i < count; ++i)
+            m_hits.append({Button(Fav0 + i), QRectF(a.left() + u(16), a.top() + u(84 + i * 78), a.width() - u(32), u(70)), true});
+        return;
+    }
 
     if (m_navigator && m_page != Page::Music && (m_page != Page::Home || dash())) {
         layoutPages();
@@ -586,12 +604,17 @@ void CarScreen::activate(Button b)
     switch (b) {
     case NavHome: setPage(Page::Home); break;
     case NavMaps: setPage(Page::Maps); break;
+    case NavPhone: setPage(Page::Phone); emit phoneOpened(); break;
     case OpenMap: setPage(Page::Maps); break;
     case WhereTo: setPage(Page::Places); break;
     case Speak: speakPressed(); break;
     case Back:
         if (m_page == Page::Voice) {
             setPage(m_voiceFrom);
+            break;
+        }
+        if (m_page == Page::Phone) {
+            setPage(Page::Home);
             break;
         }
         if (m_page == Page::Plan) {
@@ -671,7 +694,11 @@ void CarScreen::activate(Button b)
     case MuteMic: emit toggleCallMute(); break;
     case None: break;
     default:
-        if (b >= Key0) {
+        if (b >= Fav0) {
+            const int i = b - Fav0;
+            if (i < m_favorites.size())
+                emit dialNumber(m_favorites[i].number);
+        } else if (b >= Key0) {
             m_typed += kKeys.mid(b - Key0, 1);
             layout();
             emit changed();
@@ -784,6 +811,22 @@ void CarScreen::paintCall(QPainter &p)
     }
 }
 
+void CarScreen::paintPhone(QPainter &p)
+{
+    paintHeader(p, tr("Phone"));
+    const QRectF m = pageArea();
+    if (m_favorites.isEmpty()) {
+        paintText(p, m.adjusted(0, u(170), 0, 0), tr("Mark contacts as favourites to call them here"),
+                  24, kDim, false, Qt::AlignHCenter | Qt::AlignTop);
+        return;
+    }
+    const int count = qMin(rows(), m_favorites.size());
+    for (int i = 0; i < count; ++i) {
+        const Contact &c = m_favorites[i];
+        paintRow(p, buttonRect(Button(Fav0 + i)), pressing(Button(Fav0 + i)), m_accent, c.name, c.number, QString());
+    }
+}
+
 void CarScreen::paint(QImage *image)
 {
     m_minute = QTime::currentTime().minute();
@@ -822,6 +865,7 @@ void CarScreen::paint(QImage *image)
     switch (m_page) {
     case Page::Home: paintHome(p); break;
     case Page::Music: paintMusic(p); break;
+    case Page::Phone: paintPhone(p); break;
     default:
         if (!m_navigator)
             paintText(p, pageArea(), tr("No map in this version"), 28, kDim, false, Qt::AlignCenter);
@@ -851,10 +895,11 @@ void CarScreen::paintRail(QPainter &p)
 {
     p.fillRect(menuArea(), QColor(0, 0, 0, 70));
     for (const Hit &h : m_hits) {
-        if (h.button != NavHome && h.button != NavMaps && h.button != NavMusic)
+        if (h.button != NavHome && h.button != NavMaps && h.button != NavMusic && h.button != NavPhone)
             continue;
         const bool current = (h.button == NavHome && m_page == Page::Home)
-                             || (h.button == NavMaps && m_page != Page::Home && m_page != Page::Music)
+                             || (h.button == NavMaps && m_page != Page::Home && m_page != Page::Music && m_page != Page::Phone)
+                             || (h.button == NavPhone && m_page == Page::Phone)
                              || (h.button == NavMusic && m_page == Page::Music);
         if (m_pressInside && m_pressed == h.button)
             p.fillRect(h.rect, kPressed);
@@ -888,6 +933,12 @@ void CarScreen::paintRail(QPainter &p)
             path.lineTo(o + QPointF(-u(21), u(24)));
             path.closeSubpath();
             p.drawPath(path);
+        } else if (h.button == NavPhone) {
+            p.setPen(QPen(c, u(7), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin)); // a handset
+            p.setBrush(Qt::NoBrush);
+            QPainterPath hs(o + QPointF(-u(16), -u(16)));
+            hs.cubicTo(o + QPointF(-u(22), -u(2)), o + QPointF(u(2), u(22)), o + QPointF(u(16), u(16)));
+            p.drawPath(hs);
         } else {
             p.drawEllipse(o + QPointF(-u(12), u(15)), u(9), u(7));
             p.drawEllipse(o + QPointF(u(15), u(10)), u(9), u(7));
@@ -904,7 +955,8 @@ void CarScreen::paintRail(QPainter &p)
         }
         paintText(p, m_menuAtBottom ? QRectF(o.x() + u(38), h.rect.top(), u(90), h.rect.height())
                                     : QRectF(h.rect.left(), o.y() + u(28), h.rect.width(), u(28)),
-                  h.button == NavHome ? tr("Home") : h.button == NavMaps ? tr("Maps") : tr("Music"),
+                  h.button == NavHome ? tr("Home") : h.button == NavMaps ? tr("Maps")
+                      : h.button == NavPhone ? tr("Phone") : tr("Music"),
                   m_menuAtBottom ? 22 : 19, c, current,
                   m_menuAtBottom ? Qt::AlignLeft | Qt::AlignVCenter : Qt::AlignCenter);
     }
