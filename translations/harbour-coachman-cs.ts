@@ -2,7 +2,82 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="cs">
 <context>
+    <name>DiagnosticsPage</name>
+    <message>
+        <source>Diagnostics</source>
+        <translation>Diagnostika</translation>
+    </message>
+    <message>
+        <source>Head unit</source>
+        <translation>Jednotka v autě</translation>
+    </message>
+    <message>
+        <source>Last touch on car screen</source>
+        <translation>Poslední dotyk na obrazovce auta</translation>
+    </message>
+    <message>
+        <source>Connect to test head unit</source>
+        <translation>Připojit k testovací jednotce</translation>
+    </message>
+    <message>
+        <source>Save log</source>
+        <translation>Uložit log</translation>
+    </message>
+    <message>
+        <source>Saved in Documents as %1</source>
+        <translation>Uloženo do Dokumentů jako %1</translation>
+    </message>
+    <message>
+        <source>Could not save the log</source>
+        <translation>Log se nepodařilo uložit</translation>
+    </message>
+    <message>
+        <source>Copy log</source>
+        <translation>Kopírovat log</translation>
+    </message>
+    <message>
+        <source>Log</source>
+        <translation>Log</translation>
+    </message>
+</context>
+<context>
     <name>MainPage</name>
+    <message>
+        <source>Diagnostics</source>
+        <translation>Diagnostika</translation>
+    </message>
+    <message>
+        <source>Wireless</source>
+        <translation>Bezdrát</translation>
+    </message>
+    <message>
+        <source>USB cable</source>
+        <translation>USB kabel</translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation>Připojeno</translation>
+    </message>
+    <message>
+        <source>Connecting…</source>
+        <translation>Připojuji…</translation>
+    </message>
+    <message>
+        <source>Tap to connect</source>
+        <translation>Ťukni pro připojení</translation>
+    </message>
+    <message>
+        <source>On</source>
+        <translation>Zapnuto</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Vypnuto</translation>
+    </message>
+    <message>
+        <source>Preview</source>
+        <translation>Náhled</translation>
+    </message>
     <message>
         <source>Settings</source>
         <translation>Nastavení</translation>

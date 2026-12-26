@@ -514,6 +514,7 @@ void CarScreen::layoutPages()
             add(Speak, QRectF(m.center().x() - u(75), m.top() + u(96), u(150), u(150)));
         break;
     case Page::Music: break;
+    case Page::Phone: break; // handled in layout() before this
     }
 }
 

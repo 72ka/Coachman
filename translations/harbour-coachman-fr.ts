@@ -2,7 +2,82 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="fr">
 <context>
+    <name>DiagnosticsPage</name>
+    <message>
+        <source>Diagnostics</source>
+        <translation>Diagnostics</translation>
+    </message>
+    <message>
+        <source>Head unit</source>
+        <translation>Unité de la voiture</translation>
+    </message>
+    <message>
+        <source>Last touch on car screen</source>
+        <translation>Dernier appui sur l'écran de la voiture</translation>
+    </message>
+    <message>
+        <source>Connect to test head unit</source>
+        <translation>Se connecter à l'unité de test</translation>
+    </message>
+    <message>
+        <source>Save log</source>
+        <translation>Enregistrer le journal</translation>
+    </message>
+    <message>
+        <source>Saved in Documents as %1</source>
+        <translation>Enregistré dans Documents sous %1</translation>
+    </message>
+    <message>
+        <source>Could not save the log</source>
+        <translation>Impossible d'enregistrer le journal</translation>
+    </message>
+    <message>
+        <source>Copy log</source>
+        <translation>Copier le journal</translation>
+    </message>
+    <message>
+        <source>Log</source>
+        <translation>Journal</translation>
+    </message>
+</context>
+<context>
     <name>MainPage</name>
+    <message>
+        <source>Diagnostics</source>
+        <translation>Diagnostics</translation>
+    </message>
+    <message>
+        <source>Wireless</source>
+        <translation>Sans fil</translation>
+    </message>
+    <message>
+        <source>USB cable</source>
+        <translation>Câble USB</translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation>Connecté</translation>
+    </message>
+    <message>
+        <source>Connecting…</source>
+        <translation>Connexion…</translation>
+    </message>
+    <message>
+        <source>Tap to connect</source>
+        <translation>Touchez pour connecter</translation>
+    </message>
+    <message>
+        <source>On</source>
+        <translation>Activé</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Désactivé</translation>
+    </message>
+    <message>
+        <source>Preview</source>
+        <translation>Aperçu</translation>
+    </message>
     <message>
         <source>Settings</source>
         <translation>Réglages</translation>

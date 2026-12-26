@@ -5,10 +5,9 @@ Page {
     id: page
     property var log
 
-    SilicaListView {
-        id: list
+    SilicaFlickable {
         anchors.fill: parent
-        model: page.log
+        contentHeight: content.height + Theme.paddingLarge
 
         PullDownMenu {
             MenuItem {
@@ -16,88 +15,122 @@ Page {
                 onClicked: pageStack.push(Qt.resolvedUrl("SettingsPage.qml"))
             }
             MenuItem {
-                text: qsTr("Maps")
-                onClicked: pageStack.push(Qt.resolvedUrl("MapsPage.qml"))
-            }
-            MenuItem {
-                text: qsTr("Copy log")
-                onClicked: {
-                    var lines = []
-                    for (var i = page.log.count - 1; i >= 0; --i)
-                        lines.push(page.log.get(i).line)
-                    Clipboard.text = lines.join("\n")
-                }
-            }
-            MenuItem {
-                text: qsTr("Connect to test head unit")
-                onClicked: pageStack.push(Qt.resolvedUrl("DirectConnectDialog.qml"))
-            }
-            MenuItem {
-                visible: coachman.wirelessAvailable || coachman.busy || coachman.streaming
-                text: coachman.busy || coachman.streaming ? qsTr("Stop") : qsTr("Connect to car")
-                onClicked: {
-                    if (coachman.busy || coachman.streaming)
-                        coachman.stop()
-                    else
-                        pageStack.push(Qt.resolvedUrl("CarPickerPage.qml"))
-                }
+                text: qsTr("Diagnostics")
+                onClicked: pageStack.push(Qt.resolvedUrl("DiagnosticsPage.qml"), { log: page.log })
             }
         }
 
-        header: Column {
-            width: list.width
-            spacing: Theme.paddingMedium
+        Column {
+            id: content
+            width: parent.width
+            spacing: Theme.paddingLarge
 
             PageHeader { title: "Coachman" }
 
-            Row {
-                x: Theme.horizontalPageMargin
+            // --- Hero: the status is the main thing on the screen ---
+            Column {
+                width: parent.width
                 spacing: Theme.paddingMedium
+
+                Label {
+                    x: Theme.horizontalPageMargin
+                    width: parent.width - 2 * Theme.horizontalPageMargin
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.Wrap
+                    text: coachman.status
+                    font.pixelSize: Theme.fontSizeExtraLarge
+                    color: coachman.streaming ? Theme.highlightColor : Theme.primaryColor
+                }
                 BusyIndicator {
-                    size: BusyIndicatorSize.Small
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    size: BusyIndicatorSize.Medium
                     running: coachman.busy
                     visible: running
-                    anchors.verticalCenter: parent.verticalCenter
                 }
-                Label {
-                    text: coachman.status
-                    color: Theme.highlightColor
-                    font.pixelSize: Theme.fontSizeLarge
-                    wrapMode: Text.Wrap
-                    width: page.width - 2 * Theme.horizontalPageMargin - (coachman.busy ? Theme.itemSizeSmall : 0)
+                Button {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    visible: coachman.busy || coachman.streaming
+                    text: qsTr("Stop")
+                    onClicked: coachman.stop()
                 }
             }
 
-            TextSwitch {
-                text: qsTr("Wired (USB)")
-                description: coachman.wiredEnabled
-                             ? (coachman.wiredDetail.length ? coachman.wiredDetail : qsTr("Starting…"))
-                             : qsTr("Plug into the car's USB port. Turn this off to use USB with a computer again.")
-                checked: coachman.wiredEnabled
-                automaticCheck: false
-                busy: coachman.wiredEnabled && coachman.wiredState === "off"
-                onClicked: coachman.wiredEnabled = !coachman.wiredEnabled
-            }
-
-            Button {
+            // --- Two tiles: how to connect ---
+            Row {
                 anchors.horizontalCenter: parent.horizontalCenter
-                visible: coachman.wiredState === "stopped" || coachman.busy || coachman.streaming
-                text: coachman.wiredState === "stopped" ? qsTr("Connect again") : qsTr("Stop")
-                onClicked: coachman.wiredState === "stopped" ? coachman.resumeWired() : coachman.stop()
+                width: parent.width - 2 * Theme.horizontalPageMargin
+                spacing: Theme.paddingMedium
+                property real tileW: coachman.wirelessAvailable ? (width - Theme.paddingMedium) / 2 : width
+
+                BackgroundItem {
+                    id: wireless
+                    visible: coachman.wirelessAvailable
+                    width: parent.tileW
+                    height: Theme.itemSizeHuge
+                    onClicked: (coachman.busy || coachman.streaming)
+                               ? coachman.stop()
+                               : pageStack.push(Qt.resolvedUrl("CarPickerPage.qml"))
+                    Rectangle {
+                        anchors.fill: parent
+                        anchors.margins: Theme.paddingSmall
+                        radius: Theme.paddingMedium
+                        color: Theme.rgba(wireless.highlighted ? Theme.highlightBackgroundColor
+                                                               : Theme.secondaryHighlightColor, 0.18)
+                    }
+                    Column {
+                        anchors.centerIn: parent
+                        width: parent.width
+                        spacing: Theme.paddingSmall
+                        Label {
+                            width: parent.width; horizontalAlignment: Text.AlignHCenter
+                            text: qsTr("Wireless"); font.pixelSize: Theme.fontSizeLarge
+                            color: wireless.highlighted ? Theme.highlightColor : Theme.primaryColor
+                        }
+                        Label {
+                            width: parent.width; horizontalAlignment: Text.AlignHCenter
+                            font.pixelSize: Theme.fontSizeSmall; color: Theme.secondaryColor
+                            text: coachman.streaming ? qsTr("Connected")
+                                  : coachman.busy ? qsTr("Connecting…") : qsTr("Tap to connect")
+                        }
+                    }
+                }
+
+                BackgroundItem {
+                    id: usb
+                    width: parent.tileW
+                    height: Theme.itemSizeHuge
+                    onClicked: coachman.wiredState === "stopped"
+                               ? coachman.resumeWired()
+                               : (coachman.wiredEnabled = !coachman.wiredEnabled)
+                    Rectangle {
+                        anchors.fill: parent
+                        anchors.margins: Theme.paddingSmall
+                        radius: Theme.paddingMedium
+                        color: Theme.rgba(usb.highlighted ? Theme.highlightBackgroundColor
+                                          : coachman.wiredEnabled ? Theme.highlightColor
+                                                                  : Theme.secondaryHighlightColor,
+                                          usb.highlighted || coachman.wiredEnabled ? 0.18 : 0.18)
+                    }
+                    Column {
+                        anchors.centerIn: parent
+                        width: parent.width
+                        spacing: Theme.paddingSmall
+                        Label {
+                            width: parent.width; horizontalAlignment: Text.AlignHCenter
+                            text: qsTr("USB cable"); font.pixelSize: Theme.fontSizeLarge
+                            color: usb.highlighted ? Theme.highlightColor : Theme.primaryColor
+                        }
+                        Label {
+                            width: parent.width; horizontalAlignment: Text.AlignHCenter
+                            font.pixelSize: Theme.fontSizeSmall; color: Theme.secondaryColor
+                            text: coachman.wiredState === "stopped" ? qsTr("Tap to connect")
+                                  : coachman.wiredEnabled ? qsTr("On") : qsTr("Off")
+                        }
+                    }
+                }
             }
 
-            DetailItem {
-                label: qsTr("Head unit")
-                value: coachman.headUnit
-                visible: coachman.headUnit.length > 0
-            }
-            DetailItem {
-                label: qsTr("Last touch on car screen")
-                value: coachman.lastTouch
-                visible: coachman.lastTouch.length > 0
-            }
-
-            // Shown when the phone could not join the car's Wi-Fi by itself.
+            // Shown only when the phone could not join the car's Wi-Fi by itself.
             Column {
                 width: parent.width
                 visible: coachman.wifiSsid.length > 0 && !coachman.busy && !coachman.streaming
@@ -112,54 +145,19 @@ Page {
                 }
             }
 
-            Button {
+            // --- Quick actions ---
+            Row {
                 anchors.horizontalCenter: parent.horizontalCenter
-                visible: coachman.wirelessAvailable && !coachman.busy && !coachman.streaming
-                text: qsTr("Connect to car")
-                onClicked: pageStack.push(Qt.resolvedUrl("CarPickerPage.qml"))
-            }
-
-            Button {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: qsTr("Maps")
-                onClicked: pageStack.push(Qt.resolvedUrl("MapsPage.qml"))
-            }
-
-            Button {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: qsTr("Try the car screen here")
-                onClicked: pageStack.push(Qt.resolvedUrl("PreviewPage.qml"))
-            }
-
-            SectionHeader { text: qsTr("Log") }
-
-            Button {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: qsTr("Save log")
-                onClicked: {
-                    var name = coachman.saveLog()
-                    savedLabel.text = name.length ? qsTr("Saved in Documents as %1").arg(name) : qsTr("Could not save the log")
+                spacing: Theme.paddingMedium
+                Button {
+                    text: qsTr("Maps")
+                    onClicked: pageStack.push(Qt.resolvedUrl("MapsPage.qml"))
+                }
+                Button {
+                    text: qsTr("Preview")
+                    onClicked: pageStack.push(Qt.resolvedUrl("PreviewPage.qml"))
                 }
             }
-            Label {
-                id: savedLabel
-                x: Theme.horizontalPageMargin
-                width: list.width - 2 * Theme.horizontalPageMargin
-                visible: text.length > 0
-                wrapMode: Text.Wrap
-                horizontalAlignment: Text.AlignHCenter
-                font.pixelSize: Theme.fontSizeExtraSmall
-                color: Theme.secondaryHighlightColor
-            }
-        }
-
-        delegate: Label {
-            x: Theme.horizontalPageMargin
-            width: list.width - 2 * Theme.horizontalPageMargin
-            text: model.line
-            wrapMode: Text.Wrap
-            font.pixelSize: Theme.fontSizeExtraSmall
-            color: Theme.secondaryColor
         }
 
         VerticalScrollDecorator {}
