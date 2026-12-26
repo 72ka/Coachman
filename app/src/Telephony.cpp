@@ -127,14 +127,42 @@ void Telephony::clearCall()
 }
 
 namespace {
-// The last up to nine digits of a number, for matching regardless of spacing or country code.
-QString digitsTail(const QString &number)
+// All the digits of a number, dropping spaces, punctuation and any leading +.
+QString digitsOnly(const QString &number)
 {
     QString d;
     for (QChar c : number)
         if (c.isDigit())
             d.append(c);
-    return d.right(9);
+    return d;
+}
+
+// The last up to nine digits of a number, for matching regardless of spacing or country code.
+QString digitsTail(const QString &number)
+{
+    return digitsOnly(number).right(9);
+}
+
+// One letter to its phone-keypad digit (abc→2 … wxyz→9); 0 for anything that is not a-z.
+QChar t9Digit(QChar c)
+{
+    static const char *groups[8] = {"abc", "def", "ghi", "jkl", "mno", "pqrs", "tuv", "wxyz"};
+    for (int i = 0; i < 8; ++i)
+        if (QString::fromLatin1(groups[i]).contains(c))
+            return QChar('2' + i);
+    return QChar('0');
+}
+
+// A name as the digits one would press to T9-type it, with diacritics folded (á→a, č→c …)
+// so "Čížek" and "Cizek" match the same keys. Non-letters are skipped.
+QString nameToT9(const QString &name)
+{
+    const QString folded = name.normalized(QString::NormalizationForm_KD).toLower();
+    QString out;
+    for (QChar c : folded)
+        if (c.isLetter() && c.unicode() < 128)
+            out.append(t9Digit(c));
+    return out;
 }
 } // namespace
 
@@ -163,6 +191,31 @@ QVector<Telephony::Entry> Telephony::favorites() const
     for (const ContactRec &c : m_phonebook)
         if (c.favorite && c.primary && !c.number.isEmpty())
             out.append({c.name.isEmpty() ? c.number : c.name, c.number});
+    return out;
+}
+
+QVector<Telephony::Entry> Telephony::search(const QString &query) const
+{
+    QString q;
+    for (QChar c : query)
+        if (c.isDigit())
+            q.append(c);
+    QVector<Entry> out;
+    if (q.isEmpty())
+        return out;
+    for (const ContactRec &c : m_phonebook) {
+        if (c.number.isEmpty())
+            continue;
+        const bool numberHit = digitsOnly(c.number).contains(q);
+        // A name match lists the contact once, on its primary number; a number match lists
+        // the number that actually matched, even if it is not the primary one.
+        const bool nameHit = !numberHit && c.primary && !c.name.isEmpty() && nameToT9(c.name).contains(q);
+        if (numberHit || nameHit) {
+            out.append({c.name.isEmpty() ? c.number : c.name, c.number});
+            if (out.size() >= 50) // the screen shows only a few; typing more narrows it
+                break;
+        }
+    }
     return out;
 }
 

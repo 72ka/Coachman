@@ -819,6 +819,18 @@
         <translation>Oznacz kontakty jako ulubione, aby do nich tu dzwonić</translation>
     </message>
     <message>
+        <source>Search or dial a number</source>
+        <translation>Wyszukaj lub wybierz numer</translation>
+    </message>
+    <message>
+        <source>No contact found — tap Call to dial the number</source>
+        <translation>Nie znaleziono kontaktu — dotknij Zadzwoń, aby wybrać numer</translation>
+    </message>
+    <message>
+        <source>Call</source>
+        <translation>Zadzwoń</translation>
+    </message>
+    <message>
         <source>Unknown</source>
         <translation>Nieznany</translation>
     </message>

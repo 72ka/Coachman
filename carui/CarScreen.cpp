@@ -25,6 +25,7 @@ const QColor kBanner(0x06, 0x4a, 0x74, 245);
 const QColor kGreen(0x6f, 0xd0, 0x7c);
 const QColor kRed(0xff, 0x8a, 0x80);
 const QString kKeys = QStringLiteral("1234567890qwertyuiopasdfghjkl'zxcvbnm-&.");
+const QString kPad = QStringLiteral("123456789*0#"); // the dial pad, row by row
 
 QString clockText(qint64 ms)
 {
@@ -219,6 +220,15 @@ void CarScreen::setFavorites(const QVector<Contact> &favorites)
     }
 }
 
+void CarScreen::setContactMatches(const QVector<Contact> &matches)
+{
+    m_matches = matches;
+    if (m_page == Page::Phone) {
+        layout();
+        emit changed();
+    }
+}
+
 void CarScreen::setPage(Page page)
 {
     if (page == m_page)
@@ -373,11 +383,24 @@ void CarScreen::layout()
                                       : QRectF(menu.left(), menu.top() + i * menu.height() / kNav, menu.width(), menu.height() / kNav),
                        true});
 
-    if (m_page == Page::Phone) { // the Phone page's own list, not a map page
+    if (m_page == Page::Phone) { // the Phone page's own list and dial pad, not a map page
         m_hits.append({Back, QRectF(a.left() + u(10), a.top() + u(8), u(72), u(64)), true});
-        const int count = qMin(rows(), m_favorites.size());
+        // The dial pad occupies the right; the contact list the left, below the number field.
+        const qreal padW = u(300);
+        const qreal padX = a.right() - u(16) - padW;
+        const qreal padTop = a.top() + u(12), padH = a.bottom() - u(16) - padTop;
+        const qreal kw = padW / 3, kh = padH / 5;
+        for (int i = 0; i < kPad.size(); ++i)
+            m_hits.append({Button(Pad0 + i),
+                           QRectF(padX + (i % 3) * kw, padTop + (i / 3) * kh, kw, kh).adjusted(u(4), u(4), -u(4), -u(4)), true});
+        const QRectF bottom(padX, padTop + 4 * kh, padW, kh);
+        m_hits.append({PadErase, QRectF(bottom.left(), bottom.top(), kw, kh).adjusted(u(4), u(4), -u(4), -u(4)), !m_dial.isEmpty()});
+        m_hits.append({PadCall, QRectF(bottom.left() + kw, bottom.top(), 2 * kw, kh).adjusted(u(4), u(4), -u(4), -u(4)), !m_dial.isEmpty()});
+        // The list: favourites when nothing is typed, otherwise the search matches.
+        const qreal listLeft = a.left() + u(16), listW = padX - u(16) - listLeft;
+        const int count = qMin(rows(), phoneList().size());
         for (int i = 0; i < count; ++i)
-            m_hits.append({Button(Fav0 + i), QRectF(a.left() + u(16), a.top() + u(84 + i * 78), a.width() - u(32), u(70)), true});
+            m_hits.append({Button(Fav0 + i), QRectF(listLeft, a.top() + u(84 + i * 78), listW, u(70)), true});
         return;
     }
 
@@ -605,7 +628,12 @@ void CarScreen::activate(Button b)
     switch (b) {
     case NavHome: setPage(Page::Home); break;
     case NavMaps: setPage(Page::Maps); break;
-    case NavPhone: setPage(Page::Phone); emit phoneOpened(); break;
+    case NavPhone:
+        m_dial.clear();
+        m_matches.clear();
+        setPage(Page::Phone);
+        emit phoneOpened();
+        break;
     case OpenMap: setPage(Page::Maps); break;
     case WhereTo: setPage(Page::Places); break;
     case Speak: speakPressed(); break;
@@ -693,12 +721,27 @@ void CarScreen::activate(Button b)
     case Reject: emit rejectCall(); break;
     case HangUp: emit hangUpCall(); break;
     case MuteMic: emit toggleCallMute(); break;
+    case PadErase:
+        m_dial.chop(1);
+        emit dialQueryChanged(m_dial);
+        layout();
+        emit changed();
+        break;
+    case PadCall:
+        if (!m_dial.isEmpty())
+            emit dialNumber(m_dial); // dial exactly what was typed (short codes must stay intact)
+        break;
     case None: break;
     default:
-        if (b >= Fav0) {
+        if (b >= Pad0) {
+            m_dial += kPad.mid(b - Pad0, 1);
+            emit dialQueryChanged(m_dial);
+            layout();
+            emit changed();
+        } else if (b >= Fav0) {
             const int i = b - Fav0;
-            if (i < m_favorites.size())
-                emit dialNumber(m_favorites[i].number);
+            if (i < phoneList().size())
+                emit dialNumber(phoneList()[i].number);
         } else if (b >= Key0) {
             m_typed += kKeys.mid(b - Key0, 1);
             layout();
@@ -814,18 +857,51 @@ void CarScreen::paintCall(QPainter &p)
 
 void CarScreen::paintPhone(QPainter &p)
 {
-    paintHeader(p, tr("Phone"));
+    paintHeader(p, QString());
     const QRectF m = pageArea();
-    if (m_favorites.isEmpty()) {
-        paintText(p, m.adjusted(0, u(170), 0, 0), tr("Mark contacts as favourites to call them here"),
-                  24, kDim, false, Qt::AlignHCenter | Qt::AlignTop);
-        return;
+    const qreal padX = m.right() - u(16) - u(300);
+
+    // The number / search field, right of the Back arrow.
+    const qreal fieldLeft = m.left() + u(92);
+    const QRectF field(fieldLeft, m.top() + u(12), padX - u(16) - fieldLeft, u(60));
+    box(p, field, kPanel, field.height() / 2);
+    if (m_dial.isEmpty())
+        paintText(p, field.adjusted(u(24), 0, -u(16), 0), tr("Search or dial a number"), 24, kFaint, true);
+    else
+        paintText(p, field.adjusted(u(24), 0, -u(16), 0), m_dial + QLatin1Char('|'), 28, kText, true);
+
+    // The list below the field: favourites, or the search matches while typing.
+    const QVector<Contact> &list = phoneList();
+    if (list.isEmpty()) {
+        const QString hint = m_dial.isEmpty() ? tr("Mark contacts as favourites to call them here")
+                                              : tr("No contact found — tap Call to dial the number");
+        paintText(p, QRectF(field.left(), field.bottom() + u(44), field.width(), u(80)), hint, 23, kDim, true,
+                  Qt::AlignHCenter | Qt::AlignTop);
+    } else {
+        const int count = qMin(rows(), list.size());
+        for (int i = 0; i < count; ++i)
+            paintRow(p, buttonRect(Button(Fav0 + i)), pressing(Button(Fav0 + i)), m_accent, list[i].name, list[i].number,
+                     QString());
     }
-    const int count = qMin(rows(), m_favorites.size());
-    for (int i = 0; i < count; ++i) {
-        const Contact &c = m_favorites[i];
-        paintRow(p, buttonRect(Button(Fav0 + i)), pressing(Button(Fav0 + i)), m_accent, c.name, c.number, QString());
+
+    // The dial pad.
+    for (int i = 0; i < kPad.size(); ++i) {
+        const Button b = Button(Pad0 + i);
+        box(p, buttonRect(b), pressing(b) ? kPressed : kPanel, u(14));
+        paintText(p, buttonRect(b), kPad.mid(i, 1), 34, kText, true, Qt::AlignCenter);
     }
+    // Backspace: a left chevron, drawn so it needs no particular font.
+    const QRectF erase = buttonRect(PadErase);
+    box(p, erase, pressing(PadErase) ? kPressed : kPanel, u(14));
+    p.setPen(QPen(m_dial.isEmpty() ? kFaint : kText, u(5), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    const QPointF ec = erase.center();
+    p.drawLine(ec + QPointF(u(9), -u(11)), ec + QPointF(-u(9), 0));
+    p.drawLine(ec + QPointF(-u(9), 0), ec + QPointF(u(9), u(11)));
+    // Call.
+    const QRectF call = buttonRect(PadCall);
+    const bool canCall = !m_dial.isEmpty();
+    box(p, call, pressing(PadCall) ? kGreen.darker(120) : (canCall ? kGreen : kPanel), u(14));
+    paintText(p, call, tr("Call"), 26, canCall ? kInk : kFaint, true, Qt::AlignCenter);
 }
 
 void CarScreen::paint(QImage *image)

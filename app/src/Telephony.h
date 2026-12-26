@@ -43,6 +43,9 @@ public:
     void setContacts(const QVector<ContactRec> &contacts);
     // Favourite contacts that have a phone number.
     QVector<Entry> favorites() const;
+    // Contacts matching a dial-pad query: by the digits of their number, or by their name
+    // through the phone keypad's letters (T9). query holds the keys typed on the pad.
+    QVector<Entry> search(const QString &query) const;
 
     State state() const { return m_state; }
     QString name() const { return m_name; }     // caller/callee name, empty if the network gave none

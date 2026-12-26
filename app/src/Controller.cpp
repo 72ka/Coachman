@@ -225,6 +225,13 @@ Controller::Controller(QObject *parent)
             favs.append({e.name, e.number});
         m_screen->setFavorites(favs);
     });
+    // The dial pad: find contacts matching what is typed and show them on the Phone page.
+    connect(m_screen, &CarScreen::dialQueryChanged, this, [this](const QString &q) {
+        QVector<CarScreen::Contact> matches;
+        for (const Telephony::Entry &e : m_telephony->search(q))
+            matches.append({e.name, e.number});
+        m_screen->setContactMatches(matches);
+    });
     // Load the phonebook once at startup too, so an incoming call can show the caller's name.
     QTimer::singleShot(3000, this, [this] { m_usb->fetchContacts(); });
     m_speechTimer->setInterval(20);

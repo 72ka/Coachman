@@ -50,14 +50,15 @@ public:
         None, NavHome, NavMaps, NavMusic, NavPhone, OpenMusic, Previous, PlayPause, Next,
         ZoomIn, ZoomOut, Recenter, Overview, Mute, WhereTo, EndRoute, OpenMap, Back,
         SearchField, Erase, Space, DoSearch, MoreUp, MoreDown, StartRoute, SwitchPlan,
-        Speak, Answer, Reject, HangUp, MuteMic,
+        Speak, Answer, Reject, HangUp, MuteMic, PadErase, PadCall,
         // Each of these counts on from the first.
         Category0,
         Place0 = Category0 + 10,
         Result0 = Place0 + 10,
         Option0 = Result0 + 10,
         Key0 = Option0 + 10,
-        Fav0 = Key0 + 40
+        Fav0 = Key0 + 40,  // the Phone list rows (favourites, or search matches)
+        Pad0 = Fav0 + 10   // the twelve dial-pad keys: 1-9 * 0 #
     };
 
     explicit CarScreen(QObject *parent = nullptr);
@@ -83,7 +84,8 @@ public:
         QString name;
         QString number;
     };
-    void setFavorites(const QVector<Contact> &favorites); // for the Phone page
+    void setFavorites(const QVector<Contact> &favorites);     // the Phone list when nothing is typed
+    void setContactMatches(const QVector<Contact> &matches);  // the Phone list while searching/dialling
 
     // The search by voice: what it is doing, its outcome, and how loud the speaker is (0…1).
     void setVoice(Voice voice);
@@ -114,6 +116,7 @@ signals:
     void hangUpCall();
     void toggleCallMute();
     void phoneOpened();              // the Phone page was opened: refresh the favourites
+    void dialQueryChanged(const QString &query); // the dial-pad input changed: find matching contacts
     void dialNumber(const QString &number);
 
 private:
@@ -146,6 +149,7 @@ private:
     void paintVoice(QPainter &p);
     void paintCall(QPainter &p);
     void paintPhone(QPainter &p);
+    const QVector<Contact> &phoneList() const { return m_dial.isEmpty() ? m_favorites : m_matches; }
     void paintMicrophone(QPainter &p, const QPointF &c, qreal size, const QColor &color);
     void paintSpeak(QPainter &p, const QColor &fill);
     void paintLoupe(QPainter &p, const QPointF &c, const QColor &color);
@@ -209,4 +213,6 @@ private:
     bool m_callMuted = false;
     int m_callSeconds = 0;
     QVector<Contact> m_favorites;
+    QVector<Contact> m_matches; // contacts matching the dial-pad input
+    QString m_dial;             // the number/query typed on the Phone page's dial pad
 };

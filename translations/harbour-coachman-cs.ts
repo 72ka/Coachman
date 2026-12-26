@@ -819,6 +819,18 @@
         <translation>Označ kontakty jako oblíbené a tady jim zavoláš</translation>
     </message>
     <message>
+        <source>Search or dial a number</source>
+        <translation>Vyhledej nebo vytoč číslo</translation>
+    </message>
+    <message>
+        <source>No contact found — tap Call to dial the number</source>
+        <translation>Kontakt nenalezen — klepni na Volat a vytoč číslo</translation>
+    </message>
+    <message>
+        <source>Call</source>
+        <translation>Volat</translation>
+    </message>
+    <message>
         <source>Unknown</source>
         <translation>Neznámé</translation>
     </message>

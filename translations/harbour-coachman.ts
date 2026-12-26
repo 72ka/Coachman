@@ -819,6 +819,18 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Search or dial a number</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No contact found — tap Call to dial the number</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Call</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Unknown</source>
         <translation type="unfinished"></translation>
     </message>
