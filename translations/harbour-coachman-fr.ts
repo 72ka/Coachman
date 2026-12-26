@@ -890,6 +890,30 @@
         <translation>Arrivée à l'arrêt</translation>
     </message>
     <message>
+        <source>At the roundabout, take the first exit</source>
+        <translation>Au rond-point, prenez la première sortie</translation>
+    </message>
+    <message>
+        <source>At the roundabout, take the second exit</source>
+        <translation>Au rond-point, prenez la deuxième sortie</translation>
+    </message>
+    <message>
+        <source>At the roundabout, take the third exit</source>
+        <translation>Au rond-point, prenez la troisième sortie</translation>
+    </message>
+    <message>
+        <source>At the roundabout, take the fourth exit</source>
+        <translation>Au rond-point, prenez la quatrième sortie</translation>
+    </message>
+    <message>
+        <source>At the roundabout, take the fifth exit</source>
+        <translation>Au rond-point, prenez la cinquième sortie</translation>
+    </message>
+    <message>
+        <source>At the roundabout, take the sixth exit</source>
+        <translation>Au rond-point, prenez la sixième sortie</translation>
+    </message>
+    <message>
         <source>At the roundabout, take exit %1</source>
         <translation>Au rond-point, prenez la sortie %1</translation>
     </message>

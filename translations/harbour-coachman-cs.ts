@@ -890,6 +890,30 @@
         <translation>Jste u zastávky</translation>
     </message>
     <message>
+        <source>At the roundabout, take the first exit</source>
+        <translation>Na kruhovém objezdu jeďte na prvním výjezdu</translation>
+    </message>
+    <message>
+        <source>At the roundabout, take the second exit</source>
+        <translation>Na kruhovém objezdu jeďte na druhém výjezdu</translation>
+    </message>
+    <message>
+        <source>At the roundabout, take the third exit</source>
+        <translation>Na kruhovém objezdu jeďte na třetím výjezdu</translation>
+    </message>
+    <message>
+        <source>At the roundabout, take the fourth exit</source>
+        <translation>Na kruhovém objezdu jeďte na čtvrtém výjezdu</translation>
+    </message>
+    <message>
+        <source>At the roundabout, take the fifth exit</source>
+        <translation>Na kruhovém objezdu jeďte na pátém výjezdu</translation>
+    </message>
+    <message>
+        <source>At the roundabout, take the sixth exit</source>
+        <translation>Na kruhovém objezdu jeďte na šestém výjezdu</translation>
+    </message>
+    <message>
         <source>At the roundabout, take exit %1</source>
         <translation>Na kruhovém objezdu %1. výjezd</translation>
     </message>

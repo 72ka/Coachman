@@ -890,6 +890,30 @@
         <translation>Zwischenstopp erreicht</translation>
     </message>
     <message>
+        <source>At the roundabout, take the first exit</source>
+        <translation>Im Kreisverkehr die erste Ausfahrt nehmen</translation>
+    </message>
+    <message>
+        <source>At the roundabout, take the second exit</source>
+        <translation>Im Kreisverkehr die zweite Ausfahrt nehmen</translation>
+    </message>
+    <message>
+        <source>At the roundabout, take the third exit</source>
+        <translation>Im Kreisverkehr die dritte Ausfahrt nehmen</translation>
+    </message>
+    <message>
+        <source>At the roundabout, take the fourth exit</source>
+        <translation>Im Kreisverkehr die vierte Ausfahrt nehmen</translation>
+    </message>
+    <message>
+        <source>At the roundabout, take the fifth exit</source>
+        <translation>Im Kreisverkehr die fünfte Ausfahrt nehmen</translation>
+    </message>
+    <message>
+        <source>At the roundabout, take the sixth exit</source>
+        <translation>Im Kreisverkehr die sechste Ausfahrt nehmen</translation>
+    </message>
+    <message>
         <source>At the roundabout, take exit %1</source>
         <translation>Im Kreisverkehr die %1. Ausfahrt nehmen</translation>
     </message>

@@ -890,6 +890,30 @@
         <translation>Dotarłeś do przystanku</translation>
     </message>
     <message>
+        <source>At the roundabout, take the first exit</source>
+        <translation>Na rondzie wybierz pierwszy zjazd</translation>
+    </message>
+    <message>
+        <source>At the roundabout, take the second exit</source>
+        <translation>Na rondzie wybierz drugi zjazd</translation>
+    </message>
+    <message>
+        <source>At the roundabout, take the third exit</source>
+        <translation>Na rondzie wybierz trzeci zjazd</translation>
+    </message>
+    <message>
+        <source>At the roundabout, take the fourth exit</source>
+        <translation>Na rondzie wybierz czwarty zjazd</translation>
+    </message>
+    <message>
+        <source>At the roundabout, take the fifth exit</source>
+        <translation>Na rondzie wybierz piąty zjazd</translation>
+    </message>
+    <message>
+        <source>At the roundabout, take the sixth exit</source>
+        <translation>Na rondzie wybierz szósty zjazd</translation>
+    </message>
+    <message>
         <source>At the roundabout, take exit %1</source>
         <translation>Na rondzie %1. zjazd</translation>
     </message>

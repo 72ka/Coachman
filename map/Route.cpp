@@ -94,7 +94,18 @@ QString maneuverText(const RouteStep &s)
     case Turn::KeepLeft: text = tr("Keep left"); break;
     case Turn::KeepRight: text = tr("Keep right"); break;
     case Turn::Roundabout:
-        text = s.exit > 0 ? tr("At the roundabout, take exit %1").arg(s.exit) : tr("Enter the roundabout");
+        // Spell the exit as a word so it is spoken with correct grammar in each language
+        // (a bare number like "1." is read wrong — e.g. Czech "jedním" instead of "prvním").
+        switch (s.exit) {
+        case 0: text = tr("Enter the roundabout"); break;
+        case 1: text = tr("At the roundabout, take the first exit"); break;
+        case 2: text = tr("At the roundabout, take the second exit"); break;
+        case 3: text = tr("At the roundabout, take the third exit"); break;
+        case 4: text = tr("At the roundabout, take the fourth exit"); break;
+        case 5: text = tr("At the roundabout, take the fifth exit"); break;
+        case 6: text = tr("At the roundabout, take the sixth exit"); break;
+        default: text = tr("At the roundabout, take exit %1").arg(s.exit); break; // rare
+        }
         break;
     case Turn::Arrive: return s.stop ? tr("Arrive at your stop") : tr("Arrive at your destination");
     }

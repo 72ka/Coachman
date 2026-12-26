@@ -890,6 +890,30 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>At the roundabout, take the first exit</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>At the roundabout, take the second exit</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>At the roundabout, take the third exit</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>At the roundabout, take the fourth exit</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>At the roundabout, take the fifth exit</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>At the roundabout, take the sixth exit</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>At the roundabout, take exit %1</source>
         <translation type="unfinished"></translation>
     </message>
