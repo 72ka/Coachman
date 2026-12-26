@@ -13,6 +13,7 @@
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
+#include <QMap>
 #include <QPair>
 #include <QTimer>
 #include <QVector>
@@ -138,7 +139,7 @@ QVector<Telephony::Entry> Telephony::favorites()
 {
     QVector<Entry> out;
     if (!m_contacts)
-        m_contacts = new QContactManager(QStringLiteral("org.nemomobile.contacts"), this);
+        m_contacts = new QContactManager(QStringLiteral("org.nemomobile.contacts"), 0, QMap<QString, QString>(), this);
     QContactDetailFilter fav;
     fav.setDetailType(QContactFavorite::Type, QContactFavorite::FieldFavorite);
     fav.setValue(true);
@@ -175,7 +176,7 @@ QString Telephony::contactName(const QString &number)
     if (number.isEmpty())
         return QString();
     if (!m_contacts)
-        m_contacts = new QContactManager(QStringLiteral("org.nemomobile.contacts"), this);
+        m_contacts = new QContactManager(QStringLiteral("org.nemomobile.contacts"), 0, QMap<QString, QString>(), this);
     QContactDetailFilter f;
     f.setDetailType(QContactPhoneNumber::Type, QContactPhoneNumber::FieldNumber);
     f.setValue(number);
