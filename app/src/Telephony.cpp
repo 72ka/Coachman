@@ -6,7 +6,9 @@
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
+#include <QPair>
 #include <QTimer>
+#include <QVector>
 
 namespace {
 const QString kService = QStringLiteral("org.ofono");
