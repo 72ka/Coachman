@@ -41,6 +41,9 @@
 #include <QUuid>
 #include <QTimer>
 
+#include <cmath>
+#include <cstdint>
+
 using coachman::Bytes;
 using coachman::PhoneSession;
 
@@ -172,6 +175,7 @@ Controller::Controller(QObject *parent)
     m_screen->setMapOnHome(mapOnHome());
     connect(m_navigator, &Navigator::logLine, this, &Controller::log);
     connect(m_navigator, &Navigator::speak, this, &Controller::speak);
+    connect(m_navigator, &Navigator::cameraAlert, this, &Controller::chime);
     connect(m_screen, &CarScreen::voiceStart, this, &Controller::startVoice);
     connect(m_screen, &CarScreen::voiceFinish, m_voice, &VoiceSearch::finishNow);
     connect(m_screen, &CarScreen::voiceCancel, m_voice, &VoiceSearch::cancel);
@@ -1036,6 +1040,38 @@ void Controller::startSound()
 }
 
 // The car takes speech, for directions.
+void Controller::chime()
+{
+    if ((!m_speech && !m_preview) || m_voiceListens)
+        return;
+    // A soft two-note blip, 16 kHz mono, with short fades so it does not click. Goes down
+    // the car's speech channel, so it ducks the music exactly like a spoken direction.
+    constexpr uint32_t rate = 16000;
+    const double freqs[2] = {1318.5, 1568.0}; // E6, G6
+    Bytes pcm;
+    for (int note = 0; note < 2; ++note) {
+        const int samples = int(rate) * 110 / 1000; // 110 ms each
+        const int fade = int(rate) * 12 / 1000;
+        for (int i = 0; i < samples; ++i) {
+            double env = 1.0;
+            if (i < fade)
+                env = double(i) / fade;
+            else if (i > samples - fade)
+                env = double(samples - i) / fade;
+            const double v = 0.28 * env * std::sin(2.0 * M_PI * freqs[note] * i / rate);
+            const auto s = int16_t(qBound(-1.0, v, 1.0) * 32767);
+            pcm.push_back(uint8_t(s & 0xff));
+            pcm.push_back(uint8_t((s >> 8) & 0xff));
+        }
+    }
+    if (m_speech) {
+        m_speech->say(pcm, rate, m_clock.nsecsElapsed() / 1000);
+        m_speechTimer->start();
+    } else if (m_preview) {
+        m_speaker->play(pcm, rate);
+    }
+}
+
 void Controller::startSpeech(const coachman::AudioConfig &config)
 {
     constexpr auto kSpeech = PhoneSession::Sound::Speech;

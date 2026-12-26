@@ -86,7 +86,7 @@ if(Qt5_FOUND)
     add_library(coachman-map STATIC map/Route.cpp map/VectorTile.cpp map/GroundPainter.cpp
                 map/TileStore.cpp map/TileStore.h map/MapView.cpp map/MapView.h map/Navigator.cpp map/Navigator.h
                 map/Guidance.cpp map/Guidance.h map/VoiceQuery.cpp map/GoogleTraffic.cpp map/GoogleTraffic.h
-                map/Task.h)
+                map/Cameras.cpp map/Cameras.h map/Task.h)
     target_include_directories(coachman-map PUBLIC map)
     target_link_libraries(coachman-map PUBLIC coachman-core Qt5::Core Qt5::Gui Qt5::Network)
     set_target_properties(coachman-map PROPERTIES AUTOMOC ON POSITION_INDEPENDENT_CODE ON)

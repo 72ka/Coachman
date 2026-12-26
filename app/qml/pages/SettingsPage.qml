@@ -256,6 +256,13 @@ Page {
                 automaticCheck: false
                 onClicked: navigator.traffic = !navigator.traffic
             }
+            TextSwitch {
+                text: qsTr("Speed-camera warnings")
+                description: qsTr("A discreet badge and a soft chime when approaching a camera, from OpenStreetMap data. Coverage varies and may be incomplete. Warning about cameras while driving is illegal in some countries — check your local law; you are responsible for using this.")
+                checked: navigator.cameras
+                automaticCheck: false
+                onClicked: navigator.cameras = !navigator.cameras
+            }
 
             SectionHeader { text: qsTr("Last head unit") }
             DetailItem {

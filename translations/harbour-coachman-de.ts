@@ -307,6 +307,14 @@
         <translation>Plant die Route nach Möglichkeit um Mautstraßen herum; findet sich keine mautfreie Route, wird normal geroutet.</translation>
     </message>
     <message>
+        <source>Speed-camera warnings</source>
+        <translation>Radarwarnungen</translation>
+    </message>
+    <message>
+        <source>A discreet badge and a soft chime when approaching a camera, from OpenStreetMap data. Coverage varies and may be incomplete. Warning about cameras while driving is illegal in some countries — check your local law; you are responsible for using this.</source>
+        <translation>Ein dezentes Symbol und ein leiser Ton bei Annäherung an einen Blitzer, aus OpenStreetMap-Daten. Die Abdeckung schwankt und kann unvollständig sein. Das Warnen vor Blitzern während der Fahrt ist in manchen Ländern verboten — prüfe die örtlichen Gesetze; die Nutzung erfolgt auf eigene Verantwortung.</translation>
+    </message>
+    <message>
         <source>Live traffic (experimental)</source>
         <translation>Live-Verkehr (experimentell)</translation>
     </message>

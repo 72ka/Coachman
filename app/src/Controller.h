@@ -204,6 +204,7 @@ private:
     void startSound();
     void startSpeech(const coachman::AudioConfig &config);
     void speak(const QString &text);
+    void chime(); // a short discreet tone to the car speech channel (speed-camera warning)
     void startVoice();
     void dropVoice(); // the screen it was for is gone
     void soundAfterVoice(); // the driver is done speaking

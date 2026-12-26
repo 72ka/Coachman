@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "Navigator.h"
 
+#include "Cameras.h"
 #include "GoogleTraffic.h"
 
 #include <QDateTime>
@@ -79,6 +80,16 @@ LatLon placeAt(const QVariantMap &place)
 // Delay from the congested stretches Google marks along the whole route, so jams hours
 // ahead count too (the summary figure leans on conditions near the start). Each jam's
 // free-flow time is stretched by how slow it is: light ~1.3x, medium ~2x, heavy ~3.3x.
+// Initial bearing from a to b, in degrees (0 = north, clockwise).
+double bearingDeg(const LatLon &a, const LatLon &b)
+{
+    const double lat1 = radians(a.lat), lat2 = radians(b.lat), dLon = radians(b.lon - a.lon);
+    const double y = std::sin(dLon) * std::cos(lat2);
+    const double x = std::cos(lat1) * std::sin(lat2) - std::sin(lat1) * std::cos(lat2) * std::cos(dLon);
+    const double deg = std::atan2(y, x) * 180.0 / M_PI;
+    return deg < 0 ? deg + 360 : deg;
+}
+
 double jamDelaySeconds(const QVector<GoogleTraffic::Jam> &jams, double metres, double seconds)
 {
     if (metres <= 0 || seconds <= 0)
@@ -128,6 +139,10 @@ Navigator::Navigator(const QString &tileDir, QNetworkAccessManager *net, QSettin
     connect(m_traffic, &GoogleTraffic::logLine, this, &Navigator::logLine);
     if (traffic())
         m_traffic->refreshCalibration();
+
+    m_cameras = new Cameras(net, this);
+    connect(m_cameras, &Cameras::logLine, this, &Navigator::logLine);
+    connect(m_cameras, &Cameras::changed, this, &Navigator::changed); // repaint when the set loads
 }
 
 QString Navigator::distanceText(double metres, bool miles)
@@ -151,6 +166,9 @@ NavState Navigator::state() const
     if (m_map.hasFix() && m_speed >= 0)
         s.speed = QString::number(qRound(m_speed * (miles ? 2.23694 : 3.6)));
     s.speedUnit = miles ? tr("mph") : tr("km/h");
+    s.cameraDistance = m_camDist; // shown with or without an active route
+    s.cameraType = m_camType;
+    s.cameraLimit = m_camLimit > 0 ? qRound(m_camLimit * (miles ? 0.621371 : 1.0)) : 0;
     s.message = m_message;
     if (!m_follower.active())
         return s;
@@ -248,7 +266,49 @@ void Navigator::applyFix(const LatLon &pos, double accuracy, double course, doub
         emit logLine(QStringLiteral("Map: left the route"));
         requestRoute();
     }
+    updateCameras();
     emit changed();
+}
+
+void Navigator::updateCameras()
+{
+    if (!cameras() || !m_cameras || !m_map.hasFix()) {
+        m_camDist = m_camType = m_camLimit = 0;
+        m_camWarnKey.clear();
+        return;
+    }
+    m_cameras->ensureAround(m_pos);
+
+    constexpr double kWarnMetres = 500;
+    constexpr double kMinSpeed = 4.0; // m/s (~14 km/h): don't warn while crawling or parked
+    int bestDist = 0, bestType = 0, bestLimit = 0;
+    QString bestKey;
+    if (m_speed >= kMinSpeed) {
+        double nearest = kWarnMetres + 1;
+        for (const Cameras::Cam &c : m_cameras->all()) {
+            const double d = distanceMetres(m_pos, c.pos);
+            if (d > kWarnMetres || d >= nearest)
+                continue;
+            if (m_course >= 0) { // only cameras ahead, within a forward cone
+                double diff = std::fabs(bearingDeg(m_pos, c.pos) - m_course);
+                if (diff > 180)
+                    diff = 360 - diff;
+                if (diff > 75)
+                    continue;
+            }
+            nearest = d;
+            bestDist = qRound(d);
+            bestType = c.type;
+            bestLimit = c.limitKmh;
+            bestKey = QStringLiteral("%1,%2").arg(c.pos.lat, 0, 'f', 5).arg(c.pos.lon, 0, 'f', 5);
+        }
+    }
+    m_camDist = bestDist;
+    m_camType = bestType;
+    m_camLimit = bestLimit;
+    if (!bestKey.isEmpty() && bestKey != m_camWarnKey)
+        emit cameraAlert(); // one chime as it comes into range
+    m_camWarnKey = bestKey;
 }
 
 void Navigator::setDemo(bool on)
@@ -739,6 +799,25 @@ void Navigator::setTraffic(bool on)
     } else if (navigating()) {
         askTraffic(); // apply it to the trip we are on
     }
+}
+
+bool Navigator::cameras() const
+{
+    return m_settings->value(QStringLiteral("map/cameras"), false).toBool();
+}
+void Navigator::setCameras(bool on)
+{
+    if (on == cameras())
+        return;
+    m_settings->setValue(QStringLiteral("map/cameras"), on);
+    if (!on && m_cameras) {
+        m_cameras->clear();
+        m_camDist = m_camType = m_camLimit = 0;
+        m_camWarnKey.clear();
+    } else if (on && m_map.hasFix()) {
+        m_cameras->ensureAround(m_pos); // start loading right away
+    }
+    emit changed();
 }
 bool Navigator::sayStreets() const
 {

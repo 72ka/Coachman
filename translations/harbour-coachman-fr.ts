@@ -307,6 +307,14 @@
         <translation>Planifie l'itinéraire en évitant les péages si possible ; si aucun itinéraire sans péage n'est trouvé, il guide normalement.</translation>
     </message>
     <message>
+        <source>Speed-camera warnings</source>
+        <translation>Alertes radars</translation>
+    </message>
+    <message>
+        <source>A discreet badge and a soft chime when approaching a camera, from OpenStreetMap data. Coverage varies and may be incomplete. Warning about cameras while driving is illegal in some countries — check your local law; you are responsible for using this.</source>
+        <translation>Un badge discret et un léger signal à l'approche d'un radar, à partir des données OpenStreetMap. La couverture varie et peut être incomplète. Avertir de la présence de radars en conduisant est illégal dans certains pays — vérifiez votre législation locale ; vous êtes responsable de son utilisation.</translation>
+    </message>
+    <message>
         <source>Live traffic (experimental)</source>
         <translation>Trafic en direct (expérimental)</translation>
     </message>

@@ -307,6 +307,14 @@
         <translation>Planuje trasę z pominięciem dróg płatnych, jeśli to możliwe; gdy nie ma trasy bez opłat, prowadzi normalnie.</translation>
     </message>
     <message>
+        <source>Speed-camera warnings</source>
+        <translation>Ostrzeżenia o fotoradarach</translation>
+    </message>
+    <message>
+        <source>A discreet badge and a soft chime when approaching a camera, from OpenStreetMap data. Coverage varies and may be incomplete. Warning about cameras while driving is illegal in some countries — check your local law; you are responsible for using this.</source>
+        <translation>Dyskretna ikona i cichy sygnał przy zbliżaniu się do fotoradaru, z danych OpenStreetMap. Pokrycie bywa różne i może być niepełne. Ostrzeganie o fotoradarach podczas jazdy jest w niektórych krajach nielegalne — sprawdź lokalne przepisy; korzystasz na własną odpowiedzialność.</translation>
+    </message>
+    <message>
         <source>Live traffic (experimental)</source>
         <translation>Ruch na żywo (eksperymentalne)</translation>
     </message>

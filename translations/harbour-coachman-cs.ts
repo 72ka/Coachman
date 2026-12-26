@@ -307,6 +307,14 @@
         <translation>Naplánuje trasu mimo placené úseky, pokud to jde; když se trasa bez mýta nenajde, jede normálně.</translation>
     </message>
     <message>
+        <source>Speed-camera warnings</source>
+        <translation>Varování na radary</translation>
+    </message>
+    <message>
+        <source>A discreet badge and a soft chime when approaching a camera, from OpenStreetMap data. Coverage varies and may be incomplete. Warning about cameras while driving is illegal in some countries — check your local law; you are responsible for using this.</source>
+        <translation>Decentní odznak a jemné cinknutí při přiblížení k radaru, z dat OpenStreetMap. Pokrytí je různé a může být neúplné. Varování na radary za jízdy je v některých zemích nezákonné — ověř si místní právo; používáš to na vlastní zodpovědnost.</translation>
+    </message>
+    <message>
         <source>Live traffic (experimental)</source>
         <translation>Živá doprava (experimentální)</translation>
     </message>

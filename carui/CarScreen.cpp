@@ -1086,6 +1086,25 @@ void CarScreen::paintSpeed(QPainter &p, const QPointF &corner, const NavState &n
     paintText(p, QRectF(pill.left(), pill.top() + u(6), pill.width(), u(38)), nav.speed, 32, nav.speeding ? kRed : kText, true,
               Qt::AlignCenter);
     paintText(p, QRectF(pill.left(), pill.top() + u(42), pill.width(), u(22)), nav.speedUnit, 16, kDim, false, Qt::AlignCenter);
+    if (nav.cameraType > 0) { // discreet speed-camera badge above the speed pill
+        const double bw = u(156);
+        const QRectF cam(corner.x() - bw, pill.top() - u(54), bw, u(44));
+        box(p, cam, kCard, u(14));
+        const QColor accent = nav.cameraType == 2 ? kRed : m_accent; // red-light in red
+        const QRectF body(cam.left() + u(16), cam.center().y() - u(11), u(30), u(22));
+        p.setPen(Qt::NoPen);
+        p.setBrush(accent);
+        p.drawRoundedRect(body, u(4), u(4));
+        p.setBrush(kInk);
+        p.drawEllipse(body.center(), u(6), u(6)); // lens
+        p.setBrush(accent);
+        p.drawEllipse(QPointF(body.right() + u(4), body.top() + u(2)), u(2.5), u(2.5)); // flash
+        QString txt = QString::number(nav.cameraDistance) + QStringLiteral(" m");
+        if (nav.cameraLimit > 0)
+            txt += QStringLiteral("  ") + QString::number(nav.cameraLimit);
+        paintText(p, QRectF(body.right() + u(14), cam.top(), cam.right() - body.right() - u(20), cam.height()),
+                  txt, 22, kText, true, Qt::AlignLeft | Qt::AlignVCenter);
+    }
     if (!nav.limit)
         return;
     const bool american = nav.speedUnit == tr("mph");

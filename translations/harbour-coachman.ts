@@ -307,6 +307,14 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Speed-camera warnings</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>A discreet badge and a soft chime when approaching a camera, from OpenStreetMap data. Coverage varies and may be incomplete. Warning about cameras while driving is illegal in some countries — check your local law; you are responsible for using this.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Live traffic (experimental)</source>
         <translation type="unfinished"></translation>
     </message>
