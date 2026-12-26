@@ -19,6 +19,7 @@ add_executable(harbour-coachman
     src/VideoSource.cpp
     src/VoiceSearch.cpp
     src/VoiceStore.cpp
+    src/Telephony.cpp
     src/WifiJoiner.cpp
     src/UsbLink.cpp
     certificates.qrc

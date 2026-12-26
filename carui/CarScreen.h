@@ -44,12 +44,13 @@ class CarScreen : public QObject
 public:
     enum class Page { Home, Maps, Places, Keyboard, Results, Plan, Music, Voice };
     enum class Voice { Idle, Starting, Listening, Thinking };
+    enum class Call { None, Incoming, Dialing, Active };
     enum class Touch { Down, Move, Up, Cancel };
     enum Button {
         None, NavHome, NavMaps, NavMusic, OpenMusic, Previous, PlayPause, Next,
         ZoomIn, ZoomOut, Recenter, Overview, Mute, WhereTo, EndRoute, OpenMap, Back,
         SearchField, Erase, Space, DoSearch, MoreUp, MoreDown, StartRoute, SwitchPlan,
-        Speak,
+        Speak, Answer, Reject, HangUp, MuteMic,
         // Each of these counts on from the first.
         Category0,
         Place0 = Category0 + 10,
@@ -72,6 +73,10 @@ public:
     // background stays, for readability while driving. Empty resets to the default brass.
     void setAccent(const QColor &c);
     QColor accent() const { return m_accent; }
+    // A phone call: shows an interrupting overlay (incoming: answer/decline; active: hang
+    // up/mute) over whatever is on screen. Call::None hides it.
+    void setCall(Call state, const QString &name, const QString &number, bool muted);
+    void setCallSeconds(int s);
 
     // The search by voice: what it is doing, its outcome, and how loud the speaker is (0…1).
     void setVoice(Voice voice);
@@ -97,6 +102,10 @@ signals:
     void voiceStart();
     void voiceFinish(); // the driver is done speaking
     void voiceCancel();
+    void answerCall();
+    void rejectCall();
+    void hangUpCall();
+    void toggleCallMute();
 
 private:
     struct Hit
@@ -126,6 +135,7 @@ private:
     void paintRow(QPainter &p, const QRectF &r, bool pressed, const QColor &dot, const QString &name,
                   const QString &detail, const QString &right);
     void paintVoice(QPainter &p);
+    void paintCall(QPainter &p);
     void paintMicrophone(QPainter &p, const QPointF &c, qreal size, const QColor &color);
     void paintSpeak(QPainter &p, const QColor &fill);
     void paintLoupe(QPainter &p, const QPointF &c, const QColor &color);
@@ -184,4 +194,8 @@ private:
     void speakPressed();
     QPointF m_panFrom;
     QColor m_accent{0xf2, 0xb5, 0x44}; // brass by default; the phone's ambience may replace it
+    Call m_call = Call::None;
+    QString m_callName, m_callNumber;
+    bool m_callMuted = false;
+    int m_callSeconds = 0;
 };

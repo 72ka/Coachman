@@ -32,6 +32,7 @@ class PhoneSpeaker;
 class QGeoPositionInfoSource;
 class QNetworkAccessManager;
 class QTcpSocket;
+class Telephony;
 class UsbLink;
 class VideoSource;
 class VoiceSearch;
@@ -237,6 +238,7 @@ private:
     QThreadPool m_voicePool; // one thread: the voice is not made for more
     PhoneSpeaker *m_speaker;
     VoiceSearch *m_voice;
+    Telephony *m_telephony = nullptr;
     bool m_voiceListens = false; // so nothing else may sound
     bool m_voicePaused = false;  // the music, which goes on after it
     bool m_voiceFocus = false;   // the car's sound was taken for it

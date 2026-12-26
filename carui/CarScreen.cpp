@@ -188,6 +188,28 @@ void CarScreen::setAccent(const QColor &c)
     emit changed();
 }
 
+void CarScreen::setCall(Call state, const QString &name, const QString &number, bool muted)
+{
+    if (state == m_call && name == m_callName && number == m_callNumber && muted == m_callMuted)
+        return;
+    m_call = state;
+    m_callName = name;
+    m_callNumber = number;
+    m_callMuted = muted;
+    m_pressed = None;
+    layout(); // the overlay has its own buttons
+    emit changed();
+}
+
+void CarScreen::setCallSeconds(int s)
+{
+    if (s == m_callSeconds)
+        return;
+    m_callSeconds = s;
+    if (m_call == Call::Active)
+        emit changed();
+}
+
 void CarScreen::setPage(Page page)
 {
     if (page == m_page)
@@ -320,6 +342,19 @@ bool CarScreen::showsProgress() const
 void CarScreen::layout()
 {
     m_hits.clear();
+    if (m_call != Call::None) { // a call takes over the whole screen
+        const QRectF a = pageArea();
+        const qreal bw = qMin(u(300), (a.width() - u(60)) / 2), bh = u(96);
+        const qreal y = a.bottom() - bh - u(40);
+        if (m_call == Call::Incoming) {
+            m_hits.append({Reject, QRectF(a.center().x() - bw - u(10), y, bw, bh), true});
+            m_hits.append({Answer, QRectF(a.center().x() + u(10), y, bw, bh), true});
+        } else { // dialing or active
+            m_hits.append({MuteMic, QRectF(a.center().x() - bw - u(10), y, bw, bh), m_call == Call::Active});
+            m_hits.append({HangUp, QRectF(a.center().x() + u(10), y, bw, bh), true});
+        }
+        return;
+    }
     const QRectF a = pageArea(), menu = menuArea();
     const Button nav[] = {NavHome, NavMaps, NavMusic};
     for (int i = 0; i < 3; ++i)
@@ -630,6 +665,10 @@ void CarScreen::activate(Button b)
     case Previous: emit previous(); break;
     case PlayPause: emit playPause(); break;
     case Next: emit next(); break;
+    case Answer: emit answerCall(); break;
+    case Reject: emit rejectCall(); break;
+    case HangUp: emit hangUpCall(); break;
+    case MuteMic: emit toggleCallMute(); break;
     case None: break;
     default:
         if (b >= Key0) {
@@ -690,9 +729,70 @@ bool CarScreen::key(int code, bool down)
 
 // ---- drawing ----
 
+void CarScreen::paintCall(QPainter &p)
+{
+    QLinearGradient bg(0, 0, 0, m_video.height());
+    bg.setColorAt(0, QColor(0x12, 0x18, 0x24));
+    bg.setColorAt(1, QColor(0x08, 0x0c, 0x14));
+    p.fillRect(QRectF(0, 0, m_video.width(), m_video.height()), bg);
+    const QRectF a = pageArea();
+
+    const QPointF c(a.center().x(), a.top() + u(104));
+    p.setPen(Qt::NoPen);
+    p.setBrush(m_call == Call::Incoming ? kGreen : m_accent);
+    p.drawEllipse(c, u(52), u(52));
+    p.setPen(QPen(kInk, u(9), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin)); // a handset
+    p.setBrush(Qt::NoBrush);
+    QPainterPath hs(c + QPointF(-u(15), -u(9)));
+    hs.cubicTo(c + QPointF(-u(19), u(1)), c + QPointF(-u(1), u(19)), c + QPointF(u(9), u(15)));
+    p.drawPath(hs);
+
+    const QString who = !m_callName.isEmpty() ? m_callName
+                        : !m_callNumber.isEmpty() ? m_callNumber : tr("Unknown");
+    paintText(p, QRectF(a.left() + u(20), c.y() + u(72), a.width() - u(40), u(46)), who, 34, kText, true, Qt::AlignCenter);
+    QString sub;
+    if (m_call == Call::Incoming)
+        sub = tr("Incoming call");
+    else if (m_call == Call::Dialing)
+        sub = tr("Calling…");
+    else
+        sub = QStringLiteral("%1:%2").arg(m_callSeconds / 60, 2, 10, QLatin1Char('0'))
+                  .arg(m_callSeconds % 60, 2, 10, QLatin1Char('0'));
+    // When we have a name, show the number quietly under it too.
+    if (!m_callName.isEmpty() && !m_callNumber.isEmpty() && m_call == Call::Incoming)
+        sub = tr("Incoming call") + QStringLiteral("  ·  ") + m_callNumber;
+    paintText(p, QRectF(a.left() + u(20), c.y() + u(120), a.width() - u(40), u(34)), sub, 22, kDim, false, Qt::AlignCenter);
+
+    for (const Hit &h : m_hits) {
+        const bool pressed = pressing(h.button);
+        QColor fill = kCard;
+        QString label;
+        bool darkText = true;
+        switch (h.button) {
+        case Answer: fill = kGreen; label = tr("Answer"); break;
+        case Reject: fill = kRed; label = tr("Decline"); break;
+        case HangUp: fill = kRed; label = tr("Hang up"); break;
+        case MuteMic:
+            fill = m_callMuted ? m_accent : kCard;
+            label = m_callMuted ? tr("Unmute") : tr("Mute");
+            darkText = m_callMuted;
+            break;
+        default: continue;
+        }
+        box(p, h.rect, pressed ? fill.darker(130) : fill, h.rect.height() / 2);
+        paintText(p, h.rect, label, 28, darkText ? kInk : kText, true, Qt::AlignCenter);
+    }
+}
+
 void CarScreen::paint(QImage *image)
 {
     m_minute = QTime::currentTime().minute();
+    if (m_call != Call::None) { // a call takes over the whole screen
+        QPainter cp(image);
+        cp.setRenderHints(QPainter::Antialiasing | QPainter::TextAntialiasing | QPainter::SmoothPixmapTransform);
+        paintCall(cp);
+        return;
+    }
     if (showsMap()) {
         if (m_page == Page::Home)
             paintDash(image);

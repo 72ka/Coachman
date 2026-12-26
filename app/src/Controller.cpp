@@ -11,6 +11,7 @@
 #include "Task.h"
 #include "UsbLink.h"
 #include "VideoSource.h"
+#include "Telephony.h"
 #include "VoiceSearch.h"
 #include "Voice.h"
 #include "WifiJoiner.h"
@@ -188,6 +189,26 @@ Controller::Controller(QObject *parent)
         case VoiceSearch::State::Thinking: m_screen->setVoice(CarScreen::Voice::Thinking); break;
         }
     });
+
+    // Phone calls: oFono drives them, the car screen shows and controls them.
+    m_telephony = new Telephony(this);
+    const auto pushCall = [this] {
+        CarScreen::Call s = CarScreen::Call::None;
+        switch (m_telephony->state()) {
+        case Telephony::State::None: s = CarScreen::Call::None; break;
+        case Telephony::State::Incoming: s = CarScreen::Call::Incoming; break;
+        case Telephony::State::Dialing: s = CarScreen::Call::Dialing; break;
+        case Telephony::State::Active: s = CarScreen::Call::Active; break;
+        }
+        m_screen->setCall(s, m_telephony->name(), m_telephony->number(), m_telephony->muted());
+    };
+    connect(m_telephony, &Telephony::changed, this, pushCall);
+    connect(m_telephony, &Telephony::ticked, this, [this] { m_screen->setCallSeconds(m_telephony->seconds()); });
+    connect(m_telephony, &Telephony::logLine, this, &Controller::log);
+    connect(m_screen, &CarScreen::answerCall, m_telephony, &Telephony::answer);
+    connect(m_screen, &CarScreen::rejectCall, m_telephony, &Telephony::hangup);
+    connect(m_screen, &CarScreen::hangUpCall, m_telephony, &Telephony::hangup);
+    connect(m_screen, &CarScreen::toggleCallMute, m_telephony, &Telephony::toggleMute);
     m_speechTimer->setInterval(20);
     m_speechTimer->setTimerType(Qt::PreciseTimer);
     connect(m_speechTimer, &QTimer::timeout, this, [this] {
