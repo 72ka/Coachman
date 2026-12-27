@@ -441,21 +441,23 @@ void CarScreen::layout()
             }
         };
 
-        if (m_phoneKeyboard) { // letters: the list on top, the keyboard filling the bottom
-            const qreal kbRowH = m_menuAtBottom ? u(46) : u(56), kbTop = a.bottom() - u(6) - 4 * kbRowH;
-            addList(QRectF(a.left() + u(16), contentTop, a.width() - u(32), kbTop - u(8) - contentTop));
-            const qreal w = (a.width() - u(20)) / 10;
+        if (m_phoneKeyboard) { // letters: a narrow contact list on the left, the keyboard on the right
+            const qreal listW = qMax(u(248), a.width() * qreal(0.36));
+            const qreal kbLeft = a.left() + u(32) + listW, kbW = a.right() - u(10) - kbLeft;
+            const qreal kbTop = contentTop, kbH = a.bottom() - u(16) - contentTop, rowH = kbH / 4;
+            const qreal w = kbW / 10;
             const qreal rowOff[3] = {0, w / 2, w * 3 / 2}; // centre the 9- and 7-key rows
             const int rowLen[3] = {10, 9, 7};
             int k = 0;
             for (int r = 0; r < 3; ++r)
                 for (int cI = 0; cI < rowLen[r]; ++cI, ++k)
                     m_hits.append({Button(Key0 + k),
-                                   QRectF(a.left() + u(10) + rowOff[r] + cI * w, kbTop + r * kbRowH, w, kbRowH).adjusted(u(3), u(3), -u(3), -u(3)), true});
-            const qreal by = kbTop + 3 * kbRowH;
-            m_hits.append({PadErase, QRectF(a.left() + u(10), by, u(120), kbRowH).adjusted(u(3), u(3), -u(3), -u(3)), !m_dial.isEmpty()});
-            m_hits.append({Space2, QRectF(a.left() + u(134), by, a.width() - u(144) - u(190), kbRowH).adjusted(u(3), u(3), -u(3), -u(3)), true});
-            m_hits.append({PadCall, QRectF(a.right() - u(196), by, u(186), kbRowH).adjusted(u(3), u(3), -u(3), -u(3)), canCall});
+                                   QRectF(kbLeft + rowOff[r] + cI * w, kbTop + r * rowH, w, rowH).adjusted(u(3), u(3), -u(3), -u(3)), true});
+            const qreal by = kbTop + 3 * rowH, eraseW = 2 * w, callW = 3 * w;
+            m_hits.append({PadErase, QRectF(kbLeft, by, eraseW, rowH).adjusted(u(3), u(3), -u(3), -u(3)), !m_dial.isEmpty()});
+            m_hits.append({Space2, QRectF(kbLeft + eraseW, by, kbW - eraseW - callW, rowH).adjusted(u(3), u(3), -u(3), -u(3)), true});
+            m_hits.append({PadCall, QRectF(kbLeft + kbW - callW, by, callW, rowH).adjusted(u(3), u(3), -u(3), -u(3)), canCall});
+            addList(QRectF(a.left() + u(16), contentTop, kbLeft - u(16) - (a.left() + u(16)), a.bottom() - u(16) - contentTop));
         } else { // numbers: the pad on the right, the list on the left
             const qreal padW = u(300), padX = a.right() - u(16) - padW;
             const qreal padH = a.bottom() - u(16) - contentTop, kw = padW / 3, kh = padH / 5;
