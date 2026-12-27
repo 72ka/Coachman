@@ -10,6 +10,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QRadialGradient>
+#include <QRegularExpression>
 #include <QTimer>
 
 namespace {
@@ -42,6 +43,19 @@ QString timeOfDay(const QTime &t)
     QString format = locale.timeFormat(QLocale::ShortFormat);
     format.remove(QStringLiteral(":ss"));
     return locale.toString(t, format);
+}
+
+// The weekday with the day and month in the locale's own order: "Sunday, December 27",
+// but "neděle, 27. prosince" in Czech. Taken from the locale's long date format with the
+// year (and its leftover separators) stripped, so each language keeps its own wording.
+QString longDate(const QLocale &locale, const QDate &date)
+{
+    QString fmt = locale.dateFormat(QLocale::LongFormat);
+    fmt.remove(QRegularExpression(QStringLiteral("\\s*'?y+'?\\s*")));       // the year
+    fmt.remove(QRegularExpression(QStringLiteral("^[\\s,./\\-]+|[\\s,./\\-]+$"))); // dangling commas/dots
+    if (!fmt.contains(QStringLiteral("ddd"))) // unless this locale's long form already names the weekday
+        fmt = QStringLiteral("dddd, ") + fmt;
+    return locale.toString(date, fmt);
 }
 
 QPainterPath triangle(qreal x0, qreal x1, qreal cy, qreal h) // points from x0 to x1
@@ -1241,7 +1255,7 @@ void CarScreen::paintHome(QPainter &p)
         const QRectF side = dashSide().adjusted(u(16), 0, -u(16), 0);
         paintText(p, QRectF(side.left(), side.top() + u(10), side.width(), u(58)), timeOfDay(now.time()), 48, kText, true);
         paintText(p, QRectF(side.left(), side.top() + u(66), side.width(), u(30)),
-                  now.date().toString(QStringLiteral("dddd, MMMM d")), 20, kDim);
+                  longDate(locale, now.date()), 20, kDim);
         box(p, card, pressing(OpenMusic) ? kPressed : kPanel, u(18));
         const qreal art = qMin(u(150), card.height() - u(206));
         if (art > u(40))
@@ -1255,7 +1269,7 @@ void CarScreen::paintHome(QPainter &p)
         return;
     }
     const QRectF top(card.left(), m_area.top(), card.width(), card.top() - m_area.top());
-    const QString date = locale.toString(now.date(), QStringLiteral("dddd, MMMM d"));
+    const QString date = longDate(locale, now.date());
     if (m_menuAtBottom) { // less height, more width: on one line
         paintText(p, top.adjusted(0, u(12), 0, 0), timeOfDay(now.time()), 72, kText, true);
         paintText(p, top.adjusted(0, u(12), 0, 0), date, 26, kDim, false, Qt::AlignRight | Qt::AlignVCenter);
