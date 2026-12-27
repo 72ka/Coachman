@@ -99,6 +99,10 @@ jobs:
           sed -i "s/^Version:.*/Version:    0.1.${{ github.run_number }}/" rpm/harbour-coachman.spec
           sed -i "s/^Release:.*/Release:    1/" rpm/harbour-coachman.spec
           grep -E '^(Version|Release)' rpm/harbour-coachman.spec
+          # Keep the .desktop's X-CallRack-Version equal to the version (no release), so the
+          # CallRack store reads the installed version instead of "unknown".
+          sed -i "s/^X-CallRack-Version=.*/X-CallRack-Version=0.1.${{ github.run_number }}/" harbour-coachman.desktop
+          grep '^X-CallRack-Version' harbour-coachman.desktop
       - name: Free disk space for the SDK image
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
       - name: Fetch the H.264 encoder and the voice
