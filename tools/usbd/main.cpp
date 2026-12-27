@@ -17,6 +17,8 @@
 //                              wifi-noroute <connman service> <addr> <netmask> (static,
 //                              gateway-less, so mobile data keeps the default route)
 //                              wifi-route-restore <connman service> (back to DHCP)
+//                              ofono <dial|answer|hangup|hangupall|mute> … (voice-call
+//                              actions as root; oFono denies them to the app)
 //                              contacts (stream the user's contacts: see sendContacts)
 //                            replies/events:
 //                              state <idle|waiting|connected|error|stopped> <detail>
@@ -242,6 +244,7 @@ private:
     void wifiJoin(const std::string &args);
     void netFix(const std::string &ipArg);
     void wifiRoute(const std::string &args, bool manual);
+    void ofonoCall(const std::string &args);
     void sendContacts();
     void pollWifi();
     bool makeGadget(uint16_t vendor, uint16_t product, const char *type, std::string &error);
@@ -736,6 +739,8 @@ void Daemon::handleControl(const std::string &line)
         wifiRoute(line.substr(13), true);
     } else if (line.rfind("wifi-route-restore ", 0) == 0) {
         wifiRoute(line.substr(19), false);
+    } else if (line.rfind("ofono ", 0) == 0) {
+        ofonoCall(line.substr(6));
     } else if (line == "contacts") {
         sendContacts();
     } else {
@@ -873,6 +878,60 @@ void Daemon::wifiRoute(const std::string &args, bool manual)
     const std::string err = pid > 0 ? connmanResult(pid, out) : "could not start connmanctl";
     log(std::string("netfix: connmanctl ipv4 ") + (manual ? "manual" : "dhcp")
         + (err.empty() ? " (ok)" : " -> " + err));
+}
+
+// Makes a voice-call action on oFono as root (the app itself gets AccessDenied). The app sends
+// one validated line; we reply "ofono <action> ok" or "ofono <action> error <message>".
+//   dial <modem> <number> | answer <callpath> | hangup <callpath> |
+//   hangupall <modem> | mute <modem> <true|false>
+void Daemon::ofonoCall(const std::string &args)
+{
+    const size_t s1 = args.find(' ');
+    const std::string action = args.substr(0, s1);
+    const std::string rest = s1 == std::string::npos ? std::string() : args.substr(s1 + 1);
+    const size_t s2 = rest.find(' ');
+    const std::string a1 = rest.substr(0, s2);
+    const std::string a2 = s2 == std::string::npos ? std::string() : rest.substr(s2 + 1);
+
+    const auto validPath = [](const std::string &p) {
+        if (p.size() < 2 || p.size() > 128 || p[0] != '/')
+            return false;
+        for (char c : p)
+            if (!(std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '/'))
+                return false;
+        return true;
+    };
+    const auto reply = [&](const std::string &s) { send("ofono " + action + " " + s); };
+
+    std::vector<std::string> cmd = {"dbus-send", "--system", "--print-reply",
+                                    "--reply-timeout=15000", "--dest=org.ofono"};
+    if (action == "dial") {
+        std::string num; // digits and dialling symbols only
+        for (char c : a2)
+            if (std::isdigit(static_cast<unsigned char>(c)) || c == '+' || c == '*' || c == '#')
+                num.push_back(c);
+        if (!validPath(a1) || num.empty()) { reply("error bad request"); return; }
+        cmd.insert(cmd.end(), {a1, "org.ofono.VoiceCallManager.Dial", "string:" + num, "string:"});
+    } else if (action == "hangupall") {
+        if (!validPath(a1)) { reply("error bad request"); return; }
+        cmd.insert(cmd.end(), {a1, "org.ofono.VoiceCallManager.HangupAll"});
+    } else if (action == "answer" || action == "hangup") {
+        if (!validPath(a1)) { reply("error bad request"); return; }
+        cmd.insert(cmd.end(), {a1, action == "answer" ? "org.ofono.VoiceCall.Answer"
+                                                      : "org.ofono.VoiceCall.Hangup"});
+    } else if (action == "mute") {
+        if (!validPath(a1) || (a2 != "true" && a2 != "false")) { reply("error bad request"); return; }
+        cmd.insert(cmd.end(), {a1, "org.ofono.CallVolume.SetProperty", "string:Muted",
+                               "variant:boolean:" + a2});
+    } else {
+        reply("error unknown action");
+        return;
+    }
+    int out;
+    const pid_t pid = connmanCall(cmd, &out);
+    const std::string err = pid > 0 ? connmanResult(pid, out) : "could not start dbus-send";
+    reply(err.empty() ? "ok" : "error " + err);
+    log("ofono " + action + (err.empty() ? ": ok" : ": " + err));
 }
 
 // Reads the user's contacts from qtcontacts-sqlite and streams favourites and numbers to

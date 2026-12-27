@@ -209,6 +209,9 @@ Controller::Controller(QObject *parent)
     connect(m_telephony, &Telephony::changed, this, pushCall);
     connect(m_telephony, &Telephony::ticked, this, [this] { m_screen->setCallSeconds(m_telephony->seconds()); });
     connect(m_telephony, &Telephony::logLine, this, &Controller::log);
+    // oFono denies call actions to the app (AccessDenied); run them through the root helper.
+    m_telephony->setCallHelper([this](const QString &command) { return m_usb->sendOfono(command); });
+    connect(m_usb, &UsbLink::ofonoResult, m_telephony, &Telephony::onCallActionResult);
     connect(m_screen, &CarScreen::answerCall, m_telephony, &Telephony::answer);
     connect(m_screen, &CarScreen::rejectCall, m_telephony, &Telephony::hangup);
     connect(m_screen, &CarScreen::hangUpCall, m_telephony, &Telephony::hangup);

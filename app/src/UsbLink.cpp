@@ -134,6 +134,14 @@ void UsbLink::wifiRestoreRoute(const QString &servicePath)
         sendCommand(QStringLiteral("wifi-route-restore ") + servicePath);
 }
 
+bool UsbLink::sendOfono(const QString &command)
+{
+    if (!helperRunning())
+        return false;
+    sendCommand(QStringLiteral("ofono ") + command);
+    return true;
+}
+
 void UsbLink::fetchContacts()
 {
     m_contacts.clear();
@@ -180,6 +188,14 @@ void UsbLink::handleLine(const QString &line)
         }
     } else if (line == QLatin1String("contacts-end")) {
         emit contactsLoaded(m_contacts);
+    } else if (line.startsWith(QLatin1String("ofono "))) {
+        // "ofono <action> ok" | "ofono <action> error <message>"
+        const QString rest = line.mid(6);
+        const int sp = rest.indexOf(QLatin1Char(' '));
+        const QString action = sp < 0 ? rest : rest.left(sp);
+        const QString tail = sp < 0 ? QString() : rest.mid(sp + 1);
+        const bool ok = tail == QLatin1String("ok");
+        emit ofonoResult(action, ok, ok ? QString() : tail.mid(tail.indexOf(QLatin1Char(' ')) + 1));
     }
 }
 

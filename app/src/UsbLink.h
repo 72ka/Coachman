@@ -37,6 +37,10 @@ public:
     // reverse, back to DHCP, when disconnecting. Privileged: done by the root helper.
     void wifiNoRoute(const QString &servicePath, const QString &address, const QString &netmask);
     void wifiRestoreRoute(const QString &servicePath);
+    // Route a voice-call action to the root helper (oFono denies them to the app). The
+    // command is "dial <modem> <number>", "answer <callpath>", "hangup <callpath>",
+    // "hangupall <modem>" or "mute <modem> <true|false>". False if the helper is not there.
+    bool sendOfono(const QString &command);
     // Ask the root helper to stream the user's contacts (it can read the privileged database
     // the app cannot). The result arrives in contactsLoaded().
     void fetchContacts();
@@ -62,6 +66,7 @@ signals:
     void logLine(const QString &line);
     void wifiResult(const QString &error); // empty = joined
     void contactsLoaded(const QVector<Contact> &contacts);
+    void ofonoResult(const QString &action, bool ok, const QString &error);
 
 private:
     void connectControl();

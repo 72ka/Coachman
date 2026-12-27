@@ -257,23 +257,21 @@ void Telephony::dial(const QString &number)
         return;
     }
     emit logLine(QStringLiteral("Phone: dialing ") + number);
-    QDBusMessage m = QDBusMessage::createMethodCall(kService, m_modem, kVoiceMgr, QStringLiteral("Dial"));
-    m << number << QString(); // number, default caller-id
-    // Watch the reply: oFono refuses a bad number or an unpermitted call, and without
-    // this the failure is silent and the optimistic call screen (below) just hangs.
-    auto *w = new QDBusPendingCallWatcher(m_bus.asyncCall(m), this);
-    connect(w, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w) {
-        w->deleteLater();
-        const QDBusMessage reply = w->reply();
-        if (reply.type() == QDBusMessage::ErrorMessage) {
-            emit logLine(QStringLiteral("Phone: Dial failed: ") + reply.errorName()
-                         + QLatin1Char(' ') + reply.errorMessage());
-            if (m_call.isEmpty()) // no real call arrived; drop the optimistic screen
-                clearCall();
-        } else {
-            emit logLine(QStringLiteral("Phone: Dial accepted"));
-        }
-    });
+    // Prefer the root helper (oFono denies Dial to the app itself: AccessDenied). It replies
+    // via onCallActionResult(); the real call then arrives on oFono's CallAdded signal.
+    if (!(m_callHelper && m_callHelper(QStringLiteral("dial ") + m_modem + QLatin1Char(' ') + number))) {
+        QDBusMessage m = QDBusMessage::createMethodCall(kService, m_modem, kVoiceMgr, QStringLiteral("Dial"));
+        m << number << QString(); // number, default caller-id
+        auto *w = new QDBusPendingCallWatcher(m_bus.asyncCall(m), this);
+        connect(w, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w) {
+            w->deleteLater();
+            const QDBusMessage reply = w->reply();
+            if (reply.type() == QDBusMessage::ErrorMessage)
+                onCallActionResult(QStringLiteral("dial"), false, reply.errorName() + QLatin1Char(' ') + reply.errorMessage());
+            else
+                emit logLine(QStringLiteral("Phone: Dial accepted"));
+        });
+    }
     // Show the call screen at once, without waiting for oFono's CallAdded: fill in the
     // number and its contact name and go to Dialing. The real call, when it appears,
     // carries the same state and takes over its object path (see onCallAdded/applyProps).
@@ -366,19 +364,23 @@ void Telephony::answer()
 {
     if (m_call.isEmpty())
         return;
+    if (m_callHelper && m_callHelper(QStringLiteral("answer ") + m_call))
+        return;
     m_bus.asyncCall(QDBusMessage::createMethodCall(kService, m_call, kVoiceCall, QStringLiteral("Answer")));
 }
 
 void Telephony::hangup()
 {
     if (!m_call.isEmpty()) {
-        m_bus.asyncCall(QDBusMessage::createMethodCall(kService, m_call, kVoiceCall, QStringLiteral("Hangup")));
+        if (!(m_callHelper && m_callHelper(QStringLiteral("hangup ") + m_call)))
+            m_bus.asyncCall(QDBusMessage::createMethodCall(kService, m_call, kVoiceCall, QStringLiteral("Hangup")));
         return;
     }
     // Pressed while we show an outgoing call that has no VoiceCall object yet (we went to
     // Dialing optimistically). Cancel any call on the modem and drop the screen ourselves.
     if (m_state != State::None) {
-        if (!m_modem.isEmpty())
+        if (!m_modem.isEmpty()
+            && !(m_callHelper && m_callHelper(QStringLiteral("hangupall ") + m_modem)))
             m_bus.asyncCall(QDBusMessage::createMethodCall(kService, m_modem, kVoiceMgr, QStringLiteral("HangupAll")));
         clearCall();
     }
@@ -389,9 +391,24 @@ void Telephony::toggleMute()
     if (m_modem.isEmpty())
         return;
     const bool next = !m_muted;
-    QDBusMessage m = QDBusMessage::createMethodCall(kService, m_modem, kCallVolume, QStringLiteral("SetProperty"));
-    m << QStringLiteral("Muted") << QVariant::fromValue(QDBusVariant(next));
-    m_bus.asyncCall(m);
+    if (!(m_callHelper && m_callHelper(QStringLiteral("mute ") + m_modem + QLatin1Char(' ')
+                                       + (next ? QStringLiteral("true") : QStringLiteral("false"))))) {
+        QDBusMessage m = QDBusMessage::createMethodCall(kService, m_modem, kCallVolume, QStringLiteral("SetProperty"));
+        m << QStringLiteral("Muted") << QVariant::fromValue(QDBusVariant(next));
+        m_bus.asyncCall(m);
+    }
     m_muted = next; // optimistic; a PropertyChanged would confirm it
     emit changed();
+}
+
+void Telephony::onCallActionResult(const QString &action, bool ok, const QString &error)
+{
+    if (ok) {
+        emit logLine(QStringLiteral("Phone: %1 ok").arg(action));
+        return;
+    }
+    emit logLine(QStringLiteral("Phone: %1 failed: %2").arg(action, error));
+    // A dial that was refused leaves the optimistic call screen with nothing behind it.
+    if (action == QLatin1String("dial") && m_call.isEmpty())
+        clearCall();
 }

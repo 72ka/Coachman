@@ -15,6 +15,9 @@
 #include <QVariantMap>
 #include <QVector>
 
+#include <functional>
+#include <utility>
+
 class QTimer;
 
 class Telephony : public QObject
@@ -49,6 +52,13 @@ public:
     // through the phone keypad's letters (T9). query holds the keys typed on the pad.
     QVector<Entry> search(const QString &query) const;
 
+    // oFono refuses voice-call *actions* (Dial/Answer/Hangup/mute) from an unprivileged app
+    // (AccessDenied), though it lets us read state and signals. So route the actions through
+    // the root helper when it is there; the callback sends one line ("dial <modem> <number>",
+    // "answer <callpath>", "hangup <callpath>", "hangupall <modem>", "mute <modem> <bool>")
+    // and returns true if it took it. Without a helper we fall back to a direct D-Bus call.
+    void setCallHelper(std::function<bool(const QString &)> helper) { m_callHelper = std::move(helper); }
+
     State state() const { return m_state; }
     QString name() const { return m_name; }     // caller/callee name, empty if the network gave none
     QString number() const { return m_number; } // the line identification
@@ -60,6 +70,8 @@ public slots:
     void hangup();
     void toggleMute();
     void dial(const QString &number);
+    // The root helper's reply to a routed action ("dial"/"answer"/… , ok, error text).
+    void onCallActionResult(const QString &action, bool ok, const QString &error);
 
 signals:
     void changed(); // state, name, number or mute changed
@@ -92,4 +104,5 @@ private:
     QTimer *m_tick = nullptr;
     QVector<ContactRec> m_phonebook; // cached, from the helper
     QString m_lookedUp;              // number already searched for, to do it once
+    std::function<bool(const QString &)> m_callHelper; // routes call actions via the root helper
 };
