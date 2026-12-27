@@ -254,8 +254,9 @@ the arrow go on top. Between GPS fixes the arrow moves on along the route.
 Spoken directions are synthesised on the phone. [Flite](https://github.com/festvox/flite)
 (`cmu_us_slt`, American English) is built into the app and always works without a download.
 For a clearer, natural voice in your own language, the app can download a small neural
-[Piper](https://github.com/rhasspy/piper) model (Settings → **Voices**). One voice is offered
-per interface language:
+[Piper](https://github.com/rhasspy/piper) model (Settings → **Voices**). The app offers the
+voice for the phone's current language — the one the directions use — and the catalog has one
+per language Coachman is translated into:
 
 | Language | Voice |
 |---|---|

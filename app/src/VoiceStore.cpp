@@ -8,6 +8,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLocale>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
@@ -57,8 +58,14 @@ bool VoiceStore::installed(const QString &lang) const
 
 QVariantList VoiceStore::voices() const
 {
+    // Only the voice for the phone's language is worth downloading — that is the one the
+    // directions will actually use (Controller: QLocale().name()). Still list any voice
+    // already downloaded, so it can be seen and removed if the language was changed.
+    const QString current = QLocale().name().left(2);
     QVariantList out;
     for (const Voice &v : m_catalog) {
+        if (v.lang != current && !installed(v.lang))
+            continue;
         QVariantMap m;
         m.insert(QStringLiteral("lang"), v.lang);
         m.insert(QStringLiteral("name"), v.name);
