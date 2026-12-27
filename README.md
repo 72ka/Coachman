@@ -5,6 +5,8 @@ Commodore Callback 8020, on a car's Android Auto screen. It speaks the Android A
 projection protocol directly to the head unit, the same way the phone side of
 Android Auto does, with no Google software involved.
 
+![Coachman's car screen, previewed on the phone](coachman.png)
+
 > **Status: it works in the car.** Driving a Commodore Callback 8020 with a 2023 Chevrolet
 > Trailblazer, Coachman shows its home screen, its own map with spoken turn-by-turn directions
 > (a Czech neural voice in this fork), live traffic on the arrival time, discreet speed-camera
