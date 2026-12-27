@@ -12,6 +12,7 @@
 #include <QDBusVariant>
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QVariantMap>
 #include <QVector>
 
@@ -86,16 +87,20 @@ private slots:
 
 private:
     void findModem();
-    void useModem(const QString &modem);
     void refreshCalls();
+    void placeDial(); // dial m_pendingNumber on the current candidate modem
     void adopt(const QString &callPath, const QVariantMap &props);
     void clearCall();
     void applyProps(const QVariantMap &props);
     void setState(State s);
     QString contactName(const QString &number) const; // name from the cached phonebook, or empty
+    static QString modemOf(const QString &callPath) { return callPath.left(callPath.lastIndexOf(QLatin1Char('/'))); }
 
     QDBusConnection m_bus; // the system bus, where oFono lives
-    QString m_modem;       // also the VoiceCallManager and CallVolume object path
+    QStringList m_modems;  // every voice-capable modem (dual-SIM has more than one)
+    QString m_modem;       // the modem in use for the current/next call (VoiceCallManager/CallVolume)
+    QString m_pendingNumber; // the number being dialled, for retrying on the other modem
+    int m_dialIndex = 0;     // which m_modems entry the current dial is trying
     QString m_call;        // the current call's object path, empty if none
     State m_state = State::None;
     QString m_name, m_number;

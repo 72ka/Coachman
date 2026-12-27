@@ -67,9 +67,10 @@ void Telephony::findModem()
             emit logLine(QStringLiteral("Phone: no modem"));
             return;
         }
-        // Pick the modem that can actually place calls: Online and carrying the
-        // VoiceCallManager interface. A dual-SIM phone lists several modems and the first
-        // one may be the empty/data slot (dialling it gives org.ofono.Error.Failed).
+        // Keep every voice-capable (Online + VoiceCallManager) modem. A dual-SIM phone lists
+        // more than one, and on this phone both report voice but only one actually places a
+        // call (the other gives org.ofono.Error.Failed) — so dial() tries them in turn, and we
+        // listen for calls on all of them (an incoming call may ring on either).
         const auto ifaceList = [](const QVariant &v) {
             QStringList out;
             if (v.canConvert<QDBusArgument>())
@@ -78,7 +79,7 @@ void Telephony::findModem()
                 out = v.toStringList();
             return out;
         };
-        QString chosen, firstVoice;
+        m_modems.clear();
         for (const auto &mo : modems) {
             const QVariantMap &p = mo.second;
             const bool online = p.value(QStringLiteral("Online")).toBool();
@@ -87,41 +88,38 @@ void Telephony::findModem()
             emit logLine(QStringLiteral("Phone: modem %1 online=%2 voice=%3")
                              .arg(mo.first, online ? QStringLiteral("yes") : QStringLiteral("no"),
                                   voice ? QStringLiteral("yes") : QStringLiteral("no")));
-            if (voice && firstVoice.isEmpty())
-                firstVoice = mo.first;
-            if (online && voice && chosen.isEmpty())
-                chosen = mo.first;
+            if (online && voice)
+                m_modems.append(mo.first);
         }
-        if (chosen.isEmpty())
-            chosen = firstVoice.isEmpty() ? modems.first().first : firstVoice;
-        useModem(chosen);
+        if (m_modems.isEmpty())
+            m_modems.append(modems.first().first); // last resort: take whatever is there
+        for (const QString &modem : m_modems) {
+            m_bus.connect(kService, modem, kVoiceMgr, QStringLiteral("CallAdded"), this,
+                          SLOT(onCallAdded(QDBusObjectPath, QVariantMap)));
+            m_bus.connect(kService, modem, kVoiceMgr, QStringLiteral("CallRemoved"), this,
+                          SLOT(onCallRemoved(QDBusObjectPath)));
+        }
+        m_modem = m_modems.first();
+        emit logLine(QStringLiteral("Phone: voice modems ") + m_modems.join(QStringLiteral(", ")));
+        refreshCalls();
     });
-}
-
-void Telephony::useModem(const QString &modem)
-{
-    m_modem = modem;
-    emit logLine(QStringLiteral("Phone: using modem ") + modem);
-    m_bus.connect(kService, modem, kVoiceMgr, QStringLiteral("CallAdded"), this,
-                  SLOT(onCallAdded(QDBusObjectPath, QVariantMap)));
-    m_bus.connect(kService, modem, kVoiceMgr, QStringLiteral("CallRemoved"), this,
-                  SLOT(onCallRemoved(QDBusObjectPath)));
-    refreshCalls();
 }
 
 void Telephony::refreshCalls()
 {
-    QDBusMessage m = QDBusMessage::createMethodCall(kService, m_modem, kVoiceMgr, QStringLiteral("GetCalls"));
-    auto *w = new QDBusPendingCallWatcher(m_bus.asyncCall(m), this);
-    connect(w, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w) {
-        w->deleteLater();
-        const QDBusMessage reply = w->reply();
-        if (reply.type() == QDBusMessage::ErrorMessage)
-            return;
-        const auto calls = readObjectList(reply);
-        if (!calls.isEmpty() && m_call.isEmpty())
-            adopt(calls.first().first, calls.first().second);
-    });
+    for (const QString &modem : m_modems) {
+        QDBusMessage m = QDBusMessage::createMethodCall(kService, modem, kVoiceMgr, QStringLiteral("GetCalls"));
+        auto *w = new QDBusPendingCallWatcher(m_bus.asyncCall(m), this);
+        connect(w, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w) {
+            w->deleteLater();
+            const QDBusMessage reply = w->reply();
+            if (reply.type() == QDBusMessage::ErrorMessage)
+                return;
+            const auto calls = readObjectList(reply);
+            if (!calls.isEmpty() && m_call.isEmpty())
+                adopt(calls.first().first, calls.first().second);
+        });
+    }
 }
 
 void Telephony::onCallAdded(const QDBusObjectPath &path, const QVariantMap &props)
@@ -139,6 +137,7 @@ void Telephony::onCallRemoved(const QDBusObjectPath &path)
 void Telephony::adopt(const QString &callPath, const QVariantMap &props)
 {
     m_call = callPath;
+    m_modem = modemOf(callPath); // the call's own modem, for mute/hang-up on the right SIM
     m_bus.connect(kService, callPath, kVoiceCall, QStringLiteral("PropertyChanged"), this,
                   SLOT(onCallPropertyChanged(QString, QDBusVariant)));
     applyProps(props);
@@ -279,34 +278,42 @@ QVector<Telephony::Entry> Telephony::search(const QString &query) const
 
 void Telephony::dial(const QString &number)
 {
-    if (m_modem.isEmpty() || number.isEmpty()) {
+    if (m_modems.isEmpty() || number.isEmpty()) {
         emit logLine(QStringLiteral("Phone: cannot dial — ")
-                     + (m_modem.isEmpty() ? QStringLiteral("no modem") : QStringLiteral("empty number")));
+                     + (m_modems.isEmpty() ? QStringLiteral("no modem") : QStringLiteral("empty number")));
         return;
     }
-    emit logLine(QStringLiteral("Phone: dialing ") + number);
-    // Prefer the root helper (oFono denies Dial to the app itself: AccessDenied). It replies
-    // via onCallActionResult(); the real call then arrives on oFono's CallAdded signal.
-    if (!(m_callHelper && m_callHelper(QStringLiteral("dial ") + m_modem + QLatin1Char(' ') + number))) {
-        QDBusMessage m = QDBusMessage::createMethodCall(kService, m_modem, kVoiceMgr, QStringLiteral("Dial"));
-        m << number << QString(); // number, default caller-id
-        auto *w = new QDBusPendingCallWatcher(m_bus.asyncCall(m), this);
-        connect(w, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w) {
-            w->deleteLater();
-            const QDBusMessage reply = w->reply();
-            if (reply.type() == QDBusMessage::ErrorMessage)
-                onCallActionResult(QStringLiteral("dial"), false, reply.errorName() + QLatin1Char(' ') + reply.errorMessage());
-            else
-                emit logLine(QStringLiteral("Phone: Dial accepted"));
-        });
-    }
-    // Show the call screen at once, without waiting for oFono's CallAdded: fill in the
-    // number and its contact name and go to Dialing. The real call, when it appears,
-    // carries the same state and takes over its object path (see onCallAdded/applyProps).
+    m_pendingNumber = number;
+    m_dialIndex = 0;
+    // Show the call screen at once, without waiting for oFono's CallAdded: fill in the number
+    // and its contact name and go to Dialing. The real call, when it appears, takes over its
+    // object path (see onCallAdded/applyProps).
     m_number = number;
     m_name = contactName(number);
     m_lookedUp = number;
+    placeDial();
     setState(State::Dialing);
+}
+
+void Telephony::placeDial()
+{
+    m_modem = m_modems.value(m_dialIndex);
+    emit logLine(QStringLiteral("Phone: dialing %1 on %2").arg(m_pendingNumber, m_modem));
+    // Prefer the root helper (oFono denies Dial to the app itself: AccessDenied). It replies
+    // via onCallActionResult(); the real call then arrives on oFono's CallAdded signal.
+    if (m_callHelper && m_callHelper(QStringLiteral("dial ") + m_modem + QLatin1Char(' ') + m_pendingNumber))
+        return;
+    QDBusMessage m = QDBusMessage::createMethodCall(kService, m_modem, kVoiceMgr, QStringLiteral("Dial"));
+    m << m_pendingNumber << QStringLiteral("default"); // number, caller-id default
+    auto *w = new QDBusPendingCallWatcher(m_bus.asyncCall(m), this);
+    connect(w, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w) {
+        w->deleteLater();
+        const QDBusMessage reply = w->reply();
+        if (reply.type() == QDBusMessage::ErrorMessage)
+            onCallActionResult(QStringLiteral("dial"), false, reply.errorName() + QLatin1Char(' ') + reply.errorMessage());
+        else
+            onCallActionResult(QStringLiteral("dial"), true, QString());
+    });
 }
 
 QString Telephony::contactName(const QString &number) const
@@ -436,7 +443,14 @@ void Telephony::onCallActionResult(const QString &action, bool ok, const QString
         return;
     }
     emit logLine(QStringLiteral("Phone: %1 failed: %2").arg(action, error));
-    // A dial that was refused leaves the optimistic call screen with nothing behind it.
-    if (action == QLatin1String("dial") && m_call.isEmpty())
-        clearCall();
+    if (action == QLatin1String("dial") && m_call.isEmpty()) {
+        // This modem refused the call; on a dual-SIM phone the other one may take it.
+        if (m_dialIndex + 1 < m_modems.size()) {
+            ++m_dialIndex;
+            emit logLine(QStringLiteral("Phone: retrying dial on ") + m_modems.value(m_dialIndex));
+            placeDial();
+            return;
+        }
+        clearCall(); // out of modems to try — drop the optimistic screen
+    }
 }
