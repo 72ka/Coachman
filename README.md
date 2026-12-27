@@ -6,9 +6,11 @@ projection protocol directly to the head unit, the same way the phone side of
 Android Auto does, with no Google software involved.
 
 > **Status: the first milestone is reached.** On 21 December 2026 a Commodore Callback 8020
-> put its picture on a 2023 Chevrolet Trailblazer's screen over USB. Coachman now shows a
-> home screen, a map with spoken turn-by-turn directions and music controls there, and sends
-> the phone's music to the car's speakers (sound is new, not yet tried in the car). Calls come next.
+> put its picture on a 2023 Chevrolet Trailblazer's screen over USB. Coachman shows a home
+> screen, a map with spoken turn-by-turn directions and music controls, and plays the phone's
+> music through the car's speakers. Phone calls are the current work: incoming and in-progress
+> calls, a contact list and dialling are in, with the call's audio over the car's Bluetooth
+> hands-free.
 >
 > **Wireless is disabled for now** while wired is being finished. The code is still built and
 > tested; configure with `-DCOACHMAN_WIRELESS=ON` to offer it in the app.
@@ -27,7 +29,8 @@ Android Auto does, with no Google software involved.
 | Map: moving, tilted vector map; search and nearby places from the car; a choice of routes; stops on the way; lanes, exits and speed limits; rerouting; tiles stored along the route | 🚧 checked on a PC with real map data; new in the car |
 | Music through the car's speakers, over Android Auto's own sound channel | ✅ works in the car |
 | Spoken directions, on the car's own speech channel, with the music turned down meanwhile | ✅ works in the car (this fork adds a Czech neural voice, Piper "Kasandra") |
-| Live traffic, calls and messages | ⏳ later |
+| Phone: incoming/active call screen, favourites and all contacts, dialling by keypad or by name, through oFono (audio via the car's Bluetooth hands-free) | 🚧 contacts read on the phone; the call screen and dialling are new, in testing |
+| Live traffic and messages | ⏳ later |
 
 ## How a session goes
 
@@ -162,6 +165,24 @@ music the pretend car hears: `ffplay -f s16le -ar 48000 -ac 2 out.pcm`. Add
 `--save-speech speech.pcm` to keep the spoken directions on their own channel too
 (`ffplay -f s16le -ar 16000 -ac 1 speech.pcm`), to hear that the music was turned down while
 they played.
+
+## Phone
+
+A fourth button, **Phone**, joins Home, Maps and Music in the menu. As with stock Android
+Auto, Coachman only drives the call and draws the screen — the call's audio goes through the
+car's **Bluetooth hands-free**, so the phone must be paired with the car for sound.
+
+* **Incoming and in-progress calls** take over the whole screen, over whatever is shown: an
+  incoming call offers Answer and Decline; an active one shows its timer, Mute and Hang up.
+* **Dialling** has a letter keyboard to find a contact by name and a number keypad to dial.
+  The contact list — favourites first, then everyone, one number each — scrolls with a finger
+  or the up/down arrows. Tapping a contact only selects it (it is ringed and shown in the
+  field); nothing is called until the green **Call** button, which dials the selected contact,
+  or else the number typed. Pressing Call brings up the call screen at once.
+* **Contacts** are read for the app by the root helper **coachman-usbd** (the app cannot open
+  the phone's privileged contacts database itself), over the same control socket it uses for
+  wired USB; numbers are normalised to international form. Calls go through **oFono**,
+  Sailfish's telephony stack.
 
 ## Maps
 
@@ -313,9 +334,9 @@ carui/       the car screen: drawing, touch and keys (QtGui only)
 video/       H.264 encoder and colour conversion
 voice/       text to speech
 tools/       coachman-fakehu (pretend car over TCP), coachman-usbhost (pretend car over USB),
-             coachman-phone (PC phone side), usbd/ (the phone's wired-mode helper)
+             coachman-phone (PC phone side), usbd/ (the phone's wired-mode helper; also reads the contacts)
 tests/       protocol tests, run in CI with sanitizers
-app/         Sailfish app: Qt 5 / Silica UI, MPRIS, BlueZ, ConnMan
+app/         Sailfish app: Qt 5 / Silica UI, MPRIS, BlueZ, ConnMan, oFono (calls)
 rpm/         package spec
 ```
 
@@ -323,8 +344,8 @@ rpm/         package spec
 
 1. Try music and spoken directions in the car.
 2. A longer drive with the map, and searching by voice in it.
-3. Live traffic, if there is a way worth taking.
-4. Calls and messages.
+3. Finish the phone: the call screen and dialling in the car, then recent calls and messages.
+4. Live traffic, if there is a way worth taking.
 5. Wireless: phone → car over Bluetooth and Wi-Fi.
 
 ## Navigation: a Vela-style Pure Maps provider (future reference)
