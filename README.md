@@ -5,15 +5,16 @@ Commodore Callback 8020, on a car's Android Auto screen. It speaks the Android A
 projection protocol directly to the head unit, the same way the phone side of
 Android Auto does, with no Google software involved.
 
-> **Status: the first milestone is reached.** On 21 December 2026 a Commodore Callback 8020
-> put its picture on a 2023 Chevrolet Trailblazer's screen over USB. Coachman shows a home
-> screen, a map with spoken turn-by-turn directions and music controls, and plays the phone's
-> music through the car's speakers. Phone calls are the current work: incoming and in-progress
-> calls, a contact list and dialling are in, with the call's audio over the car's Bluetooth
-> hands-free.
+> **Status: it works in the car.** Driving a Commodore Callback 8020 with a 2023 Chevrolet
+> Trailblazer, Coachman shows its home screen, its own map with spoken turn-by-turn directions
+> (a Czech neural voice in this fork), live traffic on the arrival time, discreet speed-camera
+> warnings and music controls, and plays the phone's music through the car's speakers — all
+> confirmed in the car over USB.
 >
-> **Wireless is disabled for now** while wired is being finished. The code is still built and
-> tested; configure with `-DCOACHMAN_WIRELESS=ON` to offer it in the app.
+> **Not tried in the car yet:** the wireless link (it connects, but has not been road-tested, and
+> keeping the phone's own internet up over it is still unsolved), and phone calls (the call
+> screen, contacts and dialling are built and run on a PC). Wireless ships in the app; build with
+> `-DCOACHMAN_WIRELESS=OFF` to leave it out.
 
 ## What works today
 
@@ -22,15 +23,18 @@ Android Auto does, with no Google software involved.
 | Protocol core (framing, TLS, version, service discovery, channels, video setup, acks, touch, ping, shutdown) | ✅ done, covered by tests |
 | Wireless bootstrap messages (Bluetooth RFCOMM: where to connect, car Wi-Fi details) | ✅ done, covered by tests |
 | Fake head unit + PC phone tool, streaming real H.264 end to end over TCP | ✅ done, checked on every push |
-| Sailfish app: Bluetooth via BlueZ, joining the car Wi-Fi via ConnMan, video encoded with the bundled OpenH264, Silica UI | ✅ runs on a Commodore Callback 8020 and shows its picture in a 2023 Chevrolet Trailblazer, both over USB and wirelessly |
+| Sailfish app: Bluetooth via BlueZ, joining the car Wi-Fi via ConnMan, video encoded with the bundled OpenH264, Silica UI | ✅ runs on a Commodore Callback 8020 and shows its picture in a 2023 Chevrolet Trailblazer over USB |
 | Wired USB: accessory protocol, FunctionFS descriptors, phone-side helper, relay | ✅ done; core and relay covered by tests |
 | Wired USB on the Callback itself | ✅ works in the car |
-| Car screen: clock, music controls (SimpMusic first, or any other MPRIS player), touch and steering-wheel media keys | 🚧 checked on a PC; new in the car |
-| Map: moving, tilted vector map; search and nearby places from the car; a choice of routes; stops on the way; lanes, exits and speed limits; rerouting; tiles stored along the route | 🚧 checked on a PC with real map data; new in the car |
+| Car screen: clock, music controls (SimpMusic first, or any other MPRIS player), touch and steering-wheel media keys | ✅ works in the car |
+| Map: moving, tilted vector map; search and nearby places from the car; a choice of routes; stops on the way; lanes, exits and speed limits; rerouting; tiles stored along the route | ✅ works in the car |
 | Music through the car's speakers, over Android Auto's own sound channel | ✅ works in the car |
 | Spoken directions, on the car's own speech channel, with the music turned down meanwhile | ✅ works in the car (Flite English is built in; this fork adds downloadable neural voices, see [Voices](#voices)) |
-| Phone: incoming/active call screen, favourites and all contacts, dialling by keypad or by name, through oFono (audio via the car's Bluetooth hands-free) | 🚧 contacts read on the phone; the call screen and dialling are new, in testing |
-| Live traffic and messages | ⏳ later |
+| Live traffic on the arrival time and jams on the route (opt-in, read from Google Maps without an account) | ✅ works in the car |
+| Speed-camera warnings (opt-in, from OpenStreetMap): a discreet badge and a soft chime | ✅ works in the car |
+| Wireless: phone → car over Bluetooth and Wi-Fi | 🚧 built and shipped; connects, but not road-tested, and keeping the phone's internet up over it is unsolved |
+| Phone: incoming/active call screen, favourites and all contacts, dialling by keypad or by name, through oFono (audio via the car's Bluetooth hands-free) | 🚧 contacts read on the phone; the call screen and dialling built, not yet tried in the car |
+| Messages | ⏳ later |
 
 ## How a session goes
 
@@ -186,8 +190,9 @@ car's **Bluetooth hands-free**, so the phone must be paired with the car for sou
 
 ## Maps
 
-Coachman draws its own map and works like the one in stock Android Auto, without Google:
-no account, no key, and nothing is sent to a Google server.
+Coachman draws its own map and works like the one in stock Android Auto, without Google: no
+account and no key, and nothing goes to a Google server (the one exception is the optional
+live-traffic feature below, which you turn on yourself).
 
 * **Home** shows the map with the next turn, beside the music (Settings can leave out the map, and
   move the menu bar to the bottom). **Maps** has all of it.
@@ -198,6 +203,10 @@ no account, no key, and nothing is sent to a Google server.
   During a drive a place can be added as a stop on the way.
 * **On the way**: the turn and the one after it, lanes, exit numbers, the speed limit, arrival
   time, an overview of the route, and a new route when you leave this one.
+* **Live traffic and speed cameras** are optional (Settings), both off by default. Traffic
+  adjusts the arrival time and shades jams on the route; it reads Google Maps without an
+  account (see the notes below). A speed camera ahead brings a discreet badge and a soft chime,
+  from OpenStreetMap data — advisory, and illegal to use while driving in some countries.
 * **The voice** is made on the phone. [Flite](https://github.com/festvox/flite) (American
   English) is built in and always works; a clearer neural voice for your language can be
   downloaded in the app (see [Voices](#voices)). The loudspeaker button silences it.
@@ -241,9 +250,11 @@ How it works: `core/` opens the car's microphone channel and finds the end of th
 (`VoiceRecorder`), `app/src/VoiceSearch.cpp` talks to Speech Note over D-Bus, and `map/VoiceQuery.cpp`
 tells a category or a saved place from a name.
 
-There is **no live traffic**: no free, anonymous source of it exists, so arrival times are
-those of open roads. Vela gets traffic from Google's web pages without an account (see the
-notes at the end).
+**Live traffic** (Settings → *Live traffic*, off by default, experimental) adjusts the arrival
+time and shades jams on the route. No free, anonymous source of it exists, so Coachman reads
+Google Maps without an account, the way Vela does (see the notes at the end); it may break if
+Google changes, contacts Google only while navigating, and falls back to open-road times when
+it cannot read an answer.
 
 How it works (`map/`): the ground is painted from vector tiles on another thread, somewhat
 larger than the screen, and each frame turns and tilts it into place. Names, the route and
@@ -368,11 +379,11 @@ rpm/         package spec
 
 ## Next steps
 
-1. Try music and spoken directions in the car.
-2. A longer drive with the map, and searching by voice in it.
-3. Finish the phone: the call screen and dialling in the car, then recent calls and messages.
-4. Live traffic, if there is a way worth taking.
-5. Wireless: phone → car over Bluetooth and Wi-Fi.
+1. Try phone calls in the car (the call screen, contacts and dialling), then add recent calls
+   and messages.
+2. Road-test the wireless link, and keep the phone's own internet up over it (the Wi-Fi to the
+   car must not take the default route from mobile data).
+3. Harden live traffic against Google's changes, and widen speed-camera coverage.
 
 ## Navigation: a Vela-style Pure Maps provider (future reference)
 
