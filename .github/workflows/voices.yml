@@ -39,6 +39,12 @@ jobs:
           en en_US ryan medium Ryan (English)
           pl pl_PL gosia medium Gosia (polski)
           fr fr_FR siwis medium Siwis (français)
+          sk sk_SK lili medium Lili (slovenčina)
+          nl nl_NL ronnie medium Ronnie (Nederlands)
+          fi fi_FI harri medium Harri (suomi)
+          ru ru_RU irina medium Irina (русский)
+          it it_IT paola medium Paola (italiano)
+          es es_ES davefx medium DaveFX (español)
           "
           echo '{"voices":[' > out/voices.json
           first=1

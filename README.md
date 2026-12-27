@@ -278,6 +278,12 @@ per language Coachman is translated into:
 | English | Ryan |
 | Polish | Gosia |
 | French | Siwis |
+| Slovak | Lili |
+| Dutch | Ronnie |
+| Finnish | Harri |
+| Russian | Irina |
+| Italian | Paola |
+| Spanish | DaveFX |
 
 A model is about 60 MB and lands in `~/.local/share/harbour-coachman/voices/<lang>.onnx`, where
 it survives app updates until **Remove all voices**. The catalog (`voices.json`) and the models
