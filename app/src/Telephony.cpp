@@ -251,12 +251,29 @@ QVector<Telephony::Entry> Telephony::search(const QString &query) const
 
 void Telephony::dial(const QString &number)
 {
-    if (m_modem.isEmpty() || number.isEmpty())
+    if (m_modem.isEmpty() || number.isEmpty()) {
+        emit logLine(QStringLiteral("Phone: cannot dial — ")
+                     + (m_modem.isEmpty() ? QStringLiteral("no modem") : QStringLiteral("empty number")));
         return;
+    }
     emit logLine(QStringLiteral("Phone: dialing ") + number);
     QDBusMessage m = QDBusMessage::createMethodCall(kService, m_modem, kVoiceMgr, QStringLiteral("Dial"));
     m << number << QString(); // number, default caller-id
-    m_bus.asyncCall(m);
+    // Watch the reply: oFono refuses a bad number or an unpermitted call, and without
+    // this the failure is silent and the optimistic call screen (below) just hangs.
+    auto *w = new QDBusPendingCallWatcher(m_bus.asyncCall(m), this);
+    connect(w, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w) {
+        w->deleteLater();
+        const QDBusMessage reply = w->reply();
+        if (reply.type() == QDBusMessage::ErrorMessage) {
+            emit logLine(QStringLiteral("Phone: Dial failed: ") + reply.errorName()
+                         + QLatin1Char(' ') + reply.errorMessage());
+            if (m_call.isEmpty()) // no real call arrived; drop the optimistic screen
+                clearCall();
+        } else {
+            emit logLine(QStringLiteral("Phone: Dial accepted"));
+        }
+    });
     // Show the call screen at once, without waiting for oFono's CallAdded: fill in the
     // number and its contact name and go to Dialing. The real call, when it appears,
     // carries the same state and takes over its object path (see onCallAdded/applyProps).
