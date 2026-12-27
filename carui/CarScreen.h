@@ -216,4 +216,14 @@ private:
     QVector<Contact> m_matches; // contacts matching the typed query
     QString m_dial;             // the number/name typed on the Phone page
     bool m_phoneKeyboard = true; // Phone page tab: true = letter keyboard (search), false = dial pad
+    // Scrolling of the Phone contact list (drag with a finger, or the up/down arrows).
+    qreal m_phoneScroll = 0;    // pixels the list is scrolled down by
+    qreal m_phoneScrollMax = 0; // the most it can scroll (0 = fits, no scrolling)
+    qreal m_phoneRowH = 0;      // one row's height (pitch), for paging and hit mapping
+    int m_phoneBase = 0;        // contact index drawn in the first visible row slot
+    QRectF m_phoneListRect;     // the list viewport, for drag hit-testing
+    bool m_listMaybe = false;   // a touch began in the list (may become a drag)
+    bool m_listDragging = false;
+    QPointF m_dragFrom;
+    qreal m_dragStartScroll = 0;
 };

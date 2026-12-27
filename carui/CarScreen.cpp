@@ -215,6 +215,7 @@ void CarScreen::setCallSeconds(int s)
 void CarScreen::setFavorites(const QVector<Contact> &favorites)
 {
     m_favorites = favorites;
+    m_phoneScroll = 0; // a changed list starts at the top
     if (m_page == Page::Phone) {
         layout();
         emit changed();
@@ -224,6 +225,7 @@ void CarScreen::setFavorites(const QVector<Contact> &favorites)
 void CarScreen::setContactMatches(const QVector<Contact> &matches)
 {
     m_matches = matches;
+    m_phoneScroll = 0; // a new result set starts at the top
     if (m_page == Page::Phone) {
         layout();
         emit changed();
@@ -393,14 +395,40 @@ void CarScreen::layout()
         const qreal contentTop = tabTop + tabH + u(10);
         const bool canCall = !m_dial.trimmed().isEmpty();
 
-        if (m_phoneKeyboard) { // letters: a few match rows on top, the keyboard filling the rest
-            // Keep a fixed, always-visible list (so matches show even on a short screen); the
-            // keyboard takes whatever is left and its keys size to fit.
-            const int listRows = m_menuAtBottom ? 2 : 3;
-            for (int i = 0; i < qMin(listRows, phoneList().size()); ++i)
-                m_hits.append({Button(Fav0 + i), QRectF(a.left() + u(16), contentTop + i * u(66), a.width() - u(32), u(60)), true});
-            const qreal kbTop = contentTop + listRows * u(66) + u(6);
-            const qreal kh = (a.bottom() - u(6) - kbTop) / 4;
+        // A scrollable contact list inside the given viewport: rows follow a finger drag,
+        // and up/down arrows page through them when there are more than fit. Fav0+j is the
+        // j-th visible slot; m_phoneBase is the contact drawn in it.
+        const auto addList = [&](const QRectF &vp) {
+            const int n = phoneList().size();
+            const qreal rowH = u(76);
+            const bool scroll = n * rowH > vp.height() + 0.5;
+            const qreal arrowW = scroll ? u(72) : 0;
+            const QRectF list(vp.left(), vp.top(), vp.width() - arrowW, vp.height());
+            m_phoneListRect = list;
+            m_phoneRowH = rowH;
+            m_phoneScrollMax = qMax(qreal(0), n * rowH - list.height());
+            m_phoneScroll = qBound(qreal(0), m_phoneScroll, m_phoneScrollMax);
+            const int first = int(m_phoneScroll / rowH);
+            m_phoneBase = first;
+            const qreal y0 = list.top() - (m_phoneScroll - first * rowH);
+            for (int j = 0; first + j < n && j < 10; ++j) {
+                const qreal top = y0 + j * rowH;
+                if (top >= list.bottom())
+                    break;
+                const QRectF vis = QRectF(list.left(), top, list.width(), rowH - u(8)).intersected(list);
+                if (vis.height() >= rowH * 0.45) // enough showing to be worth a tap
+                    m_hits.append({Button(Fav0 + j), vis, true});
+            }
+            if (scroll) {
+                const qreal ax = list.right() + u(6), aw = arrowW - u(10), ah = (vp.height() - u(8)) / 2;
+                m_hits.append({MoreUp, QRectF(ax, vp.top(), aw, ah), m_phoneScroll > 0.5});
+                m_hits.append({MoreDown, QRectF(ax, vp.top() + ah + u(8), aw, ah), m_phoneScroll < m_phoneScrollMax - 0.5});
+            }
+        };
+
+        if (m_phoneKeyboard) { // letters: the list on top, the keyboard filling the bottom
+            const qreal kbRowH = m_menuAtBottom ? u(46) : u(56), kbTop = a.bottom() - u(6) - 4 * kbRowH;
+            addList(QRectF(a.left() + u(16), contentTop, a.width() - u(32), kbTop - u(8) - contentTop));
             const qreal w = (a.width() - u(20)) / 10;
             const qreal rowOff[3] = {0, w / 2, w * 3 / 2}; // centre the 9- and 7-key rows
             const int rowLen[3] = {10, 9, 7};
@@ -408,12 +436,11 @@ void CarScreen::layout()
             for (int r = 0; r < 3; ++r)
                 for (int cI = 0; cI < rowLen[r]; ++cI, ++k)
                     m_hits.append({Button(Key0 + k),
-                                   QRectF(a.left() + u(10) + rowOff[r] + cI * w, kbTop + r * kh, w, kh).adjusted(u(3), u(3), -u(3), -u(3)), true});
-            // Bottom row: backspace, a wide space, and Call.
-            const qreal by = kbTop + 3 * kh;
-            m_hits.append({PadErase, QRectF(a.left() + u(10), by, u(120), kh).adjusted(u(3), u(3), -u(3), -u(3)), !m_dial.isEmpty()});
-            m_hits.append({Space2, QRectF(a.left() + u(134), by, a.width() - u(144) - u(190), kh).adjusted(u(3), u(3), -u(3), -u(3)), true});
-            m_hits.append({PadCall, QRectF(a.right() - u(196), by, u(186), kh).adjusted(u(3), u(3), -u(3), -u(3)), canCall});
+                                   QRectF(a.left() + u(10) + rowOff[r] + cI * w, kbTop + r * kbRowH, w, kbRowH).adjusted(u(3), u(3), -u(3), -u(3)), true});
+            const qreal by = kbTop + 3 * kbRowH;
+            m_hits.append({PadErase, QRectF(a.left() + u(10), by, u(120), kbRowH).adjusted(u(3), u(3), -u(3), -u(3)), !m_dial.isEmpty()});
+            m_hits.append({Space2, QRectF(a.left() + u(134), by, a.width() - u(144) - u(190), kbRowH).adjusted(u(3), u(3), -u(3), -u(3)), true});
+            m_hits.append({PadCall, QRectF(a.right() - u(196), by, u(186), kbRowH).adjusted(u(3), u(3), -u(3), -u(3)), canCall});
         } else { // numbers: the pad on the right, the list on the left
             const qreal padW = u(300), padX = a.right() - u(16) - padW;
             const qreal padH = a.bottom() - u(16) - contentTop, kw = padW / 3, kh = padH / 5;
@@ -423,11 +450,7 @@ void CarScreen::layout()
             const qreal by = contentTop + 4 * kh;
             m_hits.append({PadErase, QRectF(padX, by, kw, kh).adjusted(u(4), u(4), -u(4), -u(4)), !m_dial.isEmpty()});
             m_hits.append({PadCall, QRectF(padX + kw, by, 2 * kw, kh).adjusted(u(4), u(4), -u(4), -u(4)), canCall});
-            const qreal listLeft = a.left() + u(16), listW = padX - u(16) - listLeft;
-            const int fit = int((a.bottom() - u(16) - contentTop) / u(76));
-            const int count = qMin(qMin(rows(), fit), phoneList().size());
-            for (int i = 0; i < count; ++i)
-                m_hits.append({Button(Fav0 + i), QRectF(listLeft, contentTop + i * u(76), listW, u(68)), true});
+            addList(QRectF(a.left() + u(16), contentTop, padX - u(16) - (a.left() + u(16)), a.bottom() - u(16) - contentTop));
         }
         return;
     }
@@ -626,6 +649,43 @@ void CarScreen::touch(Touch phase, int x, int y)
             m_panning = false;
         return;
     }
+
+    // Drag the Phone contact list with a finger (a little play first, so a tap still taps).
+    if (phase == Touch::Down)
+        m_listMaybe = m_page == Page::Phone && m_phoneScrollMax > 0.5 && m_phoneListRect.contains(p);
+    if (m_listMaybe) {
+        if (phase == Touch::Down) {
+            m_dragFrom = p;
+            m_dragStartScroll = m_phoneScroll;
+            m_listDragging = false;
+            m_pressed = hit(p);
+            m_pressInside = m_pressed != None;
+            emit changed();
+        } else if (phase == Touch::Move) {
+            if (!m_listDragging && qAbs(p.y() - m_dragFrom.y()) > u(12)) {
+                m_listDragging = true;
+                m_pressed = None;
+                m_pressInside = false;
+            }
+            if (m_listDragging) {
+                m_phoneScroll = qBound(qreal(0), m_dragStartScroll - (p.y() - m_dragFrom.y()), m_phoneScrollMax);
+                layout();
+                emit changed();
+            }
+        } else { // Up or Cancel
+            const Button b = (!m_listDragging && phase == Touch::Up && m_pressed != None && hit(p) == m_pressed)
+                                 ? m_pressed : None;
+            m_pressed = None;
+            m_pressInside = false;
+            m_listMaybe = false;
+            m_listDragging = false;
+            if (b != None)
+                activate(b);
+            else
+                emit changed();
+        }
+        return;
+    }
     switch (phase) {
     case Touch::Down:
         m_pressed = hit(p);
@@ -659,6 +719,7 @@ void CarScreen::activate(Button b)
     case NavPhone:
         m_dial.clear();
         m_matches.clear();
+        m_phoneScroll = 0;
         setPage(Page::Phone);
         emit phoneOpened();
         break;
@@ -731,7 +792,12 @@ void CarScreen::activate(Button b)
         break;
     case MoreUp:
     case MoreDown:
-        m_firstResult = qMax(0, m_firstResult + (b == MoreUp ? -rows() : rows()));
+        if (m_page == Page::Phone) { // page the contact list, keeping one row of overlap
+            const qreal page = qMax(m_phoneRowH, m_phoneListRect.height() - m_phoneRowH);
+            m_phoneScroll = qBound(qreal(0), m_phoneScroll + (b == MoreUp ? -page : page), m_phoneScrollMax);
+        } else {
+            m_firstResult = qMax(0, m_firstResult + (b == MoreUp ? -rows() : rows()));
+        }
         layout();
         emit changed();
         break;
@@ -752,6 +818,7 @@ void CarScreen::activate(Button b)
     case TabKeys:
     case TabPad:
         m_phoneKeyboard = b == TabKeys;
+        m_phoneScroll = 0;
         layout();
         emit changed();
         break;
@@ -780,8 +847,8 @@ void CarScreen::activate(Button b)
             layout();
             emit changed();
         } else if (b >= Fav0) {
-            const int i = b - Fav0;
-            if (i < phoneList().size())
+            const int i = m_phoneBase + (b - Fav0); // the slot's contact, allowing for scroll
+            if (i >= 0 && i < phoneList().size())
                 emit dialNumber(phoneList()[i].number);
         } else if (b >= Key0) {
             if (m_page == Page::Phone) { // the Phone search keyboard types into the number/name field
@@ -924,25 +991,43 @@ void CarScreen::paintPhone(QPainter &p)
     tab(TabKeys, tr("Keyboard"), m_phoneKeyboard);
     tab(TabPad, tr("Keypad"), !m_phoneKeyboard);
 
-    // The list: favourites when nothing is typed, otherwise the search matches.
+    // The list (favourites, or the matches while typing), scrolled and clipped to its area.
     const QVector<Contact> &list = phoneList();
-    const int shown = [&] {
-        int n = 0;
-        for (const Hit &h : m_hits)
-            if (h.button >= Fav0 && h.button < Pad0)
-                ++n;
-        return qMin(n, list.size());
-    }();
-    for (int i = 0; i < shown; ++i)
-        paintRow(p, buttonRect(Button(Fav0 + i)), pressing(Button(Fav0 + i)), m_accent, list[i].name, list[i].number, QString());
-    if (list.isEmpty()) {
-        const QRectF below = buttonRect(TabKeys);
+    const int n = list.size();
+    if (n > 0 && m_phoneRowH > 0) {
+        p.save();
+        p.setClipRect(m_phoneListRect);
+        const qreal y0 = m_phoneListRect.top() - (m_phoneScroll - m_phoneBase * m_phoneRowH);
+        for (int j = 0; m_phoneBase + j < n; ++j) {
+            const qreal top = y0 + j * m_phoneRowH;
+            if (top >= m_phoneListRect.bottom())
+                break;
+            paintRow(p, QRectF(m_phoneListRect.left(), top, m_phoneListRect.width(), m_phoneRowH - u(8)),
+                     pressing(Button(Fav0 + j)), m_accent, list[m_phoneBase + j].name, list[m_phoneBase + j].number, QString());
+        }
+        p.restore();
+    } else {
         const QString hint = !m_dial.isEmpty() ? tr("No match — tap Call to dial it")
                              : m_phoneKeyboard ? tr("Type a name to find a contact")
                                                : tr("Mark contacts as favourites to call them here");
-        paintText(p, QRectF(m.left() + u(16), below.bottom() + u(14), m.width() - u(32), u(40)), hint, 22, kDim, true,
-                  Qt::AlignHCenter | Qt::AlignTop);
+        paintText(p, QRectF(m_phoneListRect.left(), m_phoneListRect.top() + u(14), m_phoneListRect.width(), u(44)), hint,
+                  22, kDim, true, Qt::AlignHCenter | Qt::AlignTop);
     }
+    // Up/down scroll arrows beside the list (only present when it scrolls).
+    const auto arrow = [&](Button b, bool up) {
+        const QRectF r = buttonRect(b);
+        if (r.isEmpty())
+            return;
+        const bool on = up ? m_phoneScroll > 0.5 : m_phoneScroll < m_phoneScrollMax - 0.5;
+        box(p, r, pressing(b) ? kPressed : kPanel, u(12));
+        p.setPen(QPen(on ? kText : kFaint, u(5), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        const QPointF c = r.center();
+        const qreal dy = up ? -u(6) : u(6);
+        p.drawLine(c + QPointF(-u(12), dy + (up ? u(9) : -u(9))), c + QPointF(0, dy - (up ? u(9) : -u(9))));
+        p.drawLine(c + QPointF(0, dy - (up ? u(9) : -u(9))), c + QPointF(u(12), dy + (up ? u(9) : -u(9))));
+    };
+    arrow(MoreUp, true);
+    arrow(MoreDown, false);
 
     // Backspace: a left chevron, so it needs no particular font.
     const QRectF erase = buttonRect(PadErase);
