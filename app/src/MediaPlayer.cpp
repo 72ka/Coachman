@@ -62,6 +62,12 @@ MediaPlayer::MediaPlayer(const QDBusConnection &bus, QNetworkAccessManager *net,
                          QObject *parent)
     : QObject(parent), m_bus(bus), m_net(net), m_package(preferredPackage)
 {
+    // Many players report Position on request but never announce it (no Seeked, no property
+    // change) while a track plays, so the car's time counter would sit still. Re-read it on a
+    // timer whenever something is playing; the car screen interpolates between the readings.
+    m_posPoll = new QTimer(this);
+    m_posPoll->setInterval(3000);
+    connect(m_posPoll, &QTimer::timeout, this, &MediaPlayer::refreshPosition);
     findPreferred();
     m_bus.connect(QStringLiteral("org.freedesktop.DBus"), QStringLiteral("/org/freedesktop/DBus"),
                   QStringLiteral("org.freedesktop.DBus"), QStringLiteral("NameOwnerChanged"), this,
@@ -259,6 +265,15 @@ void MediaPlayer::publish()
     if (np != m_shown) {
         m_shown = np;
         emit changed(np);
+    }
+    // Keep the position fresh only while a track is actually playing.
+    if (m_posPoll) {
+        if (np.available && np.playing) {
+            if (!m_posPoll->isActive())
+                m_posPoll->start();
+        } else {
+            m_posPoll->stop();
+        }
     }
     loadArt(artUrl, np.title);
 }
