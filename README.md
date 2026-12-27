@@ -28,7 +28,7 @@ Android Auto does, with no Google software involved.
 | Car screen: clock, music controls (SimpMusic first, or any other MPRIS player), touch and steering-wheel media keys | 🚧 checked on a PC; new in the car |
 | Map: moving, tilted vector map; search and nearby places from the car; a choice of routes; stops on the way; lanes, exits and speed limits; rerouting; tiles stored along the route | 🚧 checked on a PC with real map data; new in the car |
 | Music through the car's speakers, over Android Auto's own sound channel | ✅ works in the car |
-| Spoken directions, on the car's own speech channel, with the music turned down meanwhile | ✅ works in the car (this fork adds a Czech neural voice, Piper "Kasandra") |
+| Spoken directions, on the car's own speech channel, with the music turned down meanwhile | ✅ works in the car (Flite English is built in; this fork adds downloadable neural voices, see [Voices](#voices)) |
 | Phone: incoming/active call screen, favourites and all contacts, dialling by keypad or by name, through oFono (audio via the car's Bluetooth hands-free) | 🚧 contacts read on the phone; the call screen and dialling are new, in testing |
 | Live traffic and messages | ⏳ later |
 
@@ -198,8 +198,9 @@ no account, no key, and nothing is sent to a Google server.
   During a drive a place can be added as a stop on the way.
 * **On the way**: the turn and the one after it, lanes, exit numbers, the speed limit, arrival
   time, an overview of the route, and a new route when you leave this one.
-* **The voice** ([Flite](https://github.com/festvox/flite), American English) is made on the
-  phone. The loudspeaker button silences it.
+* **The voice** is made on the phone. [Flite](https://github.com/festvox/flite) (American
+  English) is built in and always works; a clearer neural voice for your language can be
+  downloaded in the app (see [Voices](#voices)). The loudspeaker button silences it.
 * **Colours** follow the sun; Settings has *always light* and *always dark*.
 
 **Try the car screen here**, on the app's first page, shows all this on the phone, voice
@@ -247,6 +248,30 @@ notes at the end).
 How it works (`map/`): the ground is painted from vector tiles on another thread, somewhat
 larger than the screen, and each frame turns and tilts it into place. Names, the route and
 the arrow go on top. Between GPS fixes the arrow moves on along the route.
+
+## Voices
+
+Spoken directions are synthesised on the phone. [Flite](https://github.com/festvox/flite)
+(`cmu_us_slt`, American English) is built into the app and always works without a download.
+For a clearer, natural voice in your own language, the app can download a small neural
+[Piper](https://github.com/rhasspy/piper) model (Settings → **Voices**). One voice is offered
+per interface language:
+
+| Language | Voice |
+|---|---|
+| Czech | Kasandra |
+| German | Thorsten |
+| English | Ryan |
+| Polish | Gosia |
+| French | Siwis |
+
+A model is about 60 MB and lands in `~/.local/share/harbour-coachman/voices/<lang>.onnx`, where
+it survives app updates until **Remove all voices**. The catalog (`voices.json`) and the models
+are hosted on the project's releases, so voices can be added without a new app build. Flite is
+the fallback whenever no neural model for the language is present, or the neural runtime is
+missing — it ships for **aarch64 only**, so armv7hl phones use the English Flite voice. The
+runtime is [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) with espeak-ng phonemisation
+(`voice/Piper.cpp`, `app/src/VoiceStore.cpp`).
 
 ## The certificate question
 
