@@ -815,6 +815,10 @@ void Daemon::netFix(const std::string &ipArg)
     log("netfix: car " + ip + " is on " + dev);
     log("netfix: default routes: " + (defaults.empty() ? std::string("(none)") : defaults));
     log("netfix: DNS: " + shell("cat /etc/resolv.conf | tr '\\n' ' '"));
+    // The full picture, so a stack that behaves differently is diagnosable from the log:
+    // which ConnMan services are connected (is mobile data even online?) and every route.
+    log("netfix: services: " + shell("connmanctl services 2>/dev/null | tr '\\n' ';'"));
+    log("netfix: routes: " + shell("ip -o route show | tr '\\n' ';' | sed 's/  */ /g'"));
     bool other = false; // a default route over something other than the car's Wi-Fi
     for (size_t a = 0; a < defaults.size();) {
         const size_t b = defaults.find('\n', a);
@@ -865,19 +869,37 @@ void Daemon::wifiRoute(const std::string &args, bool manual)
         log("netfix: bad wifi route request");
         return;
     }
-    std::vector<std::string> cmd = {"connmanctl", "config", svc, "ipv4"};
-    if (manual) {
-        cmd.push_back("manual");
-        cmd.push_back(addr);
-        cmd.push_back(mask); // no gateway -> ConnMan adds only the on-link route, no default
-    } else {
-        cmd.push_back("dhcp");
-    }
+    // Prefer gdbus: it can send IPv4.Configuration as a{sv} WITHOUT a Gateway, which is the
+    // whole point (connmanctl's "ipv4 manual" insists on a gateway and would reinstate the
+    // default route). ConnMan then keeps the default route on mobile data.
+    const std::string variant = manual
+        ? "<{'Method': <'manual'>, 'Address': <'" + addr + "'>, 'Netmask': <'" + mask + "'>}>"
+        : "<{'Method': <'dhcp'>}>";
     int out;
-    const pid_t pid = connmanCall(cmd, &out);
-    const std::string err = pid > 0 ? connmanResult(pid, out) : "could not start connmanctl";
-    log(std::string("netfix: connmanctl ipv4 ") + (manual ? "manual" : "dhcp")
-        + (err.empty() ? " (ok)" : " -> " + err));
+    pid_t pid = connmanCall({"gdbus", "call", "--system", "--dest", "net.connman",
+                             "--object-path", svc, "--method", "net.connman.Service.SetProperty",
+                             "IPv4.Configuration", variant}, &out);
+    std::string err = pid > 0 ? connmanResult(pid, out) : "could not start gdbus";
+    if (err == "helper command not found") { // no gdbus: fall back to connmanctl (keeps a gateway)
+        std::vector<std::string> cmd = {"connmanctl", "config", svc, "ipv4"};
+        if (manual) {
+            cmd.push_back("manual");
+            cmd.push_back(addr);
+            cmd.push_back(mask);
+        } else {
+            cmd.push_back("dhcp");
+        }
+        pid = connmanCall(cmd, &out);
+        err = pid > 0 ? connmanResult(pid, out) : "could not start connmanctl";
+        log(std::string("netfix: connmanctl ipv4 ") + (manual ? "manual" : "dhcp")
+            + (err.empty() ? " (ok)" : " -> " + err));
+    } else {
+        log(std::string("netfix: gdbus ipv4 ") + (manual ? "manual" : "dhcp")
+            + (err.empty() ? " (ok)" : " -> " + err));
+    }
+    if (manual)
+        log("netfix: default routes now: "
+            + shell("ip -o route show default | tr '\\n' ';' | sed 's/  */ /g'"));
 }
 
 // Makes a voice-call action on oFono as root (the app itself gets AccessDenied). The app sends
