@@ -221,7 +221,7 @@ Controller::Controller(QObject *parent)
             recs.append({c.name, c.number, c.favorite, c.primary});
         m_telephony->setContacts(recs);
         QVector<CarScreen::Contact> favs;
-        for (const Telephony::Entry &e : m_telephony->favorites())
+        for (const Telephony::Entry &e : m_telephony->allContacts())
             favs.append({e.name, e.number});
         m_screen->setFavorites(favs);
     });

@@ -61,6 +61,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -923,11 +924,13 @@ void Daemon::sendContacts()
 
     struct Row { std::string number, name; bool fav; bool mobile; };
     std::vector<Row> group;
+    std::set<std::string> sent; // numbers already streamed, to drop duplicate copies
     long long curId = -1;
     int n = 0;
     // Stream every number (so an incoming call matches a name from any of them), but mark one
-    // per contact as primary — the first with a Mobile subtype, else the first — for the
-    // favourites list, which shows a single number per contact.
+    // per contact as primary — the first with a Mobile subtype, else the first. qtcontacts-sqlite
+    // keeps an aggregate and its source copies, so the same number shows up under several
+    // contactIds; de-duplicate by number so each appears once.
     auto flush = [&]() {
         if (group.empty())
             return;
@@ -935,6 +938,8 @@ void Daemon::sendContacts()
         for (size_t i = 0; i < group.size(); ++i)
             if (group[i].mobile) { primary = i; break; }
         for (size_t i = 0; i < group.size(); ++i) {
+            if (!sent.insert(group[i].number).second)
+                continue; // this number was already streamed (an aggregate/duplicate copy)
             send("contact " + std::to_string(group[i].fav ? 1 : 0) + " "
                  + std::to_string(i == primary ? 1 : 0) + " " + group[i].number + " " + group[i].name);
             ++n;

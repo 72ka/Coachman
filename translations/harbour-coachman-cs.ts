@@ -855,6 +855,10 @@
         <translation>Nic nenalezeno — klepni na Volat a vytoč</translation>
     </message>
     <message>
+        <source>No contacts on this phone</source>
+        <translation>V telefonu nejsou žádné kontakty</translation>
+    </message>
+    <message>
         <source>Unknown</source>
         <translation>Neznámé</translation>
     </message>

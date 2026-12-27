@@ -11,6 +11,8 @@
 #include <QTimer>
 #include <QVector>
 
+#include <algorithm>
+
 namespace {
 const QString kService = QStringLiteral("org.ofono");
 const QString kManager = QStringLiteral("org.ofono.Manager");
@@ -189,6 +191,22 @@ QVector<Telephony::Entry> Telephony::favorites() const
         if (c.favorite && c.primary && !c.number.isEmpty())
             out.append({c.name.isEmpty() ? c.number : c.name, c.number});
     return out;
+}
+
+QVector<Telephony::Entry> Telephony::allContacts() const
+{
+    QVector<Entry> favs, rest;
+    for (const ContactRec &c : m_phonebook) {
+        if (!c.primary || c.number.isEmpty())
+            continue; // one entry per contact (its primary number)
+        const Entry e{c.name.isEmpty() ? c.number : c.name, c.number};
+        (c.favorite ? favs : rest).append(e);
+    }
+    const auto byName = [](const Entry &a, const Entry &b) { return a.name.localeAwareCompare(b.name) < 0; };
+    std::sort(favs.begin(), favs.end(), byName);
+    std::sort(rest.begin(), rest.end(), byName);
+    favs += rest; // favourites first, then everyone else
+    return favs;
 }
 
 QVector<Telephony::Entry> Telephony::search(const QString &query) const

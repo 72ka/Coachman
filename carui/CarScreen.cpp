@@ -1008,8 +1008,7 @@ void CarScreen::paintPhone(QPainter &p)
         p.restore();
     } else {
         const QString hint = !m_dial.isEmpty() ? tr("No match — tap Call to dial it")
-                             : m_phoneKeyboard ? tr("Type a name to find a contact")
-                                               : tr("Mark contacts as favourites to call them here");
+                                               : tr("No contacts on this phone");
         paintText(p, QRectF(m_phoneListRect.left(), m_phoneListRect.top() + u(14), m_phoneListRect.width(), u(44)), hint,
                   22, kDim, true, Qt::AlignHCenter | Qt::AlignTop);
     }

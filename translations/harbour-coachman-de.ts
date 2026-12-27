@@ -855,6 +855,10 @@
         <translation>Kein Treffer — auf Anrufen tippen zum Wählen</translation>
     </message>
     <message>
+        <source>No contacts on this phone</source>
+        <translation>Keine Kontakte auf diesem Telefon</translation>
+    </message>
+    <message>
         <source>Unknown</source>
         <translation>Unbekannt</translation>
     </message>

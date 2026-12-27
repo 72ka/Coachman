@@ -855,6 +855,10 @@
         <translation>Brak wyników — dotknij Zadzwoń, aby wybrać</translation>
     </message>
     <message>
+        <source>No contacts on this phone</source>
+        <translation>Brak kontaktów w tym telefonie</translation>
+    </message>
+    <message>
         <source>Unknown</source>
         <translation>Nieznany</translation>
     </message>

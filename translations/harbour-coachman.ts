@@ -855,6 +855,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>No contacts on this phone</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Unknown</source>
         <translation type="unfinished"></translation>
     </message>

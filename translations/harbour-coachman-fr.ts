@@ -855,6 +855,10 @@
         <translation>Aucun résultat — appuyez sur Appeler pour composer</translation>
     </message>
     <message>
+        <source>No contacts on this phone</source>
+        <translation>Aucun contact sur ce téléphone</translation>
+    </message>
+    <message>
         <source>Unknown</source>
         <translation>Inconnu</translation>
     </message>
