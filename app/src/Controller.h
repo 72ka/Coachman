@@ -251,6 +251,7 @@ private:
     bool m_checkingSound = false;
     int m_soundPeak = 0;
     coachman::WifiDetails m_wifi;
+    QString m_wifiService; // the joined car Wi-Fi service, to restore to DHCP on teardown
     coachman::VideoConfig m_videoConfig;
 
     QString m_status;

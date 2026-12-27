@@ -27,6 +27,10 @@ public:
     void join(const QString &ssid, const QString &passphrase);
     void cancel();
     QString passphrase() const { return m_passphrase; }
+    // The joined service and its DHCP-assigned netmask, so the helper can reconfigure the
+    // car's Wi-Fi to a gateway-less route (keeps the internet on mobile data).
+    QString servicePath() const { return m_servicePath; }
+    QString netmask() const { return m_netmask; }
 
     // Joins servicePath with the passphrase as a privileged caller, or with an empty path
     // turns Wi-Fi on. Returns false if the helper is not running.
@@ -53,6 +57,7 @@ private:
     QString m_ssid;
     QString m_passphrase;
     QString m_servicePath;
+    QString m_netmask;
     QTimer *m_pollTimer;
     int m_scanAttempts = 0;
     int m_pollCount = 0;

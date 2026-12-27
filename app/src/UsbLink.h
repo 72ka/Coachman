@@ -32,6 +32,11 @@ public:
     // Asks the root helper to keep the internet on mobile data while the car's Wi-Fi (which
     // has none) is joined, by dropping that Wi-Fi's default route. See the helper's netFix().
     void fixNetwork(const QString &headUnitIp);
+    // Reconfigure the car's Wi-Fi service to a static address with no gateway, so ConnMan
+    // never routes the internet through it (mobile data keeps the default route); and the
+    // reverse, back to DHCP, when disconnecting. Privileged: done by the root helper.
+    void wifiNoRoute(const QString &servicePath, const QString &address, const QString &netmask);
+    void wifiRestoreRoute(const QString &servicePath);
     // Ask the root helper to stream the user's contacts (it can read the privileged database
     // the app cannot). The result arrives in contactsLoaded().
     void fetchContacts();

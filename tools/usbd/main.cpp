@@ -13,6 +13,10 @@
 //                              hold (after this session, ignore the car until it is
 //                              unplugged) | resume
 //                              wifi-on | wifi-join <connman service> <hex passphrase>
+//                              netfix <head-unit ip> (drop the car Wi-Fi's default route)
+//                              wifi-noroute <connman service> <addr> <netmask> (static,
+//                              gateway-less, so mobile data keeps the default route)
+//                              wifi-route-restore <connman service> (back to DHCP)
 //                              contacts (stream the user's contacts: see sendContacts)
 //                            replies/events:
 //                              state <idle|waiting|connected|error|stopped> <detail>
@@ -89,8 +93,8 @@ std::string shell(const std::string &cmd)
     return out;
 }
 
-// Runs dbus-send as root with the group "privileged", which ConnMan requires of
-// whoever changes or joins a network. Returns its pid; its output goes to *output.
+// Runs args[0] (dbus-send or connmanctl) as root with the group "privileged", which ConnMan
+// requires of whoever changes or joins a network. Returns its pid; output goes to *output.
 pid_t connmanCall(const std::vector<std::string> &args, int *output)
 {
     int fds[2];
@@ -107,7 +111,7 @@ pid_t connmanCall(const std::vector<std::string> &args, int *output)
         for (const auto &a : args)
             argv.push_back(const_cast<char *>(a.c_str()));
         argv.push_back(nullptr);
-        ::execvp("dbus-send", argv.data());
+        ::execvp(args.empty() ? "" : args[0].c_str(), argv.data());
         ::_exit(127);
     }
     ::close(fds[1]);
@@ -135,7 +139,7 @@ std::string connmanResult(pid_t pid, int output)
     if (WIFEXITED(status) && WEXITSTATUS(status) == 0)
         return std::string();
     if (WIFEXITED(status) && WEXITSTATUS(status) == 127)
-        return "dbus-send is not installed";
+        return "helper command not found";
     for (char &c : text)
         if (c == '\n' || c == '\r')
             c = ' ';
@@ -237,6 +241,7 @@ private:
     void watchPort();
     void wifiJoin(const std::string &args);
     void netFix(const std::string &ipArg);
+    void wifiRoute(const std::string &args, bool manual);
     void sendContacts();
     void pollWifi();
     bool makeGadget(uint16_t vendor, uint16_t product, const char *type, std::string &error);
@@ -727,6 +732,10 @@ void Daemon::handleControl(const std::string &line)
         wifiJoin(line.substr(10));
     } else if (line.rfind("netfix ", 0) == 0) {
         netFix(line.substr(7));
+    } else if (line.rfind("wifi-noroute ", 0) == 0) {
+        wifiRoute(line.substr(13), true);
+    } else if (line.rfind("wifi-route-restore ", 0) == 0) {
+        wifiRoute(line.substr(19), false);
     } else if (line == "contacts") {
         sendContacts();
     } else {
@@ -820,6 +829,50 @@ void Daemon::netFix(const std::string &ipArg)
     log("netfix: dropping the car's default route so the internet stays on mobile data");
     shell("ip route del default dev " + dev);
     log("netfix: default routes after: " + shell("ip -o route show default"));
+}
+
+// Reconfigure the car's Wi-Fi ConnMan service so the internet stays on mobile data: set a
+// static address with no gateway (ConnMan then adds only the on-link route to the head unit,
+// never a default route), or put it back to DHCP on disconnect. Validates everything from the
+// socket: only a wifi service path, and dotted-decimal address/netmask.
+void Daemon::wifiRoute(const std::string &args, bool manual)
+{
+    const size_t s1 = args.find(' ');
+    const std::string svc = args.substr(0, s1);
+    const std::string rest = s1 == std::string::npos ? std::string() : args.substr(s1 + 1);
+    const size_t s2 = rest.find(' ');
+    const std::string addr = rest.substr(0, s2);
+    const std::string mask = s2 == std::string::npos ? std::string() : rest.substr(s2 + 1);
+
+    static const std::string prefix = "/net/connman/service/wifi_";
+    bool ok = svc.rfind(prefix, 0) == 0;
+    for (size_t i = prefix.size(); ok && i < svc.size(); ++i)
+        ok = std::isalnum(static_cast<unsigned char>(svc[i])) || svc[i] == '_';
+    const auto dotted = [](const std::string &s) {
+        if (s.size() < 7 || s.size() > 15)
+            return false;
+        for (char c : s)
+            if (!std::isdigit(static_cast<unsigned char>(c)) && c != '.')
+                return false;
+        return true;
+    };
+    if (!ok || (manual && (!dotted(addr) || !dotted(mask)))) {
+        log("netfix: bad wifi route request");
+        return;
+    }
+    std::vector<std::string> cmd = {"connmanctl", "config", svc, "ipv4"};
+    if (manual) {
+        cmd.push_back("manual");
+        cmd.push_back(addr);
+        cmd.push_back(mask); // no gateway -> ConnMan adds only the on-link route, no default
+    } else {
+        cmd.push_back("dhcp");
+    }
+    int out;
+    const pid_t pid = connmanCall(cmd, &out);
+    const std::string err = pid > 0 ? connmanResult(pid, out) : "could not start connmanctl";
+    log(std::string("netfix: connmanctl ipv4 ") + (manual ? "manual" : "dhcp")
+        + (err.empty() ? " (ok)" : " -> " + err));
 }
 
 // Reads the user's contacts from qtcontacts-sqlite and streams favourites and numbers to

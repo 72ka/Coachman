@@ -121,6 +121,19 @@ void UsbLink::fixNetwork(const QString &headUnitIp)
         sendCommand(QStringLiteral("netfix ") + headUnitIp);
 }
 
+void UsbLink::wifiNoRoute(const QString &servicePath, const QString &address, const QString &netmask)
+{
+    if (helperRunning() && !servicePath.isEmpty() && !address.isEmpty() && !netmask.isEmpty())
+        sendCommand(QStringLiteral("wifi-noroute ") + servicePath + QLatin1Char(' ') + address
+                    + QLatin1Char(' ') + netmask);
+}
+
+void UsbLink::wifiRestoreRoute(const QString &servicePath)
+{
+    if (helperRunning() && !servicePath.isEmpty())
+        sendCommand(QStringLiteral("wifi-route-restore ") + servicePath);
+}
+
 void UsbLink::fetchContacts()
 {
     m_contacts.clear();

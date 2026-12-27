@@ -206,6 +206,7 @@ void WifiJoiner::finish()
     m_active = false;
     const QVariantMap props = serviceProperties(m_servicePath);
     const QVariantMap ipv4 = toVariantMap(props.value(QStringLiteral("IPv4")));
+    m_netmask = ipv4.value(QStringLiteral("Netmask")).toString();
     emit joined(ipv4.value(QStringLiteral("Address")).toString());
 }
 
