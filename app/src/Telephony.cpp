@@ -257,6 +257,13 @@ void Telephony::dial(const QString &number)
     QDBusMessage m = QDBusMessage::createMethodCall(kService, m_modem, kVoiceMgr, QStringLiteral("Dial"));
     m << number << QString(); // number, default caller-id
     m_bus.asyncCall(m);
+    // Show the call screen at once, without waiting for oFono's CallAdded: fill in the
+    // number and its contact name and go to Dialing. The real call, when it appears,
+    // carries the same state and takes over its object path (see onCallAdded/applyProps).
+    m_number = number;
+    m_name = contactName(number);
+    m_lookedUp = number;
+    setState(State::Dialing);
 }
 
 QString Telephony::contactName(const QString &number) const
@@ -347,9 +354,17 @@ void Telephony::answer()
 
 void Telephony::hangup()
 {
-    if (m_call.isEmpty())
+    if (!m_call.isEmpty()) {
+        m_bus.asyncCall(QDBusMessage::createMethodCall(kService, m_call, kVoiceCall, QStringLiteral("Hangup")));
         return;
-    m_bus.asyncCall(QDBusMessage::createMethodCall(kService, m_call, kVoiceCall, QStringLiteral("Hangup")));
+    }
+    // Pressed while we show an outgoing call that has no VoiceCall object yet (we went to
+    // Dialing optimistically). Cancel any call on the modem and drop the screen ourselves.
+    if (m_state != State::None) {
+        if (!m_modem.isEmpty())
+            m_bus.asyncCall(QDBusMessage::createMethodCall(kService, m_modem, kVoiceMgr, QStringLiteral("HangupAll")));
+        clearCall();
+    }
 }
 
 void Telephony::toggleMute()

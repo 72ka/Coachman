@@ -225,6 +225,7 @@ void CarScreen::setFavorites(const QVector<Contact> &favorites)
 void CarScreen::setContactMatches(const QVector<Contact> &matches)
 {
     m_matches = matches;
+    clearPick();       // the list changed; drop any earlier choice
     m_phoneScroll = 0; // a new result set starts at the top
     if (m_page == Page::Phone) {
         layout();
@@ -393,7 +394,7 @@ void CarScreen::layout()
         m_hits.append({TabKeys, QRectF(a.left() + u(16), tabTop, tabW - u(6), tabH), true});
         m_hits.append({TabPad, QRectF(a.left() + u(22) + tabW, tabTop, tabW - u(6), tabH), true});
         const qreal contentTop = tabTop + tabH + u(10);
-        const bool canCall = !m_dial.trimmed().isEmpty();
+        const bool canCall = canDial();
 
         // A scrollable contact list inside the given viewport: rows follow a finger drag,
         // and up/down arrows page through them when there are more than fit. Fav0+j is the
@@ -719,6 +720,7 @@ void CarScreen::activate(Button b)
     case NavPhone:
         m_dial.clear();
         m_matches.clear();
+        clearPick();
         m_phoneScroll = 0;
         setPage(Page::Phone);
         emit phoneOpened();
@@ -819,10 +821,12 @@ void CarScreen::activate(Button b)
     case TabPad:
         m_phoneKeyboard = b == TabKeys;
         m_phoneScroll = 0;
+        clearPick();
         layout();
         emit changed();
         break;
     case Space2:
+        clearPick();
         if (!m_dial.endsWith(QLatin1Char(' ')))
             m_dial += QLatin1Char(' ');
         emit dialQueryChanged(m_dial);
@@ -830,28 +834,37 @@ void CarScreen::activate(Button b)
         emit changed();
         break;
     case PadErase:
+        clearPick();
         m_dial.chop(1);
         emit dialQueryChanged(m_dial);
         layout();
         emit changed();
         break;
     case PadCall:
-        if (!m_dial.trimmed().isEmpty())
-            emit dialNumber(m_dial.trimmed()); // dial exactly what was typed (short codes must stay intact)
+        // Dialling happens only here: the tapped contact if one is picked, else what was
+        // typed (exactly, so short codes and USSD stay intact).
+        if (canDial())
+            emit dialNumber(dialTarget());
         break;
     case None: break;
     default:
         if (b >= Pad0) {
+            clearPick();
             m_dial += kPad.mid(b - Pad0, 1);
             emit dialQueryChanged(m_dial);
             layout();
             emit changed();
         } else if (b >= Fav0) {
             const int i = m_phoneBase + (b - Fav0); // the slot's contact, allowing for scroll
-            if (i >= 0 && i < phoneList().size())
-                emit dialNumber(phoneList()[i].number);
+            if (i >= 0 && i < phoneList().size()) { // tap only picks it; Call dials it
+                m_pickNumber = phoneList()[i].number;
+                m_pickName = phoneList()[i].name;
+                layout();
+                emit changed();
+            }
         } else if (b >= Key0) {
             if (m_page == Page::Phone) { // the Phone search keyboard types into the number/name field
+                clearPick();
                 m_dial += kAbc.mid(b - Key0, 1);
                 emit dialQueryChanged(m_dial);
             } else {
@@ -977,11 +990,15 @@ void CarScreen::paintPhone(QPainter &p)
     const qreal fieldLeft = m.left() + u(92);
     const QRectF field(fieldLeft, m.top() + u(12), m.right() - u(16) - fieldLeft, u(56));
     box(p, field, kPanel, field.height() / 2);
-    if (m_dial.isEmpty())
-        paintText(p, field.adjusted(u(24), 0, -u(16), 0),
-                  m_phoneKeyboard ? tr("Search contacts") : tr("Dial a number"), 24, kFaint, true);
+    const QRectF fieldText = field.adjusted(u(24), 0, -u(16), 0);
+    if (!m_pickNumber.isEmpty()) // a contact was tapped: show who will be called
+        paintText(p, fieldText,
+                  m_pickName.isEmpty() ? m_pickNumber : m_pickName + QStringLiteral("  ·  ") + m_pickNumber,
+                  26, kText, true);
+    else if (m_dial.isEmpty())
+        paintText(p, fieldText, m_phoneKeyboard ? tr("Search contacts") : tr("Dial a number"), 24, kFaint, true);
     else
-        paintText(p, field.adjusted(u(24), 0, -u(16), 0), m_dial + QLatin1Char('|'), 28, kText, true);
+        paintText(p, fieldText, m_dial + QLatin1Char('|'), 28, kText, true);
 
     // The two tabs.
     const auto tab = [&](Button b, const QString &label, bool on) {
@@ -1002,8 +1019,15 @@ void CarScreen::paintPhone(QPainter &p)
             const qreal top = y0 + j * m_phoneRowH;
             if (top >= m_phoneListRect.bottom())
                 break;
-            paintRow(p, QRectF(m_phoneListRect.left(), top, m_phoneListRect.width(), m_phoneRowH - u(8)),
-                     pressing(Button(Fav0 + j)), m_accent, list[m_phoneBase + j].name, list[m_phoneBase + j].number, QString());
+            const Contact &c = list[m_phoneBase + j];
+            const bool picked = !m_pickNumber.isEmpty() && c.number == m_pickNumber && c.name == m_pickName;
+            const QRectF row(m_phoneListRect.left(), top, m_phoneListRect.width(), m_phoneRowH - u(8));
+            paintRow(p, row, pressing(Button(Fav0 + j)) || picked, m_accent, c.name, c.number, QString());
+            if (picked) { // ring the chosen contact so it is clearly the one Call will dial
+                p.setPen(QPen(m_accent, u(3)));
+                p.setBrush(Qt::NoBrush);
+                p.drawRoundedRect(row.adjusted(u(1.5), u(1.5), -u(1.5), -u(1.5)), u(16), u(16));
+            }
         }
         p.restore();
     } else {
@@ -1038,7 +1062,7 @@ void CarScreen::paintPhone(QPainter &p)
 
     // Call.
     const QRectF call = buttonRect(PadCall);
-    const bool canCall = !m_dial.trimmed().isEmpty();
+    const bool canCall = canDial();
     box(p, call, pressing(PadCall) ? kGreen.darker(120) : (canCall ? kGreen : kPanel), u(12));
     paintText(p, call, tr("Call"), 25, canCall ? kInk : kFaint, true, Qt::AlignCenter);
 

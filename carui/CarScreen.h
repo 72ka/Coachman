@@ -150,6 +150,9 @@ private:
     void paintCall(QPainter &p);
     void paintPhone(QPainter &p);
     const QVector<Contact> &phoneList() const { return m_dial.isEmpty() ? m_favorites : m_matches; }
+    void clearPick() { m_pickNumber.clear(); m_pickName.clear(); }     // forget the tapped contact
+    QString dialTarget() const { return m_pickNumber.isEmpty() ? m_dial.trimmed() : m_pickNumber; }
+    bool canDial() const { return !dialTarget().isEmpty(); }
     void paintMicrophone(QPainter &p, const QPointF &c, qreal size, const QColor &color);
     void paintSpeak(QPainter &p, const QColor &fill);
     void paintLoupe(QPainter &p, const QPointF &c, const QColor &color);
@@ -215,6 +218,10 @@ private:
     QVector<Contact> m_favorites;
     QVector<Contact> m_matches; // contacts matching the typed query
     QString m_dial;             // the number/name typed on the Phone page
+    // A contact tapped in the list: it is only highlighted and shown, never dialled on the
+    // tap. Dialling happens solely on the Call button (this number, or else the typed one).
+    QString m_pickNumber;
+    QString m_pickName;
     bool m_phoneKeyboard = true; // Phone page tab: true = letter keyboard (search), false = dial pad
     // Scrolling of the Phone contact list (drag with a finger, or the up/down arrows).
     qreal m_phoneScroll = 0;    // pixels the list is scrolled down by
