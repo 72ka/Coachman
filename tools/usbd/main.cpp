@@ -816,28 +816,52 @@ void Daemon::netFix(const std::string &ipArg)
     log("netfix: default routes: " + (defaults.empty() ? std::string("(none)") : defaults));
     log("netfix: DNS: " + shell("cat /etc/resolv.conf | tr '\\n' ' '"));
     // The full picture, so a stack that behaves differently is diagnosable from the log:
-    // which ConnMan services are connected (is mobile data even online?) and every route.
-    log("netfix: services: " + shell("connmanctl services 2>/dev/null | tr '\\n' ';'"));
+    // the ConnMan services (reliably, via D-Bus) and every route.
+    const std::string getServices =
+        "dbus-send --system --print-reply --dest=net.connman / net.connman.Manager.GetServices 2>&1";
+    log("netfix: services: " + shell(getServices + " | grep -oE '/net/connman/service/[a-z0-9_]+' | tr '\\n' ' '"));
     log("netfix: routes: " + shell("ip -o route show | tr '\\n' ';' | sed 's/  */ /g'"));
-    bool other = false; // a default route over something other than the car's Wi-Fi
-    for (size_t a = 0; a < defaults.size();) {
-        const size_t b = defaults.find('\n', a);
-        const std::string ln = defaults.substr(a, b == std::string::npos ? std::string::npos : b - a);
-        if (!ln.empty() && ln.find(" dev " + dev) == std::string::npos)
-            other = true;
-        if (b == std::string::npos)
-            break;
-        a = b + 1;
-    }
-    if (!other) {
-        log("netfix: the car's Wi-Fi is the only default route; mobile data has no default installed. "
-            "Dropping it would leave no internet at all, so leaving it be — that missing mobile-data "
-            "route is the real cause, to fix next.");
-        return;
+
+    const auto haveOther = [&] { // a default route over something other than the car's Wi-Fi
+        const std::string d = shell("ip -o route show default");
+        for (size_t a = 0; a < d.size();) {
+            const size_t b = d.find('\n', a);
+            const std::string ln = d.substr(a, b == std::string::npos ? std::string::npos : b - a);
+            if (!ln.empty() && ln.find(" dev " + dev) == std::string::npos)
+                return true;
+            if (b == std::string::npos)
+                break;
+            a = b + 1;
+        }
+        return false;
+    };
+
+    if (!haveOther()) {
+        // No internet to fall back to — mobile data isn't up. Try to bring the cellular
+        // service online (it may have been dropped when the Wi-Fi connected); if there is
+        // none, mobile data is off or the SIM has no data.
+        const std::string cell = shell(getServices
+            + " | grep -oE '/net/connman/service/cellular_[a-z0-9_]+' | head -n1");
+        if (cell.empty()) {
+            log("netfix: no cellular service — is mobile data enabled on the phone?");
+            return;
+        }
+        log("netfix: mobile data has no route; connecting " + cell);
+        int out;
+        const pid_t pid = connmanCall({"dbus-send", "--system", "--print-reply", "--reply-timeout=20000",
+                                       "--dest=net.connman", cell, "net.connman.Service.Connect"}, &out);
+        const std::string err = pid > 0 ? connmanResult(pid, out) : "could not start dbus-send";
+        log("netfix: cellular connect " + (err.empty() ? std::string("(ok)") : err));
+        shell("sleep 2");
+        log("netfix: default routes now: " + shell("ip -o route show default | tr '\\n' ';'"));
+        if (!haveOther()) {
+            log("netfix: still no mobile-data route after connect — leaving the car route in place");
+            return;
+        }
     }
     log("netfix: dropping the car's default route so the internet stays on mobile data");
     shell("ip route del default dev " + dev);
-    log("netfix: default routes after: " + shell("ip -o route show default"));
+    log("netfix: default routes after: " + shell("ip -o route show default | tr '\\n' ';'"));
 }
 
 // Reconfigure the car's Wi-Fi ConnMan service so the internet stays on mobile data: set a

@@ -8,6 +8,7 @@
 #include <QDBusPendingReply>
 #include <QMap>
 #include <QPair>
+#include <QStringList>
 #include <QTimer>
 #include <QVector>
 
@@ -66,7 +67,34 @@ void Telephony::findModem()
             emit logLine(QStringLiteral("Phone: no modem"));
             return;
         }
-        useModem(modems.first().first); // one modem is the normal case
+        // Pick the modem that can actually place calls: Online and carrying the
+        // VoiceCallManager interface. A dual-SIM phone lists several modems and the first
+        // one may be the empty/data slot (dialling it gives org.ofono.Error.Failed).
+        const auto ifaceList = [](const QVariant &v) {
+            QStringList out;
+            if (v.canConvert<QDBusArgument>())
+                v.value<QDBusArgument>() >> out;
+            else
+                out = v.toStringList();
+            return out;
+        };
+        QString chosen, firstVoice;
+        for (const auto &mo : modems) {
+            const QVariantMap &p = mo.second;
+            const bool online = p.value(QStringLiteral("Online")).toBool();
+            const bool voice = ifaceList(p.value(QStringLiteral("Interfaces")))
+                                   .contains(QStringLiteral("org.ofono.VoiceCallManager"));
+            emit logLine(QStringLiteral("Phone: modem %1 online=%2 voice=%3")
+                             .arg(mo.first, online ? QStringLiteral("yes") : QStringLiteral("no"),
+                                  voice ? QStringLiteral("yes") : QStringLiteral("no")));
+            if (voice && firstVoice.isEmpty())
+                firstVoice = mo.first;
+            if (online && voice && chosen.isEmpty())
+                chosen = mo.first;
+        }
+        if (chosen.isEmpty())
+            chosen = firstVoice.isEmpty() ? modems.first().first : firstVoice;
+        useModem(chosen);
     });
 }
 
