@@ -7,15 +7,15 @@ Android Auto does, with no Google software involved.
 
 ![Coachman's car screen, previewed on the phone](coachman.png)
 
-> **Status: it works in the car.** Driving a Commodore Callback 8020 with a 2023 Chevrolet
-> Trailblazer, Coachman shows its home screen, its own map with spoken turn-by-turn directions
-> (a Czech neural voice in this fork), live traffic on the arrival time, discreet speed-camera
-> warnings and music controls, and plays the phone's music through the car's speakers — all
-> confirmed in the car over USB.
+> **Status: it works in the car, wired and wireless.** Driving a Commodore Callback 8020 with a
+> 2023 Chevrolet Trailblazer, Coachman shows its home screen, its own map with spoken
+> turn-by-turn directions (a Czech neural voice in this fork), live traffic on the arrival time,
+> discreet speed-camera warnings and music controls, and plays the phone's music through the
+> car's speakers — confirmed both over USB and over the wireless link, with the phone keeping
+> its own internet (on mobile data) throughout.
 >
-> **Not tried in the car yet:** the wireless link (it connects, but has not been road-tested, and
-> keeping the phone's own internet up over it is still unsolved), and phone calls (the call
-> screen, contacts and dialling are built and run on a PC). Wireless ships in the app; build with
+> **Not working yet:** phone calls (the call screen, contacts and dialling are built, but placing
+> a call is still refused by the modem on this phone). Wireless ships in the app; build with
 > `-DCOACHMAN_WIRELESS=OFF` to leave it out.
 
 ## What works today
@@ -34,8 +34,8 @@ Android Auto does, with no Google software involved.
 | Spoken directions, on the car's own speech channel, with the music turned down meanwhile | ✅ works in the car (Flite English is built in; this fork adds downloadable neural voices, see [Voices](#voices)) |
 | Live traffic on the arrival time and jams on the route (opt-in, read from Google Maps without an account) | ✅ works in the car |
 | Speed-camera warnings (opt-in, from OpenStreetMap): a discreet badge and a soft chime | ✅ works in the car |
-| Wireless: phone → car over Bluetooth and Wi-Fi | 🚧 built and shipped; connects, but not road-tested, and keeping the phone's internet up over it is unsolved |
-| Phone: incoming/active call screen, favourites and all contacts, dialling by keypad or by name, through oFono (audio via the car's Bluetooth hands-free) | 🚧 contacts read on the phone; the call screen and dialling built, not yet tried in the car |
+| Wireless: phone → car over Bluetooth and Wi-Fi, keeping the phone's internet on mobile data | ✅ works in the car (reconfigures the car's Wi-Fi to a gateway-less route and brings mobile data up, so other apps and live traffic keep working) |
+| Phone: incoming/active call screen, favourites and all contacts, dialling by keypad or by name, through oFono (audio via the car's Bluetooth hands-free) | 🚧 contacts, search and the call screen work; placing a call is still refused by the modem (org.ofono AccessDenied solved via the root helper, now Error.Failed — under investigation) |
 | Messages | ⏳ later |
 
 ## How a session goes
@@ -387,11 +387,9 @@ rpm/         package spec
 
 ## Next steps
 
-1. Try phone calls in the car (the call screen, contacts and dialling), then add recent calls
+1. Get placing a call working (the modem refuses Dial on this phone), then add recent calls
    and messages.
-2. Road-test the wireless link, and keep the phone's own internet up over it (the Wi-Fi to the
-   car must not take the default route from mobile data).
-3. Harden live traffic against Google's changes, and widen speed-camera coverage.
+2. Harden live traffic against Google's changes, and widen speed-camera coverage.
 
 ## Navigation: a Vela-style Pure Maps provider (future reference)
 
