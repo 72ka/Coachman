@@ -164,6 +164,7 @@ Controller::Controller(QObject *parent)
     });
     connect(m_screen, &CarScreen::next, m_media, &MediaPlayer::next);
     connect(m_screen, &CarScreen::previous, m_media, &MediaPlayer::previous);
+    connect(m_screen, &CarScreen::seekRequested, m_media, &MediaPlayer::seek);
     connect(m_sound, &CarSound::logLine, this, &Controller::log);
     connect(m_sound, &CarSound::pcm, this, &Controller::onSamples);
     connect(m_media, &MediaPlayer::changed, m_screen, &CarScreen::setNowPlaying);

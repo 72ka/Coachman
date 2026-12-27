@@ -38,6 +38,7 @@ public slots:
     void play();
     void next();
     void previous();
+    void seek(qint64 ms); // jump to an absolute position in the current track
     void refreshPosition(); // MPRIS does not announce it
     void findPreferred();   // it may have been installed since
 

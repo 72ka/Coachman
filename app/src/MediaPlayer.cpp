@@ -6,6 +6,7 @@
 #include <QDBusArgument>
 #include <QDBusConnectionInterface>
 #include <QDBusMessage>
+#include <QDBusObjectPath>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 #include <QDBusVariant>
@@ -252,6 +253,7 @@ void MediaPlayer::publish()
         np.playing = it->props.value(QStringLiteral("PlaybackStatus")).toString() == QLatin1String("Playing");
         np.canNext = it->props.value(QStringLiteral("CanGoNext"), true).toBool();
         np.canPrevious = it->props.value(QStringLiteral("CanGoPrevious"), true).toBool();
+        np.canSeek = it->props.value(QStringLiteral("CanSeek"), true).toBool();
         np.player = it->identity;
         np.title = toText(meta.value(QStringLiteral("xesam:title")));
         np.artist = toText(meta.value(QStringLiteral("xesam:artist")));
@@ -297,6 +299,31 @@ void MediaPlayer::refreshPosition()
         it->positionMs = ms > 0 ? ms : -1;
         publish();
     });
+}
+
+void MediaPlayer::seek(qint64 ms)
+{
+    const auto it = m_players.find(m_current);
+    if (m_current.isEmpty() || it == m_players.end() || ms < 0)
+        return;
+    const qlonglong us = qlonglong(ms) * 1000;
+    const QVariant tid = it->props.value(QStringLiteral("Metadata")).toMap().value(QStringLiteral("mpris:trackid"));
+    const QString track = tid.canConvert<QDBusObjectPath>() ? tid.value<QDBusObjectPath>().path() : tid.toString();
+    if (!track.isEmpty() && track != QLatin1String("/org/mpris/MediaPlayer2/TrackList/NoTrack")) {
+        // Absolute: the reliable way to land where the finger let go.
+        QDBusMessage m = QDBusMessage::createMethodCall(m_current, kPath, kPlayerIf, QStringLiteral("SetPosition"));
+        m << QVariant::fromValue(QDBusObjectPath(track)) << us;
+        m_bus.asyncCall(m);
+    } else {
+        // No track id: seek relative to where we think we are.
+        const qint64 cur = it->positionMs >= 0 ? it->positionMs : 0;
+        QDBusMessage m = QDBusMessage::createMethodCall(m_current, kPath, kPlayerIf, QStringLiteral("Seek"));
+        m << qlonglong(ms - cur) * 1000;
+        m_bus.asyncCall(m);
+    }
+    it->positionMs = ms; // optimistic; the follow-up read confirms it
+    publish();
+    QTimer::singleShot(500, this, [this] { refreshPosition(); });
 }
 
 void MediaPlayer::loadArtFile(const QString &path, int tries)

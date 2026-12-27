@@ -25,6 +25,7 @@ struct NowPlaying
     bool playing = false;
     bool canNext = false;
     bool canPrevious = false;
+    bool canSeek = false; // the player accepts seeking (drag the progress bar)
     bool canOpen = false; // none runs, but play can start one (named by player)
     bool opening = false;
     QString player;
@@ -118,6 +119,7 @@ signals:
     void phoneOpened();              // the Phone page was opened: refresh the favourites
     void dialQueryChanged(const QString &query); // the dial-pad input changed: find matching contacts
     void dialNumber(const QString &number);
+    void seekRequested(qint64 positionMs); // the user dragged the progress bar to here
 
 private:
     struct Hit
@@ -233,4 +235,9 @@ private:
     bool m_listDragging = false;
     QPointF m_dragFrom;
     qreal m_dragStartScroll = 0;
+    // Scrubbing the music progress bar: its touch area (set while painting), whether a drag
+    // is under way, and where it points.
+    QRectF m_seekRect;
+    bool m_scrubbing = false;
+    qint64 m_scrubMs = 0;
 };

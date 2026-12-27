@@ -72,7 +72,7 @@ QPainterPath triangle(qreal x0, qreal x1, qreal cy, qreal h) // points from x0 t
 bool NowPlaying::operator==(const NowPlaying &o) const
 {
     return available == o.available && playing == o.playing && canNext == o.canNext && canPrevious == o.canPrevious
-           && canOpen == o.canOpen && opening == o.opening && player == o.player && title == o.title && artist == o.artist && album == o.album
+           && canSeek == o.canSeek && canOpen == o.canOpen && opening == o.opening && player == o.player && title == o.title && artist == o.artist && album == o.album
            && lengthMs == o.lengthMs && positionMs == o.positionMs;
 }
 
@@ -703,6 +703,22 @@ void CarScreen::touch(Touch phase, int x, int y)
         }
         return;
     }
+
+    // Scrub the music progress bar by dragging along it.
+    if (phase == Touch::Down)
+        m_scrubbing = m_page == Page::Music && !m_seekRect.isEmpty() && m_seekRect.contains(p) && m_np.lengthMs > 0;
+    if (m_scrubbing) {
+        const qreal frac = qBound(qreal(0), (p.x() - m_seekRect.left()) / m_seekRect.width(), qreal(1));
+        m_scrubMs = qint64(frac * m_np.lengthMs);
+        if (phase == Touch::Up || phase == Touch::Cancel) {
+            m_scrubbing = false;
+            if (phase == Touch::Up)
+                emit seekRequested(m_scrubMs);
+        }
+        emit changed();
+        return;
+    }
+
     switch (phase) {
     case Touch::Down:
         m_pressed = hit(p);
@@ -1325,17 +1341,25 @@ void CarScreen::paintMusic(QPainter &p)
     paintText(p, QRectF(x, y + u(88), w, u(36)), subline(), 25, kDim);
     paintText(p, QRectF(x, y + u(124), w, u(30)), m_np.album, 21, kFaint);
 
+    m_seekRect = QRectF();
     if (showsProgress()) {
-        const qint64 pos = positionMs();
+        const qint64 pos = m_scrubbing ? m_scrubMs : positionMs();
         const QRectF bar(x, y + u(176), w, u(8));
+        // A finger-sized touch band around the thin bar, remembered for touch() to scrub.
+        if (m_np.canSeek)
+            m_seekRect = bar.adjusted(0, -u(22), 0, u(22));
+        const qreal fill = qBound(qreal(0), bar.width() * pos / qMax<qint64>(1, m_np.lengthMs), bar.width());
         p.setPen(Qt::NoPen);
         p.setBrush(kPressed);
         p.drawRoundedRect(bar, u(4), u(4));
         p.setBrush(m_accent);
-        p.drawRoundedRect(QRectF(bar.left(), bar.top(), qMax(bar.height(), bar.width() * pos / m_np.lengthMs),
-                                 bar.height()), u(4), u(4));
-        const QRectF times(x, bar.bottom() + u(4), w, u(26));
-        paintText(p, times, clockText(pos), 19, kDim);
+        p.drawRoundedRect(QRectF(bar.left(), bar.top(), qMax(bar.height(), fill), bar.height()), u(4), u(4));
+        if (m_np.canSeek) { // a grab knob at the play head, larger while dragging
+            p.setBrush(m_scrubbing ? kText : m_accent);
+            p.drawEllipse(QPointF(bar.left() + fill, bar.center().y()), m_scrubbing ? u(11) : u(8), m_scrubbing ? u(11) : u(8));
+        }
+        const QRectF times(x, bar.bottom() + u(10), w, u(26));
+        paintText(p, times, clockText(pos), 19, m_scrubbing ? kText : kDim, m_scrubbing);
         paintText(p, times, clockText(m_np.lengthMs), 19, kDim, false, Qt::AlignRight | Qt::AlignVCenter);
     }
     paintControl(p, Previous);
