@@ -43,6 +43,14 @@
 <context>
     <name>MainPage</name>
     <message>
+        <source>About</source>
+        <translation>Informazioni</translation>
+    </message>
+    <message>
+        <source>Help</source>
+        <translation>Aiuto</translation>
+    </message>
+    <message>
         <source>Diagnostics</source>
         <translation>Diagnostica</translation>
     </message>
@@ -1281,6 +1289,132 @@
     <message>
         <source>Looking for the car…</source>
         <translation>Ricerca dell’auto…</translation>
+    </message>
+</context>
+<context>
+    <name>AboutPage</name>
+    <message>
+        <source>About</source>
+        <translation>Informazioni</translation>
+    </message>
+    <message>
+        <source>Android Auto for Sailfish OS</source>
+        <translation>Android Auto per Sailfish OS</translation>
+    </message>
+    <message>
+        <source>Coachman puts a Sailfish phone on a car's Android Auto screen. It speaks the Android Auto protocol to the head unit directly, the way the phone side of Android Auto does, with no Google software involved — it shows its own home screen, map, music controls and phone, not apps from the phone.</source>
+        <translation>Coachman porta un telefono Sailfish sullo schermo Android Auto dell'auto. Parla il protocollo Android Auto direttamente con il display, come fa il lato telefono di Android Auto, senza alcun software Google — mostra una propria schermata iniziale, la mappa, i comandi della musica e il telefono, non le app del telefono.</translation>
+    </message>
+    <message>
+        <source>This is a localized version with spoken navigation in more languages, based on the original Coachman by IsaakRichards.</source>
+        <translation>Questa è una versione localizzata con navigazione vocale in più lingue, basata sul Coachman originale di IsaakRichards.</translation>
+    </message>
+    <message>
+        <source>License</source>
+        <translation>Licenza</translation>
+    </message>
+    <message>
+        <source>GPL-3.0-or-later. Free software — the source is available and may be shared and modified under the same license.</source>
+        <translation>GPL-3.0-or-later. Software libero — il codice sorgente è disponibile e può essere condiviso e modificato con la stessa licenza.</translation>
+    </message>
+    <message>
+        <source>Credits</source>
+        <translation>Ringraziamenti</translation>
+    </message>
+    <message>
+        <source>Maps © OpenStreetMap contributors; tiles from OpenFreeMap. Routing by OSRM and Valhalla (FOSSGIS), search by Photon and Nominatim. Voices: Flite (English) and Piper neural voices. Protocol knowledge from the aasdk, aa-proxy-rs and AARE projects; no code is copied from them.</source>
+        <translation>Mappe © contributori OpenStreetMap; tessere da OpenFreeMap. Instradamento di OSRM e Valhalla (FOSSGIS), ricerca di Photon e Nominatim. Voci: Flite (inglese) e voci neurali Piper. Conoscenza del protocollo dai progetti aasdk, aa-proxy-rs e AARE; non ne è stato copiato alcun codice.</translation>
+    </message>
+    <message>
+        <source>Trademarks</source>
+        <translation>Marchi</translation>
+    </message>
+    <message>
+        <source>Not affiliated with Google. Android Auto is a trademark of Google LLC.</source>
+        <translation>Non affiliato a Google. Android Auto è un marchio di Google LLC.</translation>
+    </message>
+</context>
+<context>
+    <name>HelpPage</name>
+    <message>
+        <source>Help</source>
+        <translation>Aiuto</translation>
+    </message>
+    <message>
+        <source>Coachman shows a home screen, a map with spoken turn-by-turn navigation, music controls and the phone on your car's Android Auto display. The call audio and the music play through the car; Coachman only draws the screen and drives the controls.</source>
+        <translation>Coachman mostra sullo schermo Android Auto dell'auto una schermata iniziale, una mappa con navigazione vocale, i comandi della musica e il telefono. L'audio della chiamata e la musica passano dall'auto; Coachman disegna solo lo schermo e gestisce i comandi.</translation>
+    </message>
+    <message>
+        <source>Connect over USB</source>
+        <translation>Connessione via USB</translation>
+    </message>
+    <message>
+        <source>Turn on Wired (USB) on the main screen, then plug the phone into the car's USB port. Confirm Android Auto on the car if it asks. Turn Wired off again to use the USB port with a computer. While it is on, USB file transfer and developer mode over USB are unavailable.</source>
+        <translation>Nella schermata principale attiva Via cavo (USB), poi collega il telefono alla porta USB dell'auto. Conferma Android Auto sull'auto se lo chiede. Disattiva Via cavo per usare di nuovo la porta USB con un computer. Mentre è attivo, il trasferimento file via USB e la modalità sviluppatore via USB non sono disponibili.</translation>
+    </message>
+    <message>
+        <source>Connect wirelessly</source>
+        <translation>Connessione senza fili</translation>
+    </message>
+    <message>
+        <source>First pair the phone with the car in the phone's Bluetooth settings. Then tap Connect to car and pick it; the car starts wireless Android Auto and the phone joins its Wi-Fi. Your car must support wireless Android Auto. Turn on automatic connection in Settings to have Coachman reconnect on its own.</source>
+        <translation>Prima associa il telefono all'auto nelle impostazioni Bluetooth del telefono. Poi tocca Connetti all'auto e selezionala; l'auto avvia Android Auto senza fili e il telefono si collega al suo Wi-Fi. La tua auto deve supportare Android Auto senza fili. Attiva la connessione automatica nelle Impostazioni affinché Coachman si riconnetta da solo.</translation>
+    </message>
+    <message>
+        <source>If the car does not accept the phone</source>
+        <translation>Se l'auto non accetta il telefono</translation>
+    </message>
+    <message>
+        <source>Cars only talk to a phone with a certificate they trust. The default Android Auto certificate works on most newer cars; older head units may need one of the self-signed options in Settings → Phone certificate.</source>
+        <translation>Le auto comunicano solo con un telefono di cui si fidano del certificato. Il certificato Android Auto predefinito funziona sulla maggior parte delle auto recenti; i display più vecchi potrebbero richiedere una delle opzioni autofirmate in Impostazioni → Certificato del telefono.</translation>
+    </message>
+    <message>
+        <source>Try it without a car</source>
+        <translation>Prova senza auto</translation>
+    </message>
+    <message>
+        <source>“Try the car screen here” shows the whole car UI on the phone, voice included. “Connect to test head unit” connects to the coachman-fakehu tool running on a computer on the same Wi-Fi.</source>
+        <translation>«Prova qui lo schermo dell'auto» mostra tutta l'interfaccia dell'auto sul telefono, voce inclusa. «Connetti al display di prova» si collega allo strumento coachman-fakehu in esecuzione su un computer nella stessa rete Wi-Fi.</translation>
+    </message>
+    <message>
+        <source>On the car screen</source>
+        <translation>Sullo schermo dell'auto</translation>
+    </message>
+    <message>
+        <source>The menu has Home, Maps, Music and Phone. The screen is touch, and the steering-wheel media and voice keys work too.</source>
+        <translation>Il menu ha Home, Mappe, Musica e Telefono. Lo schermo è touch, e funzionano anche i tasti multimediali e vocali al volante.</translation>
+    </message>
+    <message>
+        <source>Maps and navigation</source>
+        <translation>Mappe e navigazione</translation>
+    </message>
+    <message>
+        <source>Say where to go or tap a category or a recent place; before a drive you can pick from a few routes. On the way you get spoken turns, lanes, exits, the speed limit and arrival time. Live traffic and speed-camera warnings are optional in Settings. Set Home and Work on the phone's Maps page. The keyboard only works while the car stands still — use the microphone instead.</source>
+        <translation>Di' dove andare oppure tocca una categoria o un luogo recente; prima di partire puoi scegliere tra alcuni percorsi. Durante il tragitto ricevi indicazioni vocali, corsie, uscite, il limite di velocità e l'orario di arrivo. Il traffico in tempo reale e gli avvisi autovelox sono opzionali nelle Impostazioni. Imposta Casa e Lavoro nella pagina Mappe del telefono. La tastiera funziona solo a veicolo fermo — altrimenti usa il microfono.</translation>
+    </message>
+    <message>
+        <source>Music</source>
+        <translation>Musica</translation>
+    </message>
+    <message>
+        <source>The car controls your phone's music player and the music plays through the car's speakers. Keep the phone's own media volume up; the car sets the loudness too.</source>
+        <translation>L'auto comanda il lettore musicale del telefono e la musica esce dagli altoparlanti dell'auto. Tieni alto il volume multimediale del telefono; anche l'auto regola il volume.</translation>
+    </message>
+    <message>
+        <source>Phone</source>
+        <translation>Telefono</translation>
+    </message>
+    <message>
+        <source>The Phone page lists your favourites and all contacts; tap a contact to select it, then tap Call — tapping never dials on its own. You can also dial on the keypad or search by name. Incoming and active calls take over the car screen (answer, decline, mute, hang up); the call audio goes through the car's Bluetooth hands-free, so the phone must be paired with the car.</source>
+        <translation>La pagina Telefono elenca i preferiti e tutti i contatti; tocca un contatto per selezionarlo, poi tocca Chiama — toccare non compone mai da solo. Puoi anche comporre sul tastierino o cercare per nome. Le chiamate in arrivo e in corso occupano lo schermo dell'auto (rispondi, rifiuta, muto, riaggancia); l'audio della chiamata passa dal vivavoce Bluetooth dell'auto, quindi il telefono deve essere associato all'auto.</translation>
+    </message>
+    <message>
+        <source>Voice</source>
+        <translation>Voce</translation>
+    </message>
+    <message>
+        <source>Tap the microphone on the map, or press the voice button on the wheel, and say a place or “take me home”. Spoken directions use a built-in English voice; download a clearer neural voice for your language in Settings → Voices.</source>
+        <translation>Tocca il microfono sulla mappa, o premi il tasto vocale al volante, e di' un luogo o «portami a casa». La navigazione parlata usa una voce inglese integrata; scarica una voce neurale più chiara per la tua lingua in Impostazioni → Voci.</translation>
     </message>
 </context>
 </TS>

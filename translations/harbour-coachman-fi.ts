@@ -43,6 +43,14 @@
 <context>
     <name>MainPage</name>
     <message>
+        <source>About</source>
+        <translation>Tietoja</translation>
+    </message>
+    <message>
+        <source>Help</source>
+        <translation>Ohje</translation>
+    </message>
+    <message>
         <source>Diagnostics</source>
         <translation>Diagnostiikka</translation>
     </message>
@@ -1281,6 +1289,132 @@
     <message>
         <source>Looking for the car…</source>
         <translation>Etsitään autoa…</translation>
+    </message>
+</context>
+<context>
+    <name>AboutPage</name>
+    <message>
+        <source>About</source>
+        <translation>Tietoja</translation>
+    </message>
+    <message>
+        <source>Android Auto for Sailfish OS</source>
+        <translation>Android Auto Sailfish OS:lle</translation>
+    </message>
+    <message>
+        <source>Coachman puts a Sailfish phone on a car's Android Auto screen. It speaks the Android Auto protocol to the head unit directly, the way the phone side of Android Auto does, with no Google software involved — it shows its own home screen, map, music controls and phone, not apps from the phone.</source>
+        <translation>Coachman tuo Sailfish-puhelimen auton Android Auto -näytölle. Se puhuu Android Auto -protokollaa suoraan autonäytölle, kuten Android Auton puhelinpuoli, ilman Googlen ohjelmistoja — se näyttää oman aloitusnäytön, kartan, musiikin hallinnan ja puhelimen, ei puhelimen sovelluksia.</translation>
+    </message>
+    <message>
+        <source>This is a localized version with spoken navigation in more languages, based on the original Coachman by IsaakRichards.</source>
+        <translation>Tämä on lokalisoitu versio, jossa on puhuttu navigointi useammalla kielellä, ja se perustuu IsaakRichardsin alkuperäiseen Coachmaniin.</translation>
+    </message>
+    <message>
+        <source>License</source>
+        <translation>Lisenssi</translation>
+    </message>
+    <message>
+        <source>GPL-3.0-or-later. Free software — the source is available and may be shared and modified under the same license.</source>
+        <translation>GPL-3.0-or-later. Vapaa ohjelmisto — lähdekoodi on saatavilla, ja sitä saa jakaa ja muokata samalla lisenssillä.</translation>
+    </message>
+    <message>
+        <source>Credits</source>
+        <translation>Kiitokset</translation>
+    </message>
+    <message>
+        <source>Maps © OpenStreetMap contributors; tiles from OpenFreeMap. Routing by OSRM and Valhalla (FOSSGIS), search by Photon and Nominatim. Voices: Flite (English) and Piper neural voices. Protocol knowledge from the aasdk, aa-proxy-rs and AARE projects; no code is copied from them.</source>
+        <translation>Kartat © OpenStreetMapin tekijät; ruudut OpenFreeMapista. Reititys OSRM ja Valhalla (FOSSGIS), haku Photon ja Nominatim. Äänet: Flite (englanti) ja Piperin neuroverkkoäänet. Protokollatieto projekteista aasdk, aa-proxy-rs ja AARE; niistä ei ole kopioitu koodia.</translation>
+    </message>
+    <message>
+        <source>Trademarks</source>
+        <translation>Tavaramerkit</translation>
+    </message>
+    <message>
+        <source>Not affiliated with Google. Android Auto is a trademark of Google LLC.</source>
+        <translation>Ei yhteydessä Googleen. Android Auto on Google LLC:n tavaramerkki.</translation>
+    </message>
+</context>
+<context>
+    <name>HelpPage</name>
+    <message>
+        <source>Help</source>
+        <translation>Ohje</translation>
+    </message>
+    <message>
+        <source>Coachman shows a home screen, a map with spoken turn-by-turn navigation, music controls and the phone on your car's Android Auto display. The call audio and the music play through the car; Coachman only draws the screen and drives the controls.</source>
+        <translation>Coachman näyttää auton Android Auto -näytöllä aloitusnäytön, kartan puhutulla navigoinnilla, musiikin hallinnan ja puhelimen. Puhelun ääni ja musiikki kuuluvat auton kautta; Coachman vain piirtää näytön ja ohjaa.</translation>
+    </message>
+    <message>
+        <source>Connect over USB</source>
+        <translation>Yhdistä USB:llä</translation>
+    </message>
+    <message>
+        <source>Turn on Wired (USB) on the main screen, then plug the phone into the car's USB port. Confirm Android Auto on the car if it asks. Turn Wired off again to use the USB port with a computer. While it is on, USB file transfer and developer mode over USB are unavailable.</source>
+        <translation>Ota päänäytöllä käyttöön Langallinen (USB) ja kytke puhelin auton USB-porttiin. Vahvista autossa Android Auto, jos se kysyy. Poista Langallinen käytöstä, kun haluat käyttää USB-porttia tietokoneen kanssa. Kun se on päällä, USB-tiedostonsiirto ja kehittäjätila USB:n kautta eivät ole käytettävissä.</translation>
+    </message>
+    <message>
+        <source>Connect wirelessly</source>
+        <translation>Yhdistä langattomasti</translation>
+    </message>
+    <message>
+        <source>First pair the phone with the car in the phone's Bluetooth settings. Then tap Connect to car and pick it; the car starts wireless Android Auto and the phone joins its Wi-Fi. Your car must support wireless Android Auto. Turn on automatic connection in Settings to have Coachman reconnect on its own.</source>
+        <translation>Muodosta ensin laitepari puhelimen ja auton välille puhelimen Bluetooth-asetuksissa. Napauta sitten Yhdistä autoon ja valitse se; auto käynnistää langattoman Android Auton ja puhelin liittyy sen Wi-Fi-verkkoon. Autosi on tuettava langatonta Android Autoa. Ota automaattinen yhteys käyttöön Asetuksissa, niin Coachman yhdistää itsestään.</translation>
+    </message>
+    <message>
+        <source>If the car does not accept the phone</source>
+        <translation>Jos auto ei hyväksy puhelinta</translation>
+    </message>
+    <message>
+        <source>Cars only talk to a phone with a certificate they trust. The default Android Auto certificate works on most newer cars; older head units may need one of the self-signed options in Settings → Phone certificate.</source>
+        <translation>Autot kommunikoivat vain puhelimen kanssa, jonka varmenteeseen ne luottavat. Oletusarvoinen Android Auto -varmenne toimii useimmissa uudemmissa autoissa; vanhemmat näytöt voivat tarvita jonkin itse allekirjoitetuista vaihtoehdoista kohdassa Asetukset → Puhelimen varmenne.</translation>
+    </message>
+    <message>
+        <source>Try it without a car</source>
+        <translation>Kokeile ilman autoa</translation>
+    </message>
+    <message>
+        <source>“Try the car screen here” shows the whole car UI on the phone, voice included. “Connect to test head unit” connects to the coachman-fakehu tool running on a computer on the same Wi-Fi.</source>
+        <translation>”Kokeile autonäyttöä tässä” näyttää koko auton käyttöliittymän puhelimessa, ääni mukaan lukien. ”Yhdistä testinäyttöön” yhdistää coachman-fakehu-työkaluun, joka on käynnissä samassa Wi-Fi-verkossa olevalla tietokoneella.</translation>
+    </message>
+    <message>
+        <source>On the car screen</source>
+        <translation>Autonäytöllä</translation>
+    </message>
+    <message>
+        <source>The menu has Home, Maps, Music and Phone. The screen is touch, and the steering-wheel media and voice keys work too.</source>
+        <translation>Valikossa ovat Koti, Kartat, Musiikki ja Puhelin. Näyttö on kosketusnäyttö, ja ohjauspyörän media- ja ääninäppäimet toimivat myös.</translation>
+    </message>
+    <message>
+        <source>Maps and navigation</source>
+        <translation>Kartat ja navigointi</translation>
+    </message>
+    <message>
+        <source>Say where to go or tap a category or a recent place; before a drive you can pick from a few routes. On the way you get spoken turns, lanes, exits, the speed limit and arrival time. Live traffic and speed-camera warnings are optional in Settings. Set Home and Work on the phone's Maps page. The keyboard only works while the car stands still — use the microphone instead.</source>
+        <translation>Sano minne mennään tai napauta luokkaa tai viimeaikaista paikkaa; ennen ajoa voit valita muutamasta reitistä. Matkalla saat puhutut käännökset, kaistat, liittymät, nopeusrajoituksen ja saapumisajan. Reaaliaikainen liikenne ja nopeuskameravaroitukset ovat valinnaisia Asetuksissa. Aseta Koti ja Työ puhelimen Kartat-sivulla. Näppäimistö toimii vain auton ollessa paikallaan — käytä muuten mikrofonia.</translation>
+    </message>
+    <message>
+        <source>Music</source>
+        <translation>Musiikki</translation>
+    </message>
+    <message>
+        <source>The car controls your phone's music player and the music plays through the car's speakers. Keep the phone's own media volume up; the car sets the loudness too.</source>
+        <translation>Auto ohjaa puhelimen musiikkisoitinta ja musiikki soi auton kaiuttimista. Pidä puhelimen oma median äänenvoimakkuus ylhäällä; myös auto säätää äänenvoimakkuutta.</translation>
+    </message>
+    <message>
+        <source>Phone</source>
+        <translation>Puhelin</translation>
+    </message>
+    <message>
+        <source>The Phone page lists your favourites and all contacts; tap a contact to select it, then tap Call — tapping never dials on its own. You can also dial on the keypad or search by name. Incoming and active calls take over the car screen (answer, decline, mute, hang up); the call audio goes through the car's Bluetooth hands-free, so the phone must be paired with the car.</source>
+        <translation>Puhelin-sivu näyttää suosikit ja kaikki yhteystiedot; napauta yhteystietoa valitaksesi sen ja napauta sitten Soita — napautus ei koskaan soita itsestään. Voit myös valita numeron näppäimistöltä tai hakea nimellä. Saapuvat ja käynnissä olevat puhelut ottavat autonäytön haltuun (vastaa, hylkää, mykistä, lopeta); puhelun ääni kulkee auton Bluetooth-handsfreen kautta, joten puhelimen on oltava laitepari auton kanssa.</translation>
+    </message>
+    <message>
+        <source>Voice</source>
+        <translation>Ääni</translation>
+    </message>
+    <message>
+        <source>Tap the microphone on the map, or press the voice button on the wheel, and say a place or “take me home”. Spoken directions use a built-in English voice; download a clearer neural voice for your language in Settings → Voices.</source>
+        <translation>Napauta kartalla mikrofonia tai paina ohjauspyörän äänipainiketta ja sano paikka tai ”vie minut kotiin”. Puhuttu navigointi käyttää sisäänrakennettua englanninkielistä ääntä; lataa selkeämpi neuroverkkoääni kielellesi kohdasta Asetukset → Äänet.</translation>
     </message>
 </context>
 </TS>
