@@ -43,6 +43,14 @@
 <context>
     <name>MainPage</name>
     <message>
+        <source>About</source>
+        <translation>O aplikaci</translation>
+    </message>
+    <message>
+        <source>Help</source>
+        <translation>Nápověda</translation>
+    </message>
+    <message>
         <source>Diagnostics</source>
         <translation>Diagnostika</translation>
     </message>
@@ -1281,6 +1289,132 @@
     <message>
         <source>Looking for the car…</source>
         <translation>Hledám auto…</translation>
+    </message>
+</context>
+<context>
+    <name>AboutPage</name>
+    <message>
+        <source>About</source>
+        <translation>O aplikaci</translation>
+    </message>
+    <message>
+        <source>Android Auto for Sailfish OS</source>
+        <translation>Android Auto pro Sailfish OS</translation>
+    </message>
+    <message>
+        <source>Coachman puts a Sailfish phone on a car's Android Auto screen. It speaks the Android Auto protocol to the head unit directly, the way the phone side of Android Auto does, with no Google software involved — it shows its own home screen, map, music controls and phone, not apps from the phone.</source>
+        <translation>Coachman zobrazí telefon se Sailfishem na obrazovce Android Auto v autě. Mluví protokolem Android Auto přímo s jednotkou, stejně jako telefonní strana Android Auto, bez jakéhokoli softwaru Googlu – ukazuje vlastní domovskou obrazovku, mapu, ovládání hudby a telefon, ne aplikace z telefonu.</translation>
+    </message>
+    <message>
+        <source>This is a localized version with spoken navigation in more languages, based on the original Coachman by IsaakRichards.</source>
+        <translation>Toto je lokalizovaná verze s mluvenou navigací ve více jazycích, vycházející z původního Coachmana od IsaakRichardse.</translation>
+    </message>
+    <message>
+        <source>License</source>
+        <translation>Licence</translation>
+    </message>
+    <message>
+        <source>GPL-3.0-or-later. Free software — the source is available and may be shared and modified under the same license.</source>
+        <translation>GPL-3.0-or-later. Svobodný software – zdrojový kód je dostupný a lze ho sdílet a upravovat pod stejnou licencí.</translation>
+    </message>
+    <message>
+        <source>Credits</source>
+        <translation>Poděkování</translation>
+    </message>
+    <message>
+        <source>Maps © OpenStreetMap contributors; tiles from OpenFreeMap. Routing by OSRM and Valhalla (FOSSGIS), search by Photon and Nominatim. Voices: Flite (English) and Piper neural voices. Protocol knowledge from the aasdk, aa-proxy-rs and AARE projects; no code is copied from them.</source>
+        <translation>Mapy © přispěvatelé OpenStreetMap; dlaždice z OpenFreeMap. Trasování OSRM a Valhalla (FOSSGIS), vyhledávání Photon a Nominatim. Hlasy: Flite (angličtina) a neurální hlasy Piper. Znalost protokolu z projektů aasdk, aa-proxy-rs a AARE; žádný jejich kód není převzat.</translation>
+    </message>
+    <message>
+        <source>Trademarks</source>
+        <translation>Ochranné známky</translation>
+    </message>
+    <message>
+        <source>Not affiliated with Google. Android Auto is a trademark of Google LLC.</source>
+        <translation>Není spojeno s Googlem. Android Auto je ochranná známka společnosti Google LLC.</translation>
+    </message>
+</context>
+<context>
+    <name>HelpPage</name>
+    <message>
+        <source>Help</source>
+        <translation>Nápověda</translation>
+    </message>
+    <message>
+        <source>Coachman shows a home screen, a map with spoken turn-by-turn navigation, music controls and the phone on your car's Android Auto display. The call audio and the music play through the car; Coachman only draws the screen and drives the controls.</source>
+        <translation>Coachman zobrazí na displeji Android Auto v autě domovskou obrazovku, mapu s mluvenou navigací, ovládání hudby a telefon. Zvuk hovoru i hudba hrají přes auto; Coachman jen kreslí obrazovku a řídí ovládání.</translation>
+    </message>
+    <message>
+        <source>Connect over USB</source>
+        <translation>Připojení přes USB</translation>
+    </message>
+    <message>
+        <source>Turn on Wired (USB) on the main screen, then plug the phone into the car's USB port. Confirm Android Auto on the car if it asks. Turn Wired off again to use the USB port with a computer. While it is on, USB file transfer and developer mode over USB are unavailable.</source>
+        <translation>Na hlavní obrazovce zapni Kabelem (USB) a připoj telefon do USB portu auta. Pokud se auto zeptá, potvrď Android Auto. Kabelem zase vypni, až budeš chtít USB port pro počítač. Když je zapnuté, přenos souborů po USB ani vývojářský režim přes USB nejsou dostupné.</translation>
+    </message>
+    <message>
+        <source>Connect wirelessly</source>
+        <translation>Bezdrátové připojení</translation>
+    </message>
+    <message>
+        <source>First pair the phone with the car in the phone's Bluetooth settings. Then tap Connect to car and pick it; the car starts wireless Android Auto and the phone joins its Wi-Fi. Your car must support wireless Android Auto. Turn on automatic connection in Settings to have Coachman reconnect on its own.</source>
+        <translation>Nejdřív spáruj telefon s autem v nastavení Bluetooth telefonu. Pak ťukni na Připojit k autu a vyber ho; auto spustí bezdrátové Android Auto a telefon se připojí k jeho Wi-Fi. Auto musí bezdrátové Android Auto podporovat. V Nastavení zapni automatické připojování, ať se Coachman spojí sám.</translation>
+    </message>
+    <message>
+        <source>If the car does not accept the phone</source>
+        <translation>Když auto telefon nepřijme</translation>
+    </message>
+    <message>
+        <source>Cars only talk to a phone with a certificate they trust. The default Android Auto certificate works on most newer cars; older head units may need one of the self-signed options in Settings → Phone certificate.</source>
+        <translation>Auta komunikují jen s telefonem, jehož certifikátu důvěřují. Výchozí certifikát Android Auto funguje u většiny novějších aut; starší jednotky mohou potřebovat některou z vlastnoručně podepsaných voleb v Nastavení → Certifikát telefonu.</translation>
+    </message>
+    <message>
+        <source>Try it without a car</source>
+        <translation>Vyzkoušení bez auta</translation>
+    </message>
+    <message>
+        <source>“Try the car screen here” shows the whole car UI on the phone, voice included. “Connect to test head unit” connects to the coachman-fakehu tool running on a computer on the same Wi-Fi.</source>
+        <translation>„Vyzkoušet obrazovku auta tady“ ukáže celé rozhraní auta v telefonu, včetně hlasu. „Připojit k testovací jednotce“ se spojí s nástrojem coachman-fakehu běžícím na počítači ve stejné Wi-Fi.</translation>
+    </message>
+    <message>
+        <source>On the car screen</source>
+        <translation>Na obrazovce auta</translation>
+    </message>
+    <message>
+        <source>The menu has Home, Maps, Music and Phone. The screen is touch, and the steering-wheel media and voice keys work too.</source>
+        <translation>V menu jsou Domů, Mapy, Hudba a Telefon. Obrazovka je dotyková a fungují i tlačítka médií a hlasu na volantu.</translation>
+    </message>
+    <message>
+        <source>Maps and navigation</source>
+        <translation>Mapy a navigace</translation>
+    </message>
+    <message>
+        <source>Say where to go or tap a category or a recent place; before a drive you can pick from a few routes. On the way you get spoken turns, lanes, exits, the speed limit and arrival time. Live traffic and speed-camera warnings are optional in Settings. Set Home and Work on the phone's Maps page. The keyboard only works while the car stands still — use the microphone instead.</source>
+        <translation>Řekni, kam jet, nebo ťukni na kategorii či nedávné místo; před jízdou můžeš vybrat z několika tras. Cestou dostaneš mluvené pokyny, pruhy, výjezdy, rychlostní limit a čas příjezdu. Živá doprava a varování na radary jsou volitelné v Nastavení. Domů a Práci nastav na stránce Mapy v telefonu. Klávesnice funguje jen když auto stojí – jinak použij mikrofon.</translation>
+    </message>
+    <message>
+        <source>Music</source>
+        <translation>Hudba</translation>
+    </message>
+    <message>
+        <source>The car controls your phone's music player and the music plays through the car's speakers. Keep the phone's own media volume up; the car sets the loudness too.</source>
+        <translation>Auto ovládá přehrávač hudby v telefonu a hudba hraje přes reproduktory auta. Měj hlasitost médií v telefonu nahlas; hlasitost nastavuje i auto.</translation>
+    </message>
+    <message>
+        <source>Phone</source>
+        <translation>Telefon</translation>
+    </message>
+    <message>
+        <source>The Phone page lists your favourites and all contacts; tap a contact to select it, then tap Call — tapping never dials on its own. You can also dial on the keypad or search by name. Incoming and active calls take over the car screen (answer, decline, mute, hang up); the call audio goes through the car's Bluetooth hands-free, so the phone must be paired with the car.</source>
+        <translation>Stránka Telefon ukazuje oblíbené i všechny kontakty; ťuknutím kontakt vybereš a pak ťukneš na Volat – samo se nikdy nevytáčí. Vytáčet můžeš i číselníkem nebo hledat podle jména. Příchozí i probíhající hovory převezmou obrazovku auta (přijmout, odmítnout, ztlumit, zavěsit); zvuk hovoru jde přes Bluetooth handsfree auta, takže telefon musí být s autem spárovaný.</translation>
+    </message>
+    <message>
+        <source>Voice</source>
+        <translation>Hlas</translation>
+    </message>
+    <message>
+        <source>Tap the microphone on the map, or press the voice button on the wheel, and say a place or “take me home”. Spoken directions use a built-in English voice; download a clearer neural voice for your language in Settings → Voices.</source>
+        <translation>Ťukni na mikrofon na mapě nebo stiskni hlasové tlačítko na volantu a řekni místo nebo „jeď domů“. Mluvené pokyny používají vestavěný anglický hlas; čistější neurální hlas pro svůj jazyk stáhni v Nastavení → Hlasy.</translation>
     </message>
 </context>
 </TS>
