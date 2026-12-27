@@ -933,7 +933,12 @@ void Daemon::ofonoCall(const std::string &args)
             if (std::isdigit(static_cast<unsigned char>(c)) || c == '+' || c == '*' || c == '#')
                 num.push_back(c);
         if (!validPath(a1) || num.empty()) { reply("error bad request"); return; }
-        cmd.insert(cmd.end(), {a1, "org.ofono.VoiceCallManager.Dial", "string:" + num, "string:"});
+        // "default" caller-id (some RILs reject an empty string). On a generic "Failed" the
+        // modem state tells the real story, so log it: is it Online and does it carry voice?
+        log("ofono modem: " + shell("dbus-send --system --print-reply --dest=org.ofono " + a1
+            + " org.ofono.Modem.GetProperties 2>&1 | grep -A2 -E 'Online|Interfaces|Powered'"
+              " | tr '\\n' ' ' | sed 's/  */ /g'"));
+        cmd.insert(cmd.end(), {a1, "org.ofono.VoiceCallManager.Dial", "string:" + num, "string:default"});
     } else if (action == "hangupall") {
         if (!validPath(a1)) { reply("error bad request"); return; }
         cmd.insert(cmd.end(), {a1, "org.ofono.VoiceCallManager.HangupAll"});
