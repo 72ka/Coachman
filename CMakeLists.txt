@@ -138,7 +138,7 @@ if(COACHMAN_BUILD_TESTS)
     if(Qt5_FOUND AND PULSE_FOUND AND PULSEAUDIO_BIN)
         add_executable(coachman-sound-test tests/test_sound.cpp app/src/CarSound.cpp app/src/CarSound.h)
         target_include_directories(coachman-sound-test PRIVATE app/src)
-        target_link_libraries(coachman-sound-test PRIVATE Qt5::Core PkgConfig::PULSE)
+        target_link_libraries(coachman-sound-test PRIVATE Qt5::Core Qt5::DBus PkgConfig::PULSE)
         set_target_properties(coachman-sound-test PROPERTIES AUTOMOC ON)
         add_test(NAME coachman-sound-test
                  COMMAND sh ${CMAKE_SOURCE_DIR}/tests/with-pulseaudio.sh $<TARGET_FILE:coachman-sound-test>)
