@@ -63,9 +63,20 @@ QString aaBaseUrl()
     return QStringLiteral(
         "https://raw.githubusercontent.com/iscle/android-auto-certificates/main/android-auto/latest/");
 }
-// The Android app with a page on the car's screen, if it is installed.
-const char kAppPackage[] = "com.waze";
-const char kAppComponent[] = "com.waze/.FreeMapAppActivity";
+// The program that streams an Android app; only built into some packages.
+const char kDexPath[] = "/usr/share/harbour-coachman/appstream.dex";
+// Android apps that can take the maps slot on the car's screen, in preference order.
+struct MapApp
+{
+    const char *name;
+    const char *package;
+    const char *component; // package/activity to launch
+};
+const MapApp kMapApps[] = {
+    {"Waze", "com.waze", "com.waze/.FreeMapAppActivity"},
+    {"Google Maps", "com.google.android.apps.maps",
+     "com.google.android.apps.maps/com.google.android.maps.MapsActivity"},
+};
 const char kGalCaSha256[] =
     "49e52efc13ad2ed09f204c3b10698bd84bb7105f510558aa14b8119a5c4ad17f";
 
@@ -170,10 +181,9 @@ Controller::Controller(QObject *parent)
     m_video->setReady([this] { return m_session && m_session->canSendVideo(); });
 
     connect(m_screen, &CarScreen::changed, m_video, &VideoSource::update);
-    if (QFile::exists(QStringLiteral("/usr/share/harbour-coachman/appstream.dex"))) // not in every build
-        m_carApp = AndroidApp::find(QLatin1String(kAppPackage)).name;
+    resolveCarApp();
     m_screen->setApp(m_carApp);
-    m_screen->setAppForMaps(appForMaps());
+    m_screen->setAppForMaps(!m_carAppComponent.isEmpty());
     connect(m_screen, &CarScreen::changed, this, &Controller::updateApp);
     connect(m_screen, &CarScreen::appBack, m_app, &AppScreen::back);
     connect(m_screen, &CarScreen::appType, m_app, &AppScreen::type);
@@ -1281,16 +1291,60 @@ void Controller::setMenuAtBottom(bool on)
 
 bool Controller::appForMaps() const
 {
-    return m_settings.value(QStringLiteral("appForMaps"), false).toBool();
+    return !m_carAppComponent.isEmpty(); // an installed app has been chosen for the maps slot
 }
 
-void Controller::setAppForMaps(bool on)
+void Controller::resolveCarApp()
 {
-    m_settings.setValue(QStringLiteral("appForMaps"), on);
-    if (on && !m_carApp.isEmpty())
-        m_navigator->stop(); // no directions from both
-    m_screen->setAppForMaps(on);
+    m_carApp.clear();
+    m_carAppComponent.clear();
+    if (!QFile::exists(QLatin1String(kDexPath))) // app streaming not built into this package
+        return;
+    const QString pkg = m_settings.value(QStringLiteral("mapApp")).toString();
+    for (const MapApp &a : kMapApps) {
+        if (pkg != QLatin1String(a.package))
+            continue;
+        const AndroidApp app = AndroidApp::find(pkg);
+        if (app.installed()) {
+            m_carApp = app.name.isEmpty() ? QString::fromLatin1(a.name) : app.name;
+            m_carAppComponent = QString::fromLatin1(a.component);
+        }
+        break;
+    }
+}
+
+QVariantList Controller::mapApps() const
+{
+    QVariantList out;
+    if (!QFile::exists(QLatin1String(kDexPath)))
+        return out;
+    for (const MapApp &a : kMapApps) {
+        const AndroidApp app = AndroidApp::find(QLatin1String(a.package));
+        if (!app.installed())
+            continue;
+        QVariantMap m;
+        m.insert(QStringLiteral("name"), app.name.isEmpty() ? QString::fromLatin1(a.name) : app.name);
+        m.insert(QStringLiteral("package"), QString::fromLatin1(a.package));
+        out.push_back(m);
+    }
+    return out;
+}
+
+QString Controller::mapApp() const
+{
+    return m_settings.value(QStringLiteral("mapApp")).toString();
+}
+
+void Controller::setMapApp(const QString &package)
+{
+    m_settings.setValue(QStringLiteral("mapApp"), package);
+    resolveCarApp();
+    if (!m_carAppComponent.isEmpty())
+        m_navigator->stop(); // no directions from both the app and our own map
+    m_screen->setApp(m_carApp);
+    m_screen->setAppForMaps(!m_carAppComponent.isEmpty());
     updateGps();
+    updateApp();
     emit settingsChanged();
 }
 
@@ -1458,7 +1512,7 @@ void Controller::setMapPageOpen(bool open)
 void Controller::updateGps()
 {
     // The car's map needs positions, unless the app does the maps.
-    const bool want = m_mapPageOpen || ((m_preview || m_session) && !(appForMaps() && !m_carApp.isEmpty()));
+    const bool want = m_mapPageOpen || ((m_preview || m_session) && !appForMaps());
     if (want == m_gpsOn)
         return;
     m_gpsOn = want;
@@ -1570,8 +1624,8 @@ void Controller::updateApp()
         m_screen->setAppStatus(tr("Shown on the car's screen only"));
         return;
     }
-    if (shown && !m_app->isRunning() && !m_appFailed) {
-        m_app->start(QLatin1String(kAppComponent), QSize(m_videoConfig.width(), m_videoConfig.height()),
+    if (shown && !m_app->isRunning() && !m_appFailed && !m_carAppComponent.isEmpty()) {
+        m_app->start(m_carAppComponent, QSize(m_videoConfig.width(), m_videoConfig.height()),
                      m_screen->appRect(), qBound(1, int(m_videoConfig.framesPerSecond()), 25));
         if (m_app->isRunning())
             m_screen->setAppStatus(tr("Opening…"));

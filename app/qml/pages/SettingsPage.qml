@@ -175,13 +175,23 @@ Page {
                 automaticCheck: false
                 onClicked: coachman.mapOnHome = !coachman.mapOnHome
             }
-            TextSwitch {
-                visible: coachman.carApp.length > 0
-                text: qsTr("Use %1 for maps").arg(coachman.carApp)
-                description: qsTr("Hides Coachman's own map, search and directions on the car's screen.")
-                checked: coachman.appForMaps
-                automaticCheck: false
-                onClicked: coachman.appForMaps = !coachman.appForMaps
+            ComboBox {
+                visible: coachman.mapApps.length > 0
+                label: qsTr("Maps on the car screen")
+                description: qsTr("Use an Android app instead of Coachman's own map, search and directions.")
+                currentIndex: {
+                    if (!coachman.mapApp) return 0
+                    for (var i = 0; i < coachman.mapApps.length; i++)
+                        if (coachman.mapApps[i].package === coachman.mapApp) return i + 1
+                    return 0
+                }
+                menu: ContextMenu {
+                    MenuItem { text: qsTr("Coachman's own map"); onClicked: coachman.mapApp = "" }
+                    Repeater {
+                        model: coachman.mapApps
+                        MenuItem { text: modelData.name; onClicked: coachman.mapApp = modelData.package }
+                    }
+                }
             }
             TextSwitch {
                 text: qsTr("Clock and date on the home screen")

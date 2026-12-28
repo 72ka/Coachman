@@ -178,6 +178,22 @@
 <context>
     <name>SettingsPage</name>
     <message>
+        <source>Maps on the car screen</source>
+        <translation>Mapy na obrazovce jednotky</translation>
+    </message>
+    <message>
+        <source>Use an Android app instead of Coachman's own map, search and directions.</source>
+        <translation>Místo vlastní mapy, vyhledávání a navigace Coachmana použít aplikaci z Androidu.</translation>
+    </message>
+    <message>
+        <source>Coachman's own map</source>
+        <translation>Vlastní mapa Coachmana</translation>
+    </message>
+    <message>
+        <source>Clock and date on the home screen</source>
+        <translation>Hodiny a datum na domovské obrazovce</translation>
+    </message>
+    <message>
         <source>Settings</source>
         <translation>Nastavení</translation>
     </message>
@@ -1230,6 +1246,18 @@
 </context>
 <context>
     <name>Controller</name>
+    <message>
+        <source>Opening…</source>
+        <translation>Otevírání…</translation>
+    </message>
+    <message>
+        <source>Shown on the car's screen only</source>
+        <translation>Zobrazeno jen na obrazovce jednotky</translation>
+    </message>
+    <message>
+        <source>The app closed. Leave this page and come back to open it again</source>
+        <translation>Aplikace se zavřela. Opusťte tuto stránku a vraťte se, aby se znovu otevřela</translation>
+    </message>
     <message>
         <source>Add a phone certificate in Settings</source>
         <translation>Přidej certifikát telefonu v Nastavení</translation>

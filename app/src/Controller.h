@@ -76,7 +76,8 @@ class Controller : public QObject
     Q_PROPERTY(QString carApp READ carApp NOTIFY settingsChanged) // with a page on the car's screen; may be empty
     Q_PROPERTY(QString testHost READ testHost NOTIFY settingsChanged) // last used for a direct connection
     Q_PROPERTY(int testPort READ testPort NOTIFY settingsChanged)
-    Q_PROPERTY(bool appForMaps READ appForMaps WRITE setAppForMaps NOTIFY settingsChanged)
+    Q_PROPERTY(QVariantList mapApps READ mapApps NOTIFY settingsChanged) // installed apps that can take the maps slot
+    Q_PROPERTY(QString mapApp READ mapApp WRITE setMapApp NOTIFY settingsChanged) // chosen app's package; "" = Coachman's own map
     Q_PROPERTY(bool clockOnHome READ clockOnHome WRITE setClockOnHome NOTIFY settingsChanged)
     // The accent colour of the car screen, bound to the phone's ambience from QML.
     Q_PROPERTY(QColor carAccent READ carAccent WRITE setCarAccent NOTIFY settingsChanged)
@@ -125,8 +126,10 @@ public:
     QString carApp() const { return m_carApp; }
     QString testHost() const;
     int testPort() const;
-    bool appForMaps() const;
-    void setAppForMaps(bool on);
+    bool appForMaps() const;                 // an installed app is chosen for the maps slot
+    QVariantList mapApps() const;            // installed candidates: [{name, package}]
+    QString mapApp() const;                  // chosen candidate's package, or ""
+    void setMapApp(const QString &package);
     bool clockOnHome() const;
     void setClockOnHome(bool on);
     void setMapOnHome(bool on);
@@ -235,9 +238,11 @@ private:
     VideoSource *m_video;
     AppScreen *m_app;         // an Android app on the car's screen
     QString m_carApp;         // its name
+    QString m_carAppComponent; // its package/activity to launch; empty = no app chosen
     bool m_appLive = false;   // its pictures go to the car, instead of ours
     bool m_appFailed = false; // it closed; not opened again until its page is
     void updateApp();
+    void resolveCarApp();     // set m_carApp/m_carAppComponent from the stored choice, if installed
     void setAppLive(bool live);
     void requestKeyframe(); // from whichever makes the pictures
     void sendPicture(const QByteArray &data, qint64 ptsUs);
