@@ -979,10 +979,7 @@ void Controller::onWifiJoined(const QString &ipv4)
     if (m_bootstrap)
         m_bootstrap->reportWifiResult(0, ipv4.toStdString());
     // The car's Wi-Fi has no internet; keep the internet on mobile data (the head unit is
-    // still reachable on-link). Reconfigure that Wi-Fi to a static, gateway-less address so
-    // ConnMan never makes it the default route; then drop any stray default it already added.
-    m_wifiService = m_wifiJoiner->servicePath();
-    m_usb->wifiNoRoute(m_wifiService, ipv4, m_wifiJoiner->netmask());
+    // still reachable on-link). The root helper does this and says so in the log.
     m_usb->fixNetwork(QString::fromStdString(m_wifi.headUnitIp));
     startTcp(QString::fromStdString(m_wifi.headUnitIp), m_wifi.headUnitPort);
 }
@@ -1002,6 +999,7 @@ void Controller::continueAfterManualWifi()
     }
     if (m_bootstrap)
         m_bootstrap->reportWifiResult(0, std::string());
+    m_usb->fixNetwork(QString::fromStdString(m_wifi.headUnitIp));
     startTcp(QString::fromStdString(m_wifi.headUnitIp), m_wifi.headUnitPort);
 }
 
@@ -1769,10 +1767,7 @@ void Controller::teardown()
     }
     m_socket->abort();
     m_wifiJoiner->cancel();
-    if (!m_wifiService.isEmpty()) { // put the car's Wi-Fi back to DHCP for next time
-        m_usb->wifiRestoreRoute(m_wifiService);
-        m_wifiService.clear();
-    }
+    m_usb->releaseNetwork();
     m_bt->close();
     m_bootstrap.reset();
     m_autoAttempting = false;

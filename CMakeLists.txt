@@ -97,7 +97,8 @@ if(Qt5_FOUND)
 endif()
 
 if(COACHMAN_BUILD_USBD OR COACHMAN_BUILD_TESTS)
-    add_library(coachman-relay STATIC tools/usbd/Relay.cpp tools/usbd/Gadget.cpp tools/usbd/AppRunner.cpp)
+    add_library(coachman-relay STATIC tools/usbd/Relay.cpp tools/usbd/Gadget.cpp tools/usbd/AppRunner.cpp
+                tools/usbd/MobileNet.cpp)
     target_include_directories(coachman-relay PUBLIC tools/usbd)
     target_link_libraries(coachman-relay PUBLIC coachman-core Threads::Threads)
 endif()
