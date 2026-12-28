@@ -16,6 +16,7 @@ add_executable(harbour-coachman
     src/ScreenPreview.cpp
     src/MediaPlayer.cpp
     src/AndroidApp.cpp
+    src/AppScreen.cpp
     src/VideoSource.cpp
     src/VoiceSearch.cpp
     src/VoiceStore.cpp
@@ -62,6 +63,9 @@ install(FILES ${CMAKE_SOURCE_DIR}/third_party/openh264/LICENSE DESTINATION share
         RENAME LICENSE.openh264)
 install(FILES ${CMAKE_SOURCE_DIR}/third_party/flite/COPYING DESTINATION share/harbour-coachman
         RENAME LICENSE.flite)
+# Runs in Android, for Android apps on the car's screen; tools/androidapp/build.sh makes it.
+# Without it the app builds all the same, and offers no such page.
+install(FILES ${CMAKE_SOURCE_DIR}/tools/androidapp/appstream.dex DESTINATION share/harbour-coachman OPTIONAL)
 install(DIRECTORY qml DESTINATION share/harbour-coachman)
 
 # Translations: compile every translations/harbour-coachman-<lang>.ts to .qm and

@@ -175,6 +175,20 @@ Page {
                 automaticCheck: false
                 onClicked: coachman.mapOnHome = !coachman.mapOnHome
             }
+            TextSwitch {
+                visible: coachman.carApp.length > 0
+                text: qsTr("Use %1 for maps").arg(coachman.carApp)
+                description: qsTr("Hides Coachman's own map, search and directions on the car's screen.")
+                checked: coachman.appForMaps
+                automaticCheck: false
+                onClicked: coachman.appForMaps = !coachman.appForMaps
+            }
+            TextSwitch {
+                text: qsTr("Clock and date on the home screen")
+                checked: coachman.clockOnHome
+                automaticCheck: false
+                onClicked: coachman.clockOnHome = !coachman.clockOnHome
+            }
 
             SectionHeader { text: qsTr("Sound") }
             TextSwitch {

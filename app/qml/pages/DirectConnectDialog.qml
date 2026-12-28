@@ -5,7 +5,8 @@ Dialog {
     id: dialog
     canAccept: host.text.length > 0 && parseInt(port.text) > 0
 
-    onAccepted: coachman.connectDirect(host.text, parseInt(port.text))
+    // Number keypads may offer no period: a space, comma or star does as well.
+    onAccepted: coachman.connectDirect(host.text.trim().replace(/[\s,*]+/g, "."), parseInt(port.text))
 
     Column {
         width: parent.width
@@ -23,6 +24,7 @@ Dialog {
             width: parent.width
             label: qsTr("Computer's IP address")
             placeholderText: "192.168.1.20"
+            Component.onCompleted: text = coachman.testHost // the last one; typing stays free
             inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
             EnterKey.iconSource: "image://theme/icon-m-enter-next"
             EnterKey.onClicked: port.focus = true
@@ -31,7 +33,7 @@ Dialog {
             id: port
             width: parent.width
             label: qsTr("Port")
-            text: "5288"
+            Component.onCompleted: text = coachman.testPort
             inputMethodHints: Qt.ImhDigitsOnly
         }
     }

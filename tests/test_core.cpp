@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Host-side tests for the protocol core. Run: ctest, or ./coachman-tests
+#include "AppRunner.h"
 #include "FakeHeadUnit.h"
 #include "Gadget.h"
 #include "LinkWatch.h"
@@ -29,6 +30,7 @@
 #include <cctype>
 #include <fstream>
 #include <sys/stat.h>
+#include <sys/wait.h>
 
 #include <poll.h>
 #include <sys/socket.h>
@@ -1594,6 +1596,76 @@ TEST(link_watch_leaves_a_talking_car_alone)
     CHECK(w.poll(0, true, true, 0) == A::None);
     CHECK(w.poll(12000, true, true, 0) == A::Retry);
     CHECK(w.accessoryIds());
+}
+
+TEST(app_runner_accepts_only_plain_requests)
+{
+    using apprunner::checkedArguments;
+    CHECK(checkedArguments("start 800 480 104 0 696 480 160 25 com.waze/.FreeMapAppActivity")
+          == "800 480 104 0 696 480 160 25 com.waze/.FreeMapAppActivity");
+    for (const char *bad : {"", "start", "stop 800 480 104 0 696 480 160 25 a/b", "start 800 480 104 0 696 480 160 a/b",
+                            "start 800 480 104 0 696 480 160 25 a", "start 800 480 104 0 696 480 160 25 /b",
+                            "start 800 480 104 0 696 480 160 25 a/b;id", "start 800 480 104 0 696 480 160 25 a/$(id)",
+                            "start 800 480 -1 0 696 480 160 25 a/b", "start 80000 480 104 0 696 480 160 25 a/b",
+                            "start 800 480 104 0 696 480 160 25 a/b c", "start 800 480 104 0 696 480 160 25 a/b/c"})
+        CHECK(checkedArguments(bad).empty());
+}
+
+// With a script in place of the way into Android: it takes the program, then talks to the client.
+TEST(app_runner_serves_a_client)
+{
+    char dir[] = "/tmp/coachman-app-XXXXXX";
+    CHECK(::mkdtemp(dir) != nullptr);
+    const std::string d = dir, dex = d + "/appstream.dex", attach = d + "/attach";
+    std::ofstream(dex) << "PROGRAM";
+    std::ofstream(attach) << "#!/bin/sh\ncase \"$3\" in\n*'cat >'*) cat > " << d << "/copied;;\n"
+                          << "*force-stop*) echo \"$3\" > " << d << "/closed;;\n"
+                          << "*) echo \"$3\" > " << d << "/ran; read -r l; echo \"got $l\";;\nesac\n";
+    ::chmod(attach.c_str(), 0755);
+    const auto serve = [&](const std::string &say, const std::string &program) {
+        int fds[2];
+        CHECK(::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, fds) == 0);
+        const pid_t pid = apprunner::serve(fds[1], program, attach, 0);
+        ::close(fds[1]);
+        CHECK(::write(fds[0], say.data(), say.size()) == ssize_t(say.size()));
+        std::string got;
+        char buf[256];
+        for (ssize_t n; (n = ::read(fds[0], buf, sizeof buf)) > 0;)
+            got.append(buf, size_t(n));
+        ::close(fds[0]);
+        int status = -1;
+        CHECK(::waitpid(pid, &status, 0) == pid && status == 0);
+        return got;
+    };
+    const auto text = [](const std::string &path) {
+        std::ifstream f(path);
+        return std::string(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
+    };
+    CHECK(serve("start 800 480 104 0 696 480 160 25 com.waze/.A\nback\n", dex) == "got back\n");
+    CHECK(text(d + "/copied") == "PROGRAM");
+    CHECK(text(d + "/ran").find("AppStream 800 480 104 0 696 480 160 25 com.waze/.A;") != std::string::npos);
+    CHECK(text(d + "/closed").find("|| am force-stop com.waze\n") != std::string::npos); // the car did not come back
+    ::unlink((d + "/closed").c_str());
+    int again[2];
+    CHECK(::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, again) == 0);
+    const pid_t waiting = apprunner::serve(again[1], dex, attach, 30);
+    ::close(again[1]);
+    const std::string start = "start 800 480 104 0 696 480 160 25 com.waze/.A\nx\n";
+    CHECK(::write(again[0], start.data(), start.size()) == ssize_t(start.size()));
+    char rest[256];
+    while (::read(again[0], rest, sizeof rest) > 0) {
+    }
+    ::close(again[0]);
+    apprunner::supersede(waiting); // it did: the app stays open, and the wait ends at once
+    const time_t since = ::time(nullptr);
+    int ended = -1;
+    CHECK(::waitpid(waiting, &ended, 0) == waiting && ended == 0 && ::time(nullptr) - since < 5);
+    CHECK(::access((d + "/closed").c_str(), F_OK) != 0);
+    CHECK(serve("start 800; reboot\n", dex).find("bad request") == 5);
+    CHECK(serve("start 800 480 104 0 696 480 160 25 com.waze/.A\n", d + "/none").find("missing") != std::string::npos);
+    for (const char *f : {"/appstream.dex", "/attach", "/copied", "/ran"})
+        ::unlink((d + f).c_str());
+    ::rmdir(dir);
 }
 
 int main()

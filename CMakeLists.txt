@@ -97,7 +97,7 @@ if(Qt5_FOUND)
 endif()
 
 if(COACHMAN_BUILD_USBD OR COACHMAN_BUILD_TESTS)
-    add_library(coachman-relay STATIC tools/usbd/Relay.cpp tools/usbd/Gadget.cpp)
+    add_library(coachman-relay STATIC tools/usbd/Relay.cpp tools/usbd/Gadget.cpp tools/usbd/AppRunner.cpp)
     target_include_directories(coachman-relay PUBLIC tools/usbd)
     target_link_libraries(coachman-relay PUBLIC coachman-core Threads::Threads)
 endif()
@@ -151,7 +151,8 @@ if(COACHMAN_BUILD_TESTS)
     endif()
     if(TARGET coachman-encoder AND TARGET coachman-carui)
         add_executable(coachman-carui-test tests/test_carui.cpp app/src/VideoSource.cpp app/src/VideoSource.h
-                       app/src/MediaPlayer.cpp app/src/MediaPlayer.h app/src/AndroidApp.cpp)
+                       app/src/MediaPlayer.cpp app/src/MediaPlayer.h app/src/AndroidApp.cpp
+                       app/src/AppScreen.cpp app/src/AppScreen.h)
         target_include_directories(coachman-carui-test PRIVATE app/src)
         target_link_libraries(coachman-carui-test PRIVATE coachman-encoder coachman-carui Qt5::Network Qt5::DBus)
         set_target_properties(coachman-carui-test PROPERTIES AUTOMOC ON)

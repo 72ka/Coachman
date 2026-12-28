@@ -9,6 +9,7 @@
 
 #include <QDBusAbstractAdaptor>
 #include <QDBusObjectPath>
+#include <QElapsedTimer>
 #include <QObject>
 #include <QVariantMap>
 
@@ -59,7 +60,8 @@ private:
     QString m_servicePath;
     QString m_netmask;
     QTimer *m_pollTimer;
-    int m_scanAttempts = 0;
+    int m_join = 0; // counts join() and cancel(), to tell late answers apart
+    QElapsedTimer m_looking;
     int m_pollCount = 0;
     bool m_agentRegistered = false;
     bool m_active = false;
