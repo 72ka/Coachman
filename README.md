@@ -35,7 +35,7 @@ Android Auto does, with no Google software involved.
 | Live traffic on the arrival time and jams on the route (opt-in, read from Google Maps without an account) | ✅ works in the car |
 | Speed-camera warnings (opt-in, from OpenStreetMap): a discreet badge and a soft chime | ✅ works in the car |
 | Wireless: phone → car over Bluetooth and Wi-Fi, keeping the phone's internet on mobile data | ✅ works in the car (reconfigures the car's Wi-Fi to a gateway-less route and brings mobile data up, so other apps and live traffic keep working) |
-| Phone: incoming/active call screen, favourites and all contacts, dialling by keypad or by name, through oFono (audio via the car's Bluetooth hands-free) | 🚧 contacts, search and the call screen work; placing a call is still refused by the modem (org.ofono AccessDenied solved via the root helper, now Error.Failed — under investigation) |
+| Phone: incoming/active call screen, favourites and all contacts, dialling by keypad or by name, through oFono (audio via the car's Bluetooth hands-free) | ✅ fully working — caller name and contact photo, answer/reject, in-call mute and hang-up, keypad and by-name dialling; calls are placed through the root helper |
 | Messages | ⏳ later |
 
 ## How a session goes
@@ -190,17 +190,23 @@ car's **Bluetooth hands-free**, so the phone must be paired with the car for sou
   wired USB; numbers are normalised to international form. Calls go through **oFono**,
   Sailfish's telephony stack.
 
-## Waze (beta)
+## Android maps apps — Waze and Google Maps (experimental)
 
-Waze, installed in the phone's Android AppSupport, can have a page of its own on the car's
-screen. A setting, off by default, lets it take the place of Coachman's maps and sit beside the
-music on the home screen. Touch, Back and an on-screen keyboard work.
+An Android maps app installed in the phone's AppSupport can have a page of its own on the car's
+screen. Currently **Waze** and **Google Maps** are offered; in Settings you pick one (or
+Coachman's own map), and it can take the place of Coachman's maps and sit beside the music on
+the home screen. Touch, Back and an on-screen keyboard work.
+
+**Privacy note:** Waze and Google Maps are Google apps — they usually need a Google account and
+collect your location and trips (for profiling and ads). Coachman's own map and navigation need
+no account and build no profile of you (they only query open map servers). Prefer the built-in
+map if you'd rather not be tracked.
 
 The root helper starts a small program (`tools/androidapp`) inside AppSupport, as the shell user.
-It opens Waze on a hidden display, captures it, and sends it as hardware-encoded H.264 with
-Coachman's menu drawn on top. Waze closes about a minute after the car disconnects. It relies on
-Android calls that are not public, so an AppSupport update can break it. It has been tried on one
-Callback 8020 (Sailfish OS 5.3) with one head unit, over wireless.
+It opens the chosen app on a hidden display, captures it, and sends it as hardware-encoded H.264
+with Coachman's menu drawn on top. The app closes about a minute after the car disconnects. It
+relies on Android calls that are not public, so an AppSupport update can break it. It has been
+tried on one Callback 8020 (Sailfish OS 5.3) with one head unit, over wireless.
 
 The page needs `tools/androidapp/appstream.dex`, made with a JDK and an Android SDK before the
 RPM is built. Without it the app builds all the same, just without Waze:
