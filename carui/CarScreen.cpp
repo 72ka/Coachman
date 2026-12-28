@@ -208,6 +208,8 @@ void CarScreen::setCall(Call state, const QString &name, const QString &number, 
 {
     if (state == m_call && name == m_callName && number == m_callNumber && muted == m_callMuted)
         return;
+    if (number != m_callNumber || state == Call::None)
+        m_callPhoto = QImage(); // a new caller (or none): drop the old photo until the new one arrives
     m_call = state;
     m_callName = name;
     m_callNumber = number;
@@ -215,6 +217,15 @@ void CarScreen::setCall(Call state, const QString &name, const QString &number, 
     m_pressed = None;
     layout(); // the overlay has its own buttons
     emit changed();
+}
+
+void CarScreen::setCallPhoto(const QImage &photo)
+{
+    if (m_callPhoto.cacheKey() == photo.cacheKey())
+        return;
+    m_callPhoto = photo;
+    if (m_call != Call::None)
+        emit changed();
 }
 
 void CarScreen::setCallSeconds(int s)
@@ -967,14 +978,27 @@ void CarScreen::paintCall(QPainter &p)
     const QRectF a = pageArea();
 
     const QPointF c(a.center().x(), a.top() + u(104));
+    const qreal rad = u(52);
     p.setPen(Qt::NoPen);
     p.setBrush(m_call == Call::Incoming ? kGreen : m_accent);
-    p.drawEllipse(c, u(52), u(52));
-    p.setPen(QPen(kInk, u(9), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin)); // a handset
-    p.setBrush(Qt::NoBrush);
-    QPainterPath hs(c + QPointF(-u(15), -u(9)));
-    hs.cubicTo(c + QPointF(-u(19), u(1)), c + QPointF(-u(1), u(19)), c + QPointF(u(9), u(15)));
-    p.drawPath(hs);
+    p.drawEllipse(c, rad, rad);
+    if (!m_callPhoto.isNull()) { // the contact's photo, cropped to the circle
+        const QRectF disc(c.x() - rad, c.y() - rad, 2 * rad, 2 * rad);
+        p.save();
+        QPainterPath clip;
+        clip.addEllipse(disc);
+        p.setClipPath(clip);
+        const QImage scaled = m_callPhoto.scaled(disc.size().toSize(), Qt::KeepAspectRatioByExpanding,
+                                                 Qt::SmoothTransformation);
+        p.drawImage(disc.center() - QPointF(scaled.width(), scaled.height()) / 2.0, scaled);
+        p.restore();
+    } else {
+        p.setPen(QPen(kInk, u(9), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin)); // a handset
+        p.setBrush(Qt::NoBrush);
+        QPainterPath hs(c + QPointF(-u(15), -u(9)));
+        hs.cubicTo(c + QPointF(-u(19), u(1)), c + QPointF(-u(1), u(19)), c + QPointF(u(9), u(15)));
+        p.drawPath(hs);
+    }
 
     const QString who = !m_callName.isEmpty() ? m_callName
                         : !m_callNumber.isEmpty() ? m_callNumber : tr("Unknown");

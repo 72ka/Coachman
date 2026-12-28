@@ -26,6 +26,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QImage>
 #include <QLocale>
 #include <QSaveFile>
 #include <QUrl>
@@ -206,8 +207,25 @@ Controller::Controller(QObject *parent)
         case Telephony::State::Active: s = CarScreen::Call::Active; break;
         }
         m_screen->setCall(s, m_telephony->name(), m_telephony->number(), m_telephony->muted());
+        // Fetch the caller's contact photo once per number (the helper reads the privileged
+        // image the app cannot), and forget it when the call ends.
+        const QString num = m_telephony->number();
+        if (s == CarScreen::Call::None) {
+            m_callPhotoNumber.clear();
+        } else if (!num.isEmpty() && num != m_callPhotoNumber) {
+            m_callPhotoNumber = num;
+            m_usb->fetchAvatar(num);
+        }
     };
     connect(m_telephony, &Telephony::changed, this, pushCall);
+    connect(m_usb, &UsbLink::avatarReady, this, [this](const QString &number, const QString &path) {
+        if (number != m_telephony->number()) // a stale reply for a previous call
+            return;
+        QImage img;
+        if (!path.isEmpty() && !img.load(path))
+            log(QStringLiteral("Phone: could not load contact photo ") + path);
+        m_screen->setCallPhoto(img);
+    });
     connect(m_telephony, &Telephony::ticked, this, [this] { m_screen->setCallSeconds(m_telephony->seconds()); });
     connect(m_telephony, &Telephony::logLine, this, &Controller::log);
     // oFono denies call actions to the app (AccessDenied); run them through the root helper.

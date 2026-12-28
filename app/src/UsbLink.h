@@ -44,6 +44,9 @@ public:
     // Ask the root helper to stream the user's contacts (it can read the privileged database
     // the app cannot). The result arrives in contactsLoaded().
     void fetchContacts();
+    // Ask the root helper to copy one contact's photo somewhere the app can read it (the
+    // image belongs to the privileged contacts user). The result arrives in avatarReady().
+    void fetchAvatar(const QString &number);
     struct Contact
     {
         bool favorite = false;
@@ -66,6 +69,7 @@ signals:
     void logLine(const QString &line);
     void wifiResult(const QString &error); // empty = joined
     void contactsLoaded(const QVector<Contact> &contacts);
+    void avatarReady(const QString &number, const QString &path); // path empty = no photo
     void ofonoResult(const QString &action, bool ok, const QString &error);
 
 private:

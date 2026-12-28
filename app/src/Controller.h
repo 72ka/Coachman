@@ -252,6 +252,7 @@ private:
     int m_soundPeak = 0;
     coachman::WifiDetails m_wifi;
     QString m_wifiService; // the joined car Wi-Fi service, to restore to DHCP on teardown
+    QString m_callPhotoNumber; // number whose contact photo was last requested, to ask once
     coachman::VideoConfig m_videoConfig;
 
     QString m_status;

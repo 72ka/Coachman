@@ -151,6 +151,12 @@ void UsbLink::fetchContacts()
         emit contactsLoaded(m_contacts); // no helper: an empty list, so the UI can settle
 }
 
+void UsbLink::fetchAvatar(const QString &number)
+{
+    if (!number.isEmpty() && helperRunning())
+        sendCommand(QStringLiteral("avatar ") + number);
+}
+
 void UsbLink::handleLine(const QString &line)
 {
     if (line.startsWith(QLatin1String("state "))) {
@@ -188,6 +194,15 @@ void UsbLink::handleLine(const QString &line)
         }
     } else if (line == QLatin1String("contacts-end")) {
         emit contactsLoaded(m_contacts);
+    } else if (line.startsWith(QLatin1String("avatar "))) {
+        // "avatar <number> <path>"  —  path "-" means the contact has no photo
+        const QString rest = line.mid(7);
+        const int sp = rest.lastIndexOf(QLatin1Char(' '));
+        if (sp > 0) {
+            const QString number = rest.left(sp);
+            const QString path = rest.mid(sp + 1);
+            emit avatarReady(number, path == QLatin1String("-") ? QString() : path);
+        }
     } else if (line.startsWith(QLatin1String("ofono "))) {
         // "ofono <action> ok" | "ofono <action> error <message>"
         const QString rest = line.mid(6);

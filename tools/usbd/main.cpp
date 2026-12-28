@@ -20,6 +20,8 @@
 //                              ofono <dial|answer|hangup|hangupall|mute> … (voice-call
 //                              actions as root; oFono denies them to the app)
 //                              contacts (stream the user's contacts: see sendContacts)
+//                              avatar <number> (copy that contact's photo somewhere the app
+//                              can read it; reply "avatar <number> <path>" or "… -")
 //                            replies/events:
 //                              state <idle|waiting|connected|error|stopped> <detail>
 //                              log <text>
@@ -66,6 +68,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <map>
 #include <memory>
 #include <set>
 #include <string>
@@ -246,6 +249,8 @@ private:
     void wifiRoute(const std::string &args, bool manual);
     void ofonoCall(const std::string &args);
     void sendContacts();
+    void sendAvatar(const std::string &number);
+    static std::string digitsTail(const std::string &number); // last up to 9 digits, a match key
     void pollWifi();
     bool makeGadget(uint16_t vendor, uint16_t product, const char *type, std::string &error);
     void handleEp0();
@@ -282,6 +287,7 @@ private:
     bool m_canSwitch = false; // the kernel passes us the car's accessory requests
     LinkWatch m_watch;
     bool m_hold = false; // the user stopped: be a plain phone to the car until unplugged
+    std::map<std::string, std::string> m_avatarByTail; // number tail -> contact image path, from sendContacts
 
     const std::string m_ffsDir = "/run/coachman/ffs";
     bool m_mounted = false;
@@ -743,6 +749,8 @@ void Daemon::handleControl(const std::string &line)
         ofonoCall(line.substr(6));
     } else if (line == "contacts") {
         sendContacts();
+    } else if (line.rfind("avatar ", 0) == 0) {
+        sendAvatar(line.substr(7));
     } else {
         send("log unknown command: " + line.substr(0, line.find(' ')));
     }
@@ -1036,6 +1044,27 @@ void Daemon::sendContacts()
     }
     send(std::string("log contacts: schema ") + (modern ? "modern" : "legacy"));
 
+    // Contact photos: qtcontacts-sqlite keeps them in an Avatars(contactId, imageUrl) table
+    // (absent on very old schemas). Remember each contact's image path so a later
+    // "avatar <number>" can copy it out for the app. See sendAvatar().
+    m_avatarByTail.clear();
+    std::map<long long, std::string> avatarById;
+    {
+        sqlite3_stmt *a = nullptr;
+        if (sqlite3_prepare_v2(h, "SELECT contactId, imageUrl FROM Avatars "
+                                  "WHERE imageUrl IS NOT NULL AND imageUrl <> ''",
+                               -1, &a, nullptr) == SQLITE_OK) {
+            while (sqlite3_step(a) == SQLITE_ROW) {
+                const long long cid = sqlite3_column_int64(a, 0);
+                const unsigned char *u = sqlite3_column_text(a, 1);
+                if (u && avatarById.find(cid) == avatarById.end())
+                    avatarById[cid] = reinterpret_cast<const char *>(u);
+            }
+            sqlite3_finalize(a);
+        }
+        send("log contacts: " + std::to_string(avatarById.size()) + " avatar(s)");
+    }
+
     // We read the real phoneNumber, never normalizedNumber: the latter is a shortened
     // match key (it can drop leading digits), not a dialable number. subTypes and contactId
     // let us group a contact's numbers and pick its primary (mobile) one. Ordered by contact.
@@ -1085,7 +1114,7 @@ void Daemon::sendContacts()
         return t;
     };
 
-    struct Row { std::string number, name; bool fav; bool mobile; };
+    struct Row { std::string number, name; bool fav; bool mobile; std::string avatar; };
     std::vector<Row> group;
     std::set<std::string> sent; // numbers already streamed, to drop duplicate copies
     long long curId = -1;
@@ -1105,6 +1134,8 @@ void Daemon::sendContacts()
                 continue; // this number was already streamed (an aggregate/duplicate copy)
             send("contact " + std::to_string(group[i].fav ? 1 : 0) + " "
                  + std::to_string(i == primary ? 1 : 0) + " " + group[i].number + " " + group[i].name);
+            if (!group[i].avatar.empty())
+                m_avatarByTail[digitsTail(group[i].number)] = group[i].avatar;
             ++n;
         }
         group.clear();
@@ -1130,13 +1161,75 @@ void Daemon::sendContacts()
             flush();
             curId = id;
         }
-        group.push_back({number, nm, fav != 0, mobile});
+        std::string avatar;
+        {
+            auto it = avatarById.find(id);
+            if (it != avatarById.end())
+                avatar = it->second;
+        }
+        group.push_back({number, nm, fav != 0, mobile, avatar});
     }
     flush();
     sqlite3_finalize(st);
     sqlite3_close(h);
     send("log contacts: sent " + std::to_string(n) + " numbers");
     send("contacts-end");
+}
+
+std::string Daemon::digitsTail(const std::string &number)
+{
+    std::string d;
+    for (char ch : number)
+        if (std::isdigit(static_cast<unsigned char>(ch)))
+            d.push_back(ch);
+    return d.size() > 9 ? d.substr(d.size() - 9) : d;
+}
+
+// Copy a contact's photo (owned by the privileged contacts user, which only root can read)
+// to a world-readable file the unprivileged app can load, and reply with its path — or "-"
+// when the contact has no usable image. The path map is filled by the last sendContacts().
+void Daemon::sendAvatar(const std::string &number)
+{
+    const std::string tail = digitsTail(number);
+    auto it = tail.empty() ? m_avatarByTail.end() : m_avatarByTail.find(tail);
+    if (it == m_avatarByTail.end() || it->second.empty()) {
+        send("avatar " + number + " -");
+        return;
+    }
+    std::string src = it->second;
+    const std::string kFile = "file://";
+    if (src.rfind(kFile, 0) == 0)
+        src = src.substr(kFile.size());
+    if (src.empty() || src[0] != '/') { // not a plain path (e.g. an image:// provider URL)
+        send("avatar " + number + " -");
+        return;
+    }
+    const size_t dot = src.rfind('.');
+    const std::string ext = (dot != std::string::npos && dot + 1 < src.size()) ? src.substr(dot) : std::string(".img");
+    const std::string dst = "/tmp/coachman-avatar-" + tail + ext;
+    const int in = ::open(src.c_str(), O_RDONLY);
+    if (in < 0) {
+        send("log avatar: cannot read " + src);
+        send("avatar " + number + " -");
+        return;
+    }
+    const int out = ::open(dst.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (out < 0) {
+        ::close(in);
+        send("avatar " + number + " -");
+        return;
+    }
+    char buf[65536];
+    ssize_t r;
+    bool ok = true;
+    while ((r = ::read(in, buf, sizeof buf)) > 0)
+        if (::write(out, buf, size_t(r)) != r) { ok = false; break; }
+    if (r < 0)
+        ok = false;
+    ::close(in);
+    ::close(out);
+    ::chmod(dst.c_str(), 0644);
+    send(ok ? "avatar " + number + " " + dst : "avatar " + number + " -");
 }
 
 void Daemon::pollWifi()

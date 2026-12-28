@@ -80,6 +80,7 @@ public:
     // up/mute) over whatever is on screen. Call::None hides it.
     void setCall(Call state, const QString &name, const QString &number, bool muted);
     void setCallSeconds(int s);
+    void setCallPhoto(const QImage &photo); // the caller's contact photo, or a null image for none
     struct Contact
     {
         QString name;
@@ -215,6 +216,7 @@ private:
     QColor m_accent{0xf2, 0xb5, 0x44}; // brass by default; the phone's ambience may replace it
     Call m_call = Call::None;
     QString m_callName, m_callNumber;
+    QImage m_callPhoto; // the caller's contact photo, null when there is none
     bool m_callMuted = false;
     int m_callSeconds = 0;
     QVector<Contact> m_favorites;
