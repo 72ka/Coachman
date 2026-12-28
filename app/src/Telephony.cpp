@@ -151,7 +151,6 @@ void Telephony::clearCall()
     m_call.clear();
     m_name.clear();
     m_number.clear();
-    m_lookedUp.clear();
     setState(State::None); // stops the timer and emits changed
 }
 
@@ -202,11 +201,9 @@ void Telephony::setContacts(const QVector<ContactRec> &contacts)
     emit logLine(QStringLiteral("Phone: %1 contacts cached (%2 favourite)").arg(contacts.size()).arg(favs));
     // A call may already be on screen with only a number: fill its name now.
     if (!m_number.isEmpty() && m_name.isEmpty()) {
-        const QString n = contactName(m_number);
-        if (!n.isEmpty()) {
-            m_name = n;
+        fillName();
+        if (!m_name.isEmpty())
             emit changed();
-        }
     }
 }
 
@@ -290,7 +287,6 @@ void Telephony::dial(const QString &number)
     // object path (see onCallAdded/applyProps).
     m_number = number;
     m_name = contactName(number);
-    m_lookedUp = number;
     placeDial();
     setState(State::Dialing);
 }
@@ -331,15 +327,12 @@ void Telephony::applyProps(const QVariantMap &props)
 {
     if (props.contains(QStringLiteral("LineIdentification")))
         m_number = props.value(QStringLiteral("LineIdentification")).toString();
-    if (props.contains(QStringLiteral("Name")))
-        m_name = props.value(QStringLiteral("Name")).toString();
-    // The network rarely sends a name; fill it from the phone's contacts, once per number.
-    if (m_name.isEmpty() && !m_number.isEmpty() && m_number != m_lookedUp) {
-        m_lookedUp = m_number;
-        const QString found = contactName(m_number);
-        if (!found.isEmpty())
-            m_name = found;
+    if (props.contains(QStringLiteral("Name"))) {
+        const QString nn = props.value(QStringLiteral("Name")).toString();
+        if (!nn.isEmpty())
+            m_name = nn; // a name from the network wins, but an empty one must not erase ours
     }
+    fillName(); // the network rarely sends a name; show the contact's instead
     const QString s = props.value(QStringLiteral("State")).toString();
     State next = m_state;
     if (s == QLatin1String("incoming") || s == QLatin1String("waiting"))
@@ -362,11 +355,22 @@ void Telephony::onCallPropertyChanged(const QString &name, const QDBusVariant &v
         applyProps({{QStringLiteral("State"), value.variant()}});
     else if (name == QLatin1String("LineIdentification")) {
         m_number = value.variant().toString();
+        fillName(); // the number may arrive after the call did; resolve its name now
         emit changed();
     } else if (name == QLatin1String("Name")) {
-        m_name = value.variant().toString();
+        const QString nn = value.variant().toString();
+        if (!nn.isEmpty())
+            m_name = nn;
+        fillName(); // if the network cleared the name, fall back to the contact
         emit changed();
     }
+}
+
+void Telephony::fillName()
+{
+    // Idempotent: only fills an empty name, so a real network name is never overwritten.
+    if (m_name.isEmpty() && !m_number.isEmpty())
+        m_name = contactName(m_number);
 }
 
 void Telephony::setState(State s)

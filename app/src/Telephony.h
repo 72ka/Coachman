@@ -93,6 +93,7 @@ private:
     void clearCall();
     void applyProps(const QVariantMap &props);
     void setState(State s);
+    void fillName(); // set m_name from the phonebook when empty, so the caller-id always shows
     QString contactName(const QString &number) const; // name from the cached phonebook, or empty
     static QString modemOf(const QString &callPath) { return callPath.left(callPath.lastIndexOf(QLatin1Char('/'))); }
 
@@ -108,6 +109,5 @@ private:
     int m_seconds = 0;
     QTimer *m_tick = nullptr;
     QVector<ContactRec> m_phonebook; // cached, from the helper
-    QString m_lookedUp;              // number already searched for, to do it once
     std::function<bool(const QString &)> m_callHelper; // routes call actions via the root helper
 };
