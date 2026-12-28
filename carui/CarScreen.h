@@ -43,7 +43,7 @@ class CarScreen : public QObject
 {
     Q_OBJECT
 public:
-    enum class Page { Home, Maps, Places, Keyboard, Results, Plan, Music, Voice, Phone };
+    enum class Page { Home, Maps, Places, Keyboard, Results, Plan, Music, Voice, Phone, App };
     enum class Voice { Idle, Starting, Listening, Thinking };
     enum class Call { None, Incoming, Dialing, Active };
     enum class Touch { Down, Move, Up, Cancel };
@@ -51,7 +51,7 @@ public:
         None, NavHome, NavMaps, NavMusic, NavPhone, OpenMusic, Previous, PlayPause, Next,
         ZoomIn, ZoomOut, Recenter, Overview, Mute, WhereTo, EndRoute, OpenMap, Back,
         SearchField, Erase, Space, DoSearch, MoreUp, MoreDown, StartRoute, SwitchPlan,
-        Speak, Answer, Reject, HangUp, MuteMic, PadErase, PadCall, TabKeys, TabPad, Space2,
+        Speak, Answer, Reject, HangUp, MuteMic, PadErase, PadCall, TabKeys, TabPad, Space2, NavApp, OpenApp, HideKeys,
         // Each of these counts on from the first.
         Category0,
         Place0 = Category0 + 10,
@@ -71,6 +71,8 @@ public:
     void setArt(const QImage &art);
     void setNavigator(Navigator *navigator); // without one there is no map
     void setMenuAtBottom(bool on); // instead of on the left
+    void setClockOnHome(bool on); // with the date
+    void setAppForMaps(bool on);  // the app's page takes the place of the map and its pages
     void setMapOnHome(bool on);    // beside the music; or else a large clock and the music
     // The accent colour (buttons, highlights). Follows the phone's ambience; the dark
     // background stays, for readability while driving. Empty resets to the default brass.
@@ -80,6 +82,18 @@ public:
     // up/mute) over whatever is on screen. Call::None hides it.
     void setCall(Call state, const QString &name, const QString &number, bool muted);
     void setCallSeconds(int s);
+    // An Android app with a page of its own: somebody else draws it there, and gets its
+    // touches. Empty: no such page.
+    void setApp(const QString &name);
+    void setAppStatus(const QString &status); // shown until its picture is there
+    // On its page, and beside the music on the home screen when it does the maps.
+    bool showsApp() const { return m_call == Call::None && (m_page == Page::App || (m_page == Page::Home && dashApp())); }
+    QRect appRect() const; // in the video, on even pixels
+    // Keys over the lower half of its page: Android has no keyboard to offer there. On the
+    // home screen this opens the page. The app's own menu button shows and hides them too.
+    void setAppKeyboard(bool on);
+    bool appKeyboard() const { return m_appKeys; }
+    QImage appOverlay();   // all the rest; transparent where the app is
     void setCallPhoto(const QImage &photo); // the caller's contact photo, or a null image for none
     struct Contact
     {
@@ -107,6 +121,11 @@ public:
 
 signals:
     void changed(); // paint again
+    void appTouch(CarScreen::Touch phase, const QPointF &p); // from the page's corner
+    void appBack();
+    void appType(const QString &text);
+    void appErase();
+    void appEnter();
     void playPause();
     void next();
     void previous();
@@ -158,6 +177,7 @@ private:
     bool canDial() const { return !dialTarget().isEmpty(); }
     void paintMicrophone(QPainter &p, const QPointF &c, qreal size, const QColor &color);
     void paintSpeak(QPainter &p, const QColor &fill);
+    void paintSign(QPainter &p, const QPointF &o, qreal scale, const QColor &color);
     void paintLoupe(QPainter &p, const QPointF &c, const QColor &color);
     void paintLanes(QPainter &p, const QRectF &r, const QVector<RouteStep::Lane> &lanes);
     void paintSpeed(QPainter &p, const QPointF &bottomRight, const NavState &nav);
@@ -173,7 +193,10 @@ private:
     int paintWrapped(QPainter &p, const QRectF &r, const QString &text, qreal size, const QColor &color, int lines);
     QRectF menuArea() const;
     QRectF pageArea() const; // all but the menu
-    bool dash() const { return m_navigator && m_mapOnHome; } // the home screen has the map
+    bool ownMaps() const { return !m_appForMaps || m_appName.isEmpty(); }
+    void leaveMaps(); // when they are off
+    bool dashApp() const { return m_navigator && m_mapOnHome && !ownMaps(); } // or the app
+    bool dash() const { return m_navigator && m_mapOnHome && ownMaps(); } // the home screen has the map
     int rows() const { return m_menuAtBottom ? 4 : 5; }      // of results at a time
     bool navigating() const { return m_navigator && m_navigator->navigating(); }
     QString headline() const;
@@ -190,6 +213,13 @@ private:
     qreal m_unit = 1;
     bool m_menuAtBottom = false;
     bool m_mapOnHome = true;
+    bool m_clockOnHome = true;
+    bool m_appForMaps = false;
+    QString m_appName, m_appStatus;
+    bool m_appTouching = false;
+    bool m_appKeys = false;
+    QRectF appKeysRect() const; // empty while hidden
+    void paintAppKeys(QPainter &p);
     Page m_page = Page::Home;
     QVector<Hit> m_hits;
     Button m_pressed = None;

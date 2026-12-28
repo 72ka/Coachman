@@ -190,6 +190,25 @@ car's **Bluetooth hands-free**, so the phone must be paired with the car for sou
   wired USB; numbers are normalised to international form. Calls go through **oFono**,
   Sailfish's telephony stack.
 
+## Waze (beta)
+
+Waze, installed in the phone's Android AppSupport, can have a page of its own on the car's
+screen. A setting, off by default, lets it take the place of Coachman's maps and sit beside the
+music on the home screen. Touch, Back and an on-screen keyboard work.
+
+The root helper starts a small program (`tools/androidapp`) inside AppSupport, as the shell user.
+It opens Waze on a hidden display, captures it, and sends it as hardware-encoded H.264 with
+Coachman's menu drawn on top. Waze closes about a minute after the car disconnects. It relies on
+Android calls that are not public, so an AppSupport update can break it. It has been tried on one
+Callback 8020 (Sailfish OS 5.3) with one head unit, over wireless.
+
+The page needs `tools/androidapp/appstream.dex`, made with a JDK and an Android SDK before the
+RPM is built. Without it the app builds all the same, just without Waze:
+
+```sh
+ANDROID_SDK=/path/to/sdk tools/androidapp/build.sh
+```
+
 ## Maps
 
 Coachman draws its own map and works like the one in stock Android Auto, without Google: no

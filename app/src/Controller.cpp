@@ -11,6 +11,8 @@
 #include "Task.h"
 #include "UsbLink.h"
 #include "VideoSource.h"
+#include "AndroidApp.h"
+#include "AppScreen.h"
 #include "Telephony.h"
 #include "VoiceSearch.h"
 #include "Voice.h"
@@ -61,8 +63,21 @@ QString aaBaseUrl()
     return QStringLiteral(
         "https://raw.githubusercontent.com/iscle/android-auto-certificates/main/android-auto/latest/");
 }
+// The Android app with a page on the car's screen, if it is installed.
+const char kAppPackage[] = "com.waze";
+const char kAppComponent[] = "com.waze/.FreeMapAppActivity";
 const char kGalCaSha256[] =
     "49e52efc13ad2ed09f204c3b10698bd84bb7105f510558aa14b8119a5c4ad17f";
+
+// The music app that play starts when none runs: the first of these that is installed.
+QString musicApp()
+{
+    const QStringList known{QStringLiteral("com.maxrave.simpmusic"), QStringLiteral("com.apple.android.music")};
+    for (const QString &package : known)
+        if (AndroidApp::find(package).installed())
+            return package;
+    return known.first();
+}
 
 QString dataDir()
 {
@@ -79,10 +94,11 @@ Controller::Controller(QObject *parent)
       m_wifiJoiner(new WifiJoiner(this)),
       m_socket(new QTcpSocket(this)),
       m_video(new VideoSource(this)),
+      m_app(new AppScreen(QStringLiteral("/run/coachman/usbd.app"), this)),
       m_usb(new UsbLink(this)),
       m_net(new QNetworkAccessManager(this)),
       m_screen(new CarScreen(this)),
-      m_media(new MediaPlayer(QDBusConnection::sessionBus(), m_net, QStringLiteral("com.maxrave.simpmusic"), this)),
+      m_media(new MediaPlayer(QDBusConnection::sessionBus(), m_net, musicApp(), this)),
       m_navigator(new Navigator(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/tiles"),
                                 m_net, &m_settings, this)),
       m_sound(new CarSound(this)),
@@ -154,6 +170,33 @@ Controller::Controller(QObject *parent)
     m_video->setReady([this] { return m_session && m_session->canSendVideo(); });
 
     connect(m_screen, &CarScreen::changed, m_video, &VideoSource::update);
+    if (QFile::exists(QStringLiteral("/usr/share/harbour-coachman/appstream.dex"))) // not in every build
+        m_carApp = AndroidApp::find(QLatin1String(kAppPackage)).name;
+    m_screen->setApp(m_carApp);
+    m_screen->setAppForMaps(appForMaps());
+    connect(m_screen, &CarScreen::changed, this, &Controller::updateApp);
+    connect(m_screen, &CarScreen::appBack, m_app, &AppScreen::back);
+    connect(m_screen, &CarScreen::appType, m_app, &AppScreen::type);
+    connect(m_screen, &CarScreen::appErase, m_app, &AppScreen::erase);
+    connect(m_screen, &CarScreen::appEnter, m_app, &AppScreen::enter);
+    connect(m_app, &AppScreen::typing, m_screen, &CarScreen::setAppKeyboard);
+    connect(m_screen, &CarScreen::appTouch, this, [this](CarScreen::Touch phase, const QPointF &p) {
+        static const char *const names[] = {"down", "move", "up", "cancel"};
+        if (m_appLive)
+            m_app->touch(names[int(phase)], p);
+    });
+    connect(m_app, &AppScreen::logLine, this, &Controller::log);
+    connect(m_app, &AppScreen::accessUnit, this, [this](const QByteArray &data, bool keyframe) {
+        if (!m_appLive && !keyframe)
+            return; // ours stay until its first whole picture
+        setAppLive(true);
+        sendPicture(data, m_video->nowUs());
+    });
+    connect(m_app, &AppScreen::stopped, this, [this] {
+        m_appFailed = m_screen->showsApp(); // before the screen changes
+        setAppLive(false);
+        m_screen->setAppStatus(tr("The app closed. Leave this page and come back to open it again"));
+    });
     connect(m_navigator, &Navigator::changed, this, [this] {
         if (!m_navigator->voice() && m_speaker)
             m_speaker->stop();
@@ -175,6 +218,7 @@ Controller::Controller(QObject *parent)
     m_screen->setNavigator(m_navigator);
     m_screen->setMenuAtBottom(menuAtBottom());
     m_screen->setMapOnHome(mapOnHome());
+    m_screen->setClockOnHome(clockOnHome());
     connect(m_navigator, &Navigator::logLine, this, &Controller::log);
     connect(m_navigator, &Navigator::speak, this, &Controller::speak);
     connect(m_navigator, &Navigator::cameraAlert, this, &Controller::chime);
@@ -371,8 +415,11 @@ void Controller::tryAutoConnect()
         return;
     bool known = false; // only if the car is still paired with the phone
     for (const QVariant &v : m_bt->pairedDevices())
-        if (v.toMap().value(QStringLiteral("path")).toString() == m_preferredDevice) {
+        // The adapter's number in the path can change with a restart; the address does not.
+        if (v.toMap().value(QStringLiteral("path")).toString().section(QLatin1Char('/'), -1)
+            == m_preferredDevice.section(QLatin1Char('/'), -1)) {
             known = true;
+            m_preferredDevice = v.toMap().value(QStringLiteral("path")).toString();
             break;
         }
     if (!known)
@@ -947,8 +994,21 @@ void Controller::continueAfterManualWifi()
     startTcp(QString::fromStdString(m_wifi.headUnitIp), m_wifi.headUnitPort);
 }
 
+QString Controller::testHost() const
+{
+    return m_settings.value(QStringLiteral("testHost")).toString();
+}
+
+int Controller::testPort() const
+{
+    return m_settings.value(QStringLiteral("testPort"), 5288).toInt();
+}
+
 void Controller::connectDirect(const QString &host, int port)
 {
+    m_settings.setValue(QStringLiteral("testHost"), host);
+    m_settings.setValue(QStringLiteral("testPort"), port);
+    emit settingsChanged();
     if (!haveCertificate()) {
         setStatus(tr("Add a phone certificate in Settings"), false);
         return;
@@ -1219,6 +1279,33 @@ void Controller::setMenuAtBottom(bool on)
     emit settingsChanged();
 }
 
+bool Controller::appForMaps() const
+{
+    return m_settings.value(QStringLiteral("appForMaps"), false).toBool();
+}
+
+void Controller::setAppForMaps(bool on)
+{
+    m_settings.setValue(QStringLiteral("appForMaps"), on);
+    if (on && !m_carApp.isEmpty())
+        m_navigator->stop(); // no directions from both
+    m_screen->setAppForMaps(on);
+    updateGps();
+    emit settingsChanged();
+}
+
+bool Controller::clockOnHome() const
+{
+    return m_settings.value(QStringLiteral("clockOnHome"), true).toBool();
+}
+
+void Controller::setClockOnHome(bool on)
+{
+    m_settings.setValue(QStringLiteral("clockOnHome"), on);
+    m_screen->setClockOnHome(on);
+    emit settingsChanged();
+}
+
 bool Controller::mapOnHome() const
 {
     return m_settings.value(QStringLiteral("mapOnHome"), true).toBool();
@@ -1370,7 +1457,8 @@ void Controller::setMapPageOpen(bool open)
 
 void Controller::updateGps()
 {
-    const bool want = m_mapPageOpen || m_preview || m_session;
+    // The car's map needs positions, unless the app does the maps.
+    const bool want = m_mapPageOpen || ((m_preview || m_session) && !(appForMaps() && !m_carApp.isEmpty()));
     if (want == m_gpsOn)
         return;
     m_gpsOn = want;
@@ -1450,12 +1538,15 @@ void Controller::onVideoFocus(bool focused)
             log(QStringLiteral("Encoding %1x%2").arg(m_videoConfig.width()).arg(m_videoConfig.height()));
         else
             log(QStringLiteral("Video: ") + err);
+        updateApp();
         m_needKeyframe = true;
         m_lastCodecConfig.clear();
         m_framesSent = m_framesDropped = 0;
     } else if (!focused) {
         if (m_video->isRunning())
             log(QStringLiteral("Video paused: %1 frames sent, %2 dropped").arg(m_framesSent).arg(m_framesDropped));
+        m_app->setShown(false);
+        setAppLive(false);
         m_video->stop();
         if (m_preview)
             m_screen->setDisplay(QSize(800, 480), QSize(), QSize());
@@ -1464,6 +1555,56 @@ void Controller::onVideoFocus(bool focused)
 }
 
 void Controller::onAccessUnit(const QByteArray &data, qint64 ptsUs)
+{
+    if (!m_appLive)
+        sendPicture(data, ptsUs);
+}
+
+// Opens the Android app when its page is first shown, and keeps it until the car is gone.
+void Controller::updateApp()
+{
+    const bool shown = m_screen->showsApp();
+    if (!shown)
+        m_appFailed = false; // coming back tries again
+    if (shown && !m_video->isRunning()) {
+        m_screen->setAppStatus(tr("Shown on the car's screen only"));
+        return;
+    }
+    if (shown && !m_app->isRunning() && !m_appFailed) {
+        m_app->start(QLatin1String(kAppComponent), QSize(m_videoConfig.width(), m_videoConfig.height()),
+                     m_screen->appRect(), qBound(1, int(m_videoConfig.framesPerSecond()), 25));
+        if (m_app->isRunning())
+            m_screen->setAppStatus(tr("Opening…"));
+    }
+    if (!m_app->isRunning())
+        return;
+    if (shown) {
+        m_app->setPage(m_screen->appRect());
+        m_app->setOverlay(m_screen->appOverlay());
+    }
+    m_app->setShown(shown);
+    if (!shown)
+        setAppLive(false);
+}
+
+void Controller::setAppLive(bool live)
+{
+    if (live == m_appLive)
+        return;
+    m_appLive = live;
+    m_needKeyframe = true;
+    m_video->setPaused(live);
+}
+
+void Controller::requestKeyframe()
+{
+    if (m_appLive)
+        m_app->requestKeyframe();
+    else
+        m_video->requestKeyframe();
+}
+
+void Controller::sendPicture(const QByteArray &data, qint64 ptsUs)
 {
     if (!m_session || m_session->state() != PhoneSession::State::Streaming)
         return;
@@ -1477,8 +1618,11 @@ void Controller::onAccessUnit(const QByteArray &data, qint64 ptsUs)
     if (!au.codecConfig.empty()) {
         const QByteArray config(reinterpret_cast<const char *>(au.codecConfig.data()), int(au.codecConfig.size()));
         if (config != m_lastCodecConfig) {
-            if (!m_session->canSendVideo())
+            if (!m_session->canSendVideo()) {
+                m_needKeyframe = true;
+                requestKeyframe();
                 return;
+            }
             m_session->sendCodecConfig(au.codecConfig);
             m_lastCodecConfig = config;
         }
@@ -1490,7 +1634,7 @@ void Controller::onAccessUnit(const QByteArray &data, qint64 ptsUs)
         // The car has not caught up; drop this frame and restart from a keyframe.
         ++m_framesDropped;
         m_needKeyframe = true;
-        m_video->requestKeyframe();
+        requestKeyframe();
         return;
     }
     if (++m_framesSent == 1)
@@ -1521,6 +1665,8 @@ void Controller::endSession()
     m_voicePaused = false; // unplugged: the music stays paused
     dropVoice();
     m_voiceFocus = m_voiceAsks = false;
+    m_app->stop();
+    setAppLive(false);
     m_video->stop();
     if (!m_checkingSound) {
         // Unplugged while playing: pause, as Android does, before the phone's speaker has it back.

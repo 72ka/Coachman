@@ -27,6 +27,7 @@
 //                              log <text>
 //                              wifi ok | wifi error <text>
 //                              probe <line> ... probe-end
+//   /run/coachman/usbd.app   an Android app's picture and touches: see AppRunner.h
 //   /run/coachman/usbd.data  raw Android Auto bytes, once the state is "connected"
 //
 // Backends:
@@ -40,6 +41,7 @@
 //
 //   coachman-usbd [--backend auto|ffs|accessory] [--uid 100000] [--keep-usb-moded]
 //   coachman-usbd --probe        print what this phone's kernel supports, then exit
+#include "AppRunner.h"
 #include "Gadget.h"
 #include "LinkWatch.h"
 #include "Relay.h"
@@ -269,7 +271,8 @@ private:
     uid_t m_uid;
     bool m_manageUsbModed;
 
-    int m_ctlListen = -1, m_dataListen = -1, m_ctl = -1;
+    int m_ctlListen = -1, m_dataListen = -1, m_appListen = -1, m_ctl = -1;
+    std::vector<pid_t> m_appPids;
     std::string m_ctlBuf;
     State m_state = State::Idle;
     std::string m_stateDetail;
@@ -1251,10 +1254,11 @@ int Daemon::run()
     ::mkdir("/run/coachman", 0755);
     m_ctlListen = listenUnix("/run/coachman/usbd.ctl");
     m_dataListen = listenUnix("/run/coachman/usbd.data");
+    m_appListen = listenUnix("/run/coachman/usbd.app");
     std::fprintf(stderr, "coachman-usbd ready\n");
 
     while (!g_quit) {
-        std::vector<pollfd> fds = {{m_ctlListen, POLLIN, 0}, {m_dataListen, POLLIN, 0}};
+        std::vector<pollfd> fds = {{m_ctlListen, POLLIN, 0}, {m_dataListen, POLLIN, 0}, {m_appListen, POLLIN, 0}};
         if (m_ctl >= 0)
             fds.push_back({m_ctl, POLLIN, 0});
         if (m_ep0 >= 0)
@@ -1279,6 +1283,17 @@ int Daemon::run()
                 }
             } else if (p.fd == m_dataListen) {
                 acceptData();
+            } else if (p.fd == m_appListen) {
+                const int fd = ::accept4(m_appListen, nullptr, nullptr, SOCK_CLOEXEC);
+                if (fd >= 0 && allowed(fd) && m_appPids.size() < 3) {
+                    for (const pid_t old : m_appPids)
+                        apprunner::supersede(old);
+                    const pid_t pid = apprunner::serve(fd, "/usr/share/harbour-coachman/appstream.dex");
+                    if (pid > 0)
+                        m_appPids.push_back(pid);
+                }
+                if (fd >= 0)
+                    ::close(fd);
             } else if (p.fd == m_ctl) {
                 char buf[512];
                 const ssize_t n = ::recv(m_ctl, buf, sizeof buf, 0);
@@ -1300,6 +1315,9 @@ int Daemon::run()
                 handleEp0();
             }
         }
+        for (size_t i = m_appPids.size(); i-- > 0;)
+            if (::waitpid(m_appPids[i], nullptr, WNOHANG) != 0)
+                m_appPids.erase(m_appPids.begin() + long(i));
         watchPort();
         pollWifi();
         pollAccessory();
@@ -1310,6 +1328,7 @@ int Daemon::run()
     disable();
     ::unlink("/run/coachman/usbd.ctl");
     ::unlink("/run/coachman/usbd.data");
+    ::unlink("/run/coachman/usbd.app");
     return 0;
 }
 

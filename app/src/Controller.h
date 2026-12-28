@@ -35,6 +35,7 @@ class QTcpSocket;
 class Telephony;
 class UsbLink;
 class VideoSource;
+class AppScreen;
 class VoiceSearch;
 class WifiJoiner;
 
@@ -72,6 +73,11 @@ class Controller : public QObject
     // Music plays in the car instead of on the phone while connected.
     Q_PROPERTY(bool menuAtBottom READ menuAtBottom WRITE setMenuAtBottom NOTIFY settingsChanged)
     Q_PROPERTY(bool mapOnHome READ mapOnHome WRITE setMapOnHome NOTIFY settingsChanged)
+    Q_PROPERTY(QString carApp READ carApp NOTIFY settingsChanged) // with a page on the car's screen; may be empty
+    Q_PROPERTY(QString testHost READ testHost NOTIFY settingsChanged) // last used for a direct connection
+    Q_PROPERTY(int testPort READ testPort NOTIFY settingsChanged)
+    Q_PROPERTY(bool appForMaps READ appForMaps WRITE setAppForMaps NOTIFY settingsChanged)
+    Q_PROPERTY(bool clockOnHome READ clockOnHome WRITE setClockOnHome NOTIFY settingsChanged)
     // The accent colour of the car screen, bound to the phone's ambience from QML.
     Q_PROPERTY(QColor carAccent READ carAccent WRITE setCarAccent NOTIFY settingsChanged)
     Q_PROPERTY(bool carSound READ carSound WRITE setCarSound NOTIFY settingsChanged)
@@ -116,6 +122,13 @@ public:
     bool menuAtBottom() const;
     void setMenuAtBottom(bool on);
     bool mapOnHome() const;
+    QString carApp() const { return m_carApp; }
+    QString testHost() const;
+    int testPort() const;
+    bool appForMaps() const;
+    void setAppForMaps(bool on);
+    bool clockOnHome() const;
+    void setClockOnHome(bool on);
     void setMapOnHome(bool on);
     QColor carAccent() const;
     void setCarAccent(const QColor &c);
@@ -220,6 +233,14 @@ private:
     WifiJoiner *m_wifiJoiner;
     QTcpSocket *m_socket;
     VideoSource *m_video;
+    AppScreen *m_app;         // an Android app on the car's screen
+    QString m_carApp;         // its name
+    bool m_appLive = false;   // its pictures go to the car, instead of ours
+    bool m_appFailed = false; // it closed; not opened again until its page is
+    void updateApp();
+    void setAppLive(bool live);
+    void requestKeyframe(); // from whichever makes the pictures
+    void sendPicture(const QByteArray &data, qint64 ptsUs);
     UsbLink *m_usb;
     QNetworkAccessManager *m_net = nullptr;
     CarScreen *m_screen;
