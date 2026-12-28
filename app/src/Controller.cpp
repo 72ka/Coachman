@@ -987,6 +987,20 @@ void Controller::startSession(Transport transport)
     cfg.keyPem = std::move(keyPem);
     cfg.deviceName = "Coachman";
     cfg.instanceId = instanceId().toStdString();
+    // Some cars (a 2016 Honda Accord) show the phone only once it has said, over the car's
+    // Bluetooth service, which phone it is.
+    cfg.bluetoothAddress = m_bt->adapterAddress().toStdString();
+    {
+        QStringList paired;
+        for (const QVariant &v : m_bt->pairedDevices()) {
+            const QVariantMap d = v.toMap();
+            paired << d.value(QStringLiteral("name")).toString()
+                          + (d.value(QStringLiteral("connected")).toBool() ? QStringLiteral(" (connected)") : QString());
+        }
+        log(QStringLiteral("Bluetooth: this phone is %1; paired with %2")
+                .arg(cfg.bluetoothAddress.empty() ? QStringLiteral("(unknown)") : QString::fromStdString(cfg.bluetoothAddress),
+                     paired.isEmpty() ? QStringLiteral("nothing") : paired.join(QStringLiteral(", "))));
+    }
 
     PhoneSession::Callbacks cb;
     cb.send = [this](const Bytes &b) { writeToHeadUnit(b); };
@@ -1651,6 +1665,9 @@ void Controller::onUsbCarDisconnected()
     if (m_transport != Transport::Usb)
         return;
     log(QStringLiteral("USB link to the car closed"));
+    if (m_session && m_session->state() == PhoneSession::State::Streaming)
+        log(QStringLiteral("The car dropped the link while showing Coachman: ")
+            + QString::fromStdString(m_session->recentTraffic()));
     endSession();
     setStatus(tr("Wired: waiting for the car"), false);
 }

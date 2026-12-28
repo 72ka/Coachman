@@ -9,7 +9,11 @@
 // directions for `ffplay -f s16le -ar 16000 -ac 1 speech.pcm` — so you can hear
 // whether the music was turned down while the directions played.
 //
-//   coachman-fakehu [--port 5288] [--save out.h264] [--save-audio out.pcm] [--save-speech speech.pcm] [--reject-cert] [--720p|--1080p]
+//   coachman-fakehu [--port 5288] [--save out.h264] [--save-audio out.pcm] [--save-speech speech.pcm] [--reject-cert] [--720p|--1080p] [--no-focus] [--honda]
+//
+// --no-focus never answers the phone's request to be shown.
+// --honda    offers sensors and Bluetooth, and shows the phone only once it has said over
+//            Bluetooth which phone it is, as a 2016 Honda Accord seems to.
 #include "FakeHeadUnit.h"
 
 #include "coachman/Ids.h"
@@ -62,8 +66,12 @@ int main(int argc, char **argv)
             opt.resolution = kRes720p;
         else if (a == "--1080p")
             opt.resolution = kRes1080p;
+        else if (a == "--no-focus")
+            opt.grantsVideoFocus = false;
+        else if (a == "--honda")
+            opt.waitsForPhoneBluetooth = true;
         else {
-            std::fprintf(stderr, "usage: %s [--port N] [--save out.h264] [--save-audio out.pcm] [--save-speech speech.pcm] [--reject-cert] [--720p|--1080p]\n", argv[0]);
+            std::fprintf(stderr, "usage: %s [--port N] [--save out.h264] [--save-audio out.pcm] [--save-speech speech.pcm] [--reject-cert] [--720p|--1080p] [--no-focus] [--honda]\n", argv[0]);
             return 2;
         }
     }
