@@ -291,6 +291,26 @@ static void testAppPage(const QDir &out)
     s.touch(CarScreen::Touch::Down, 640, 0);
     CHECK(phases.isEmpty() || at.value(0).y() >= 0);
     s.touch(CarScreen::Touch::Up, 640, 0);
+
+    // The touch coordinate space is detected from the taps, not the declared size. A
+    // Continental VP2 (Fiat): declares touch (1280x704) larger than the video (800x480)
+    // and reports taps in the video's own pixels — map them 1:1, not shrunk to the left.
+    s.setDisplay(QSize(800, 480), QSize(0, 32), QSize(1280, 704));
+    phases.clear();
+    at.clear();
+    s.touch(CarScreen::Touch::Down, 700, 300); // video pixels, well to the right
+    s.touch(CarScreen::Touch::Up, 700, 300);
+    CHECK(at.value(0) == QPointF(700, 300) - QPointF(s.appRect().topLeft()));
+    // A Chinese "Linux Sink": touch frame (1280x480) shorter than the video (1280x720), so
+    // the car counts from the 1280x480 visible part; lift it back by the 0x240 margin.
+    s.setDisplay(QSize(1280, 720), QSize(0, 240), QSize(1280, 480));
+    phases.clear();
+    at.clear();
+    s.touch(CarScreen::Touch::Down, 900, 400); // in the visible-area space
+    s.touch(CarScreen::Touch::Up, 900, 400);
+    CHECK(at.value(0) == QPointF(900, 120 + 400) - QPointF(s.appRect().topLeft()));
+    s.setDisplay(QSize(1280, 720), QSize(0, 90), QSize(1280, 630)); // restore for the rest
+
     press(s, CarScreen::NavHome, 1, QPointF(0, 45));
     CHECK(s.page() == CarScreen::Page::Home);
     press(s, CarScreen::NavApp, 1, QPointF(0, 45));
