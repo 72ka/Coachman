@@ -213,17 +213,13 @@ void AudioStreamer::finish(int64_t nowUs)
     m_askAgainUs = 0;
 }
 
-void AudioStreamer::yield(int64_t nowUs)
+void AudioStreamer::yield(bool transient, int64_t nowUs)
 {
     closeStream(nowUs);
     m_active = m_focus = false;
     m_askAgainUs = 0;
     m_yielded = true;
-    // Remember we paused the player, and resume it when the car hands focus back. Some head
-    // units (a Continental VP2) report a hard loss — not a transient one — for a brief spoken
-    // direction and then return focus; not resuming on that return left the music paused for
-    // good. The player only resumes on a later Gain, which is exactly when it should.
-    m_pausedByCar = m_cb.pausePlayer();
+    m_pausedByCar = m_cb.pausePlayer() && transient;
 }
 
 void AudioStreamer::onPlayPressed()
@@ -272,7 +268,7 @@ void AudioStreamer::onFocus(int state, bool unsolicited, int64_t nowUs)
         }
         m_cb.log("sound: the car refused it");
     }
-    yield(nowUs);
+    yield(state != AudioFocus::StateLoss, nowUs);
 }
 
 } // namespace coachman

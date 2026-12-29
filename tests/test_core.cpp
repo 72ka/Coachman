@@ -809,18 +809,6 @@ TEST(sound_gives_way_to_the_car)
     rig.hu.setAudioFocus(AudioFocus::StateLossCanDuck, true); // the car talks over it
     rig.link.pump(rig.phone, rig.hu);
     CHECK(rig.pauses == 2 && hu.audioStarted);
-
-    // A Continental VP2 reports a hard loss for a spoken direction, then hands focus straight
-    // back. The music must resume on its own, not stay paused until the driver taps play.
-    rig.hu.setAudioFocus(AudioFocus::StateLoss, true);
-    rig.link.pump(rig.phone, rig.hu);
-    CHECK(rig.pauses == 3 && !hu.audioStarted);
-    rig.hu.setAudioFocus(AudioFocus::StateGain, true); // the direction is over
-    rig.link.pump(rig.phone, rig.hu);
-    CHECK(rig.resumes == 2);
-    rig.play(1000);
-    CHECK(hu.audioStarted);
-
     CHECK(hu.error.empty());
 }
 

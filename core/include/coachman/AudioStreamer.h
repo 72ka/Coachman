@@ -58,7 +58,7 @@ private:
     void ask(int64_t nowUs);
     void retry(int64_t nowUs);
     void closeStream(int64_t nowUs);
-    void yield(int64_t nowUs);
+    void yield(bool transient, int64_t nowUs);
     size_t chunksFor(int ms) const;
 
     AudioConfig m_config;
@@ -75,7 +75,7 @@ private:
     bool m_started = false;
     bool m_priming = false;
     bool m_yielded = false;     // the car took the sound; wait until the player starts again
-    bool m_pausedByCar = false; // we paused the player for the car; resume it when focus returns
+    bool m_pausedByCar = false; // for a while only: play on when the car is done
     int64_t m_lastSoundUs = -1;
     int64_t m_lastFeedUs = 0;
 
