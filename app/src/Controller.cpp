@@ -199,6 +199,8 @@ Controller::Controller(QObject *parent)
     connect(m_app, &AppScreen::accessUnit, this, [this](const QByteArray &data, bool keyframe) {
         if (!m_appLive && !keyframe)
             return; // ours stay until its first whole picture
+        if (!m_appLive)
+            log(QStringLiteral("Android app: first picture arrived — now on the car's screen")); // diagnostic
         setAppLive(true);
         sendPicture(data, m_video->nowUs());
     });

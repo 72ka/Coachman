@@ -37,6 +37,7 @@ public final class AppStream {
     private static volatile boolean quit, shown = true;
     private static volatile Bitmap overlay;
     private static volatile Rect page;
+    private static volatile int encodedFrames, keyFrames; // diagnostic: encoder output, not just captures
     private static VirtualDisplay screen;
     private static String app;
     private static boolean typing;
@@ -126,7 +127,9 @@ public final class AppStream {
                 ByteBuffer b = c.getOutputBuffer(i); byte[] d = new byte[bi.size];
                 b.position(bi.offset); b.get(d); c.releaseOutputBuffer(i, false);
                 if (d.length == 0) continue;
-                record((bi.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0 ? 1 : (bi.flags & MediaCodec.BUFFER_FLAG_KEY_FRAME) != 0 ? 3 : 2, d);
+                int rtype = (bi.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0 ? 1 : (bi.flags & MediaCodec.BUFFER_FLAG_KEY_FRAME) != 0 ? 3 : 2;
+                if (rtype != 1) { encodedFrames++; if (rtype == 3) keyFrames++; } // diagnostic
+                record(rtype, d);
             }
         } catch (IllegalStateException e) { if (!quit) { log("encoder stopped: " + e); quit = true; } }
     }
@@ -283,7 +286,7 @@ public final class AppStream {
             }
             if (hb != null) hb.close();
             long e = SystemClock.uptimeMillis(); spent += e - t;
-            if (e >= report) { log(shownCount + " pictures in " + (e - since) + " ms, " + (shownCount > 0 ? spent / shownCount : 0) + " ms each, " + missed + " missed"); since = e; report = e + 30000; shownCount = missed = 0; spent = 0; }
+            if (e >= report) { log(shownCount + " pictures in " + (e - since) + " ms, " + (shownCount > 0 ? spent / shownCount : 0) + " ms each, " + missed + " missed, encoded " + encodedFrames + " (" + keyFrames + " key)"); since = e; report = e + 30000; shownCount = missed = 0; spent = 0; }
         }
         d.join(500); encoder = null; c.release(); vd.release();
     }
