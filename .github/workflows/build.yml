@@ -103,6 +103,16 @@ jobs:
           # CallRack store reads the installed version instead of "unknown".
           sed -i "s/^X-CallRack-Version=.*/X-CallRack-Version=0.1.${{ github.run_number }}/" harbour-coachman.desktop
           grep '^X-CallRack-Version' harbour-coachman.desktop
+      - name: Build the Android streamer (appstream.dex)
+        # For the car-screen app page (Waze / Google Maps). Built here with the runner's
+        # JDK + preinstalled Android SDK, BEFORE the next step frees that SDK's disk. It
+        # is optional: if it can't be built, the RPM still builds, just without the page.
+        run: |
+          if ANDROID_SDK="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}" sh tools/androidapp/build.sh; then
+            ls -l tools/androidapp/appstream.dex
+          else
+            echo "::warning::appstream.dex not built — the Waze/Google Maps page will be absent from this build"
+          fi
       - name: Free disk space for the SDK image
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
       - name: Fetch the H.264 encoder and the voice
