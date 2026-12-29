@@ -1647,6 +1647,9 @@ void Controller::setAppLive(bool live)
 {
     if (live == m_appLive)
         return;
+    if (!live) // diagnostic: why the app stops being the car's video (it keeps flapping on the VP2)
+        log(QStringLiteral("Android app: no longer live (showsApp=%1, page=%2, appRunning=%3)")
+                .arg(m_screen->showsApp()).arg(int(m_screen->page())).arg(m_app->isRunning()));
     m_appLive = live;
     m_needKeyframe = true;
     m_video->setPaused(live);
