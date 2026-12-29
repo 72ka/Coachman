@@ -42,14 +42,7 @@ AndroidApp AndroidApp::find(const QString &package, const QStringList &dirs)
             // Match the package the robust way: its X-apkd-packageName, or — since some
             // AppSupport versions omit that key — the package in the launcher's file name
             // (apkd_launcher_<package>-…) or in its Exec line.
-            // apkd names the launcher apkd_launcher_<package>-… with dots turned into
-            // underscores, e.g. apkd_launcher_com_waze-com_waze_FreeMapActivity.
-            QString slug = package;
-            slug.replace(QLatin1Char('.'), QLatin1Char('_'));
-            const bool mine = owner == package
-                              || file.startsWith(QStringLiteral("apkd_launcher_") + slug)
-                              || app.exec.contains(package);
-            if (mine && app.installed()) {
+            if (owner == package && app.installed()) {
                 app.exec.remove(QRegularExpression(QStringLiteral("\\s%[a-zA-Z]\\b"))); // places for files to open
                 return app;
             }
