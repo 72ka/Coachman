@@ -261,11 +261,13 @@ Tap the microphone, on the map and on every search page, or press the voice butt
 steering wheel. Then say *"gas station"*, *"take me home"*, *"Joe Patti's Seafood"* or a street and town.
 It stops listening by itself; tapping the microphone again is quicker. *"Never mind"* goes back.
 
-It needs [Speech Note](https://openrepos.net/content/mkiol/speech-note) from OpenRepos on the phone, with an
-English speech-to-text model downloaded in it and chosen as the default. (A build made for
-the Jolla Store lacks the service that other apps use.) A small Whisper model writes street numbers
-as digits, which finds addresses best. Speech becomes text on the phone, without a network; only the
-text is then searched for, as if it were typed.
+It needs [Speech Note](https://openrepos.net/content/mkiol/speech-note) on the phone, with an
+English speech-to-text model downloaded in it and chosen as the default. On the Commodore
+Callback you can install it in one tap from the **CallRack** store (which pulls the author's
+own build) — handy if you can't reach OpenRepos; the author's build is required because the
+one made for the Jolla Store lacks the service other apps use. A small Whisper model writes
+street numbers as digits, which finds addresses best. Speech becomes text on the phone,
+without a network; only the text is then searched for, as if it were typed.
 
 * The car's own microphone is used if the car lends it, and the phone's if not. **Settings → Search
   by voice with the car's microphone** always uses the phone's when off.
