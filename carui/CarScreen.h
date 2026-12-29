@@ -208,7 +208,6 @@ private:
                    bool bold = false, int align = Qt::AlignLeft | Qt::AlignVCenter);
 
     QSize m_video{800, 480};
-    QSize m_touchSize;
     QRectF m_area; // the visible part
     qreal m_unit = 1;
     bool m_menuAtBottom = false;

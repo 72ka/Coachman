@@ -150,14 +150,13 @@ static void testScreen(const QDir &out, const QImage &art)
     s.setNowPlaying(np);
     s.setArt(art);
     for (const QSize &size : sizes) {
-        s.setDisplay(size, QSize(0, 0), QSize(800, 480)); // touches in other units than the picture
-        const qreal scale = 800.0 / size.width();
+        s.setDisplay(size, QSize(0, 0), QSize()); // the car reports touches in the video's own pixels
         s.setPage(CarScreen::Page::Home);
         CHECK(picture(s, size).save(out.filePath(QStringLiteral("home-%1.png").arg(size.width()))));
-        press(s, CarScreen::OpenMusic, scale); // its middle is not a control
+        press(s, CarScreen::OpenMusic); // its middle is not a control
         CHECK(s.page() == CarScreen::Page::Music || size.width() != 800);
         s.setPage(CarScreen::Page::Home);
-        press(s, CarScreen::NavMusic, 1.0 * 800 / size.width(), QPointF());
+        press(s, CarScreen::NavMusic);
         CHECK(picture(s, size).save(out.filePath(QStringLiteral("music-%1.png").arg(size.width()))));
     }
 
@@ -180,11 +179,11 @@ static void testScreen(const QDir &out, const QImage &art)
     press(s, CarScreen::NavHome);
     CHECK(s.page() == CarScreen::Page::Home);
 
-    // a car that shows only the middle 800x380 and counts touches from there
-    s.setDisplay(sizes[0], QSize(0, 100), QSize(800, 380));
+    // a car that shows only the middle 800x380 but still reports touches in the full frame
+    s.setDisplay(sizes[0], QSize(0, 100), QSize());
     CHECK(s.buttonRect(CarScreen::NavHome).top() >= 50 && s.buttonRect(CarScreen::NavMusic).bottom() < 430.01);
     CHECK(picture(s, sizes[0]).save(out.filePath("home-margins.png")));
-    press(s, CarScreen::Next, 1, QPointF(0, 50));
+    press(s, CarScreen::Next);
     CHECK(nexts == 2);
 
     s.setNowPlaying(NowPlaying()); // nothing runs, but SimpMusic is installed
@@ -281,19 +280,19 @@ static void testAppPage(const QDir &out)
 
     s.setMenuAtBottom(true);
     CHECK(s.appRect() == QRect(0, 0, 800, 408));
-    // Hidden edges, and touches counted from the visible part.
+    // Hidden edges, with touches still in the full-frame coordinates.
     s.setMenuAtBottom(false);
-    s.setDisplay(QSize(1280, 720), QSize(0, 90), QSize(1280, 630));
+    s.setDisplay(QSize(1280, 720), QSize(0, 90), QSize());
     const QRect cut = s.appRect();
     CHECK(cut.top() >= 45 && cut.bottom() < 675 && !(cut.x() & 1) && !(cut.y() & 1) && !(cut.width() & 1) && !(cut.height() & 1));
     phases.clear();
     at.clear();
-    s.touch(CarScreen::Touch::Down, 640, 0);
+    s.touch(CarScreen::Touch::Down, 640, 0); // in the top margin, above the app
     CHECK(phases.isEmpty() || at.value(0).y() >= 0);
     s.touch(CarScreen::Touch::Up, 640, 0);
-    press(s, CarScreen::NavHome, 1, QPointF(0, 45));
+    press(s, CarScreen::NavHome);
     CHECK(s.page() == CarScreen::Page::Home);
-    press(s, CarScreen::NavApp, 1, QPointF(0, 45));
+    press(s, CarScreen::NavApp);
     const QRectF tall = s.buttonRect(CarScreen::OpenMusic);
     CHECK(tall.isEmpty()); // the app's page has no music
     s.setApp(QString()); // uninstalled
