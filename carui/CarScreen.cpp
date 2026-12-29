@@ -93,6 +93,7 @@ void CarScreen::setDisplay(const QSize &video, const QSize &margin, const QSize 
     m_area = QRectF((video.width() - shown.width()) / 2, (video.height() - shown.height()) / 2, shown.width(),
                     shown.height());
     m_touchSize = touch.isEmpty() ? video : touch;
+    m_touchMaxX = m_touchMaxY = 0; // detect this car's touch space afresh (see touch())
     // A narrow or square screen must still fit the buttons, which need 5:3.
     m_unit = qMin(m_area.height() / 480, m_area.width() / 800);
     m_pressed = None;
@@ -814,10 +815,33 @@ CarScreen::Button CarScreen::hit(const QPointF &p) const
 
 void CarScreen::touch(Touch phase, int x, int y)
 {
-    // Cars that hide part of the video usually count touches from the visible part.
-    const QRectF target = m_touchSize == m_video ? QRectF(QPointF(0, 0), QSizeF(m_video)) : m_area;
-    const QPointF p(target.left() + x * target.width() / m_touchSize.width(),
-                    target.top() + y * target.height() / m_touchSize.height());
+    // Head units disagree on the touch coordinate space, and the declared touch size does
+    // not reveal which they use — both of these declare touch != video:
+    //   * a Continental VP2 (video 800x480, touch 1280x704) reports taps in video pixels;
+    //   * a Chinese "Linux Sink" (video 1280x720, touch 1280x480, 0x240 margin) reports
+    //     them in its 1280x480 visible area.
+    // So tell them apart from the taps themselves: a tap beyond the video frame can only be
+    // in the (larger) touch space, one beyond the touch frame can only be in video space,
+    // and until a tap settles it, a touch frame smaller than the video means the car counts
+    // from the visible part. The running max never shrinks, so the choice cannot oscillate,
+    // and setDisplay() clears it for each new connection.
+    m_touchMaxX = qMax(m_touchMaxX, x);
+    m_touchMaxY = qMax(m_touchMaxY, y);
+    bool fromVisiblePart;
+    if (m_touchSize == m_video)
+        fromVisiblePart = false; // same frame: the raw values are already video pixels
+    else if (m_touchMaxX > m_video.width() || m_touchMaxY > m_video.height())
+        fromVisiblePart = true; // a tap went past the video frame — it must be touch space
+    else if (m_touchMaxX > m_touchSize.width() || m_touchMaxY > m_touchSize.height())
+        fromVisiblePart = false; // a tap went past the touch frame — it must be video space
+    else
+        fromVisiblePart = m_touchSize.width() < m_video.width() || m_touchSize.height() < m_video.height();
+    QPointF p;
+    if (fromVisiblePart) // raw spans the declared touch frame, which fills the visible area
+        p = QPointF(m_area.left() + qreal(x) * m_area.width() / m_touchSize.width(),
+                    m_area.top() + qreal(y) * m_area.height() / m_touchSize.height());
+    else // raw is already in the video's own pixels
+        p = QPointF(x, y);
     const Button before = m_pressInside ? m_pressed : None;
     // What begins in the app's page is the app's until the finger is up, wherever it goes.
     if (phase == Touch::Down)

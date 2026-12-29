@@ -1495,12 +1495,6 @@ void Controller::onTouch(const coachman::TouchEvent &ev)
     case Action::Press:
         m_lastTouch = QStringLiteral("%1, %2").arg(p.x).arg(p.y);
         emit lastTouchChanged();
-        // Diagnostic (testing branch): the raw coordinates the car reports, to see which
-        // space they are in. Compare with the "Car screen: ... touch WxH" line above: a
-        // unit whose taps span the video size reports in video pixels, one whose taps span
-        // the touch size reports in the declared touch resolution. Tap the four corners.
-        log(QStringLiteral("touch: raw %1,%2 (video %3x%4)")
-                .arg(p.x).arg(p.y).arg(m_videoConfig.width()).arg(m_videoConfig.height()));
         m_screen->touch(CarScreen::Touch::Down, int(p.x), int(p.y));
         break;
     case Action::Drag: m_screen->touch(CarScreen::Touch::Move, int(p.x), int(p.y)); break;

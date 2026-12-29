@@ -209,6 +209,7 @@ private:
 
     QSize m_video{800, 480};
     QSize m_touchSize;
+    int m_touchMaxX = 0, m_touchMaxY = 0; // largest raw tap seen this connection, to tell the touch space
     QRectF m_area; // the visible part
     qreal m_unit = 1;
     bool m_menuAtBottom = false;
