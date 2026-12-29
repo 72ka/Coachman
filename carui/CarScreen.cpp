@@ -92,9 +92,7 @@ void CarScreen::setDisplay(const QSize &video, const QSize &margin, const QSize 
     const QSize shown(qMax(1, video.width() - margin.width()), qMax(1, video.height() - margin.height()));
     m_area = QRectF((video.width() - shown.width()) / 2, (video.height() - shown.height()) / 2, shown.width(),
                     shown.height());
-    // The declared touch resolution is ignored: head units report taps in the video's own
-    // pixel space regardless of it (see touch()), so it carries no coordinate information.
-    Q_UNUSED(touch)
+    m_touchSize = touch.isEmpty() ? video : touch;
     // A narrow or square screen must still fit the buttons, which need 5:3.
     m_unit = qMin(m_area.height() / 480, m_area.width() / 800);
     m_pressed = None;
@@ -816,13 +814,10 @@ CarScreen::Button CarScreen::hit(const QPointF &p) const
 
 void CarScreen::touch(Touch phase, int x, int y)
 {
-    // Head units report taps in the video's own pixel space, even when they advertise a
-    // larger (physical-panel) touch resolution: a Continental VP2 (FCA) streams 800x480
-    // yet declares a 1280x704 touchscreen, and still sends taps in 0..800 / 0..480.
-    // Dividing by the declared size dragged every touch toward the top-left, worse toward
-    // the bottom-right. m_area is a sub-rectangle of the video frame and the hit tests use
-    // the same (video-pixel) coordinates, so the raw values map straight through.
-    const QPointF p(x, y);
+    // Cars that hide part of the video usually count touches from the visible part.
+    const QRectF target = m_touchSize == m_video ? QRectF(QPointF(0, 0), QSizeF(m_video)) : m_area;
+    const QPointF p(target.left() + x * target.width() / m_touchSize.width(),
+                    target.top() + y * target.height() / m_touchSize.height());
     const Button before = m_pressInside ? m_pressed : None;
     // What begins in the app's page is the app's until the finger is up, wherever it goes.
     if (phase == Touch::Down)
