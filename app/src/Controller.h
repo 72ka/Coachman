@@ -79,6 +79,7 @@ class Controller : public QObject
     Q_PROPERTY(QVariantList mapApps READ mapApps NOTIFY settingsChanged) // installed apps that can take the maps slot
     Q_PROPERTY(QString mapApp READ mapApp WRITE setMapApp NOTIFY settingsChanged) // chosen app's package; "" = Coachman's own map
     Q_PROPERTY(bool clockOnHome READ clockOnHome WRITE setClockOnHome NOTIFY settingsChanged)
+    Q_PROPERTY(int appZoom READ appZoom WRITE setAppZoom NOTIFY settingsChanged) // car-app UI size, percent
     // The accent colour of the car screen, bound to the phone's ambience from QML.
     Q_PROPERTY(QColor carAccent READ carAccent WRITE setCarAccent NOTIFY settingsChanged)
     Q_PROPERTY(bool carSound READ carSound WRITE setCarSound NOTIFY settingsChanged)
@@ -132,6 +133,8 @@ public:
     void setMapApp(const QString &package);
     bool clockOnHome() const;
     void setClockOnHome(bool on);
+    int appZoom() const;
+    void setAppZoom(int percent);
     void setMapOnHome(bool on);
     QColor carAccent() const;
     void setCarAccent(const QColor &c);

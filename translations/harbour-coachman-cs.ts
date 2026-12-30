@@ -194,6 +194,10 @@
         <translation>Hodiny a datum na domovské obrazovce</translation>
     </message>
     <message>
+        <source>App size on the car screen</source>
+        <translation>Velikost aplikace na obrazovce jednotky</translation>
+    </message>
+    <message>
         <source>Settings</source>
         <translation>Nastavení</translation>
     </message>
