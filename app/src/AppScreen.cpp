@@ -37,7 +37,7 @@ void AppScreen::start(const QString &component, const QSize &video, const QRect 
     stop();
     m_start = QStringLiteral("start %1 %2 %3 %4 %5 %6 %7 %8 %9\n")
                   .arg(video.width()).arg(video.height()).arg(page.x()).arg(page.y()).arg(page.width())
-                  .arg(page.height()).arg(dpiFor(page.size())).arg(fps).arg(component).toLatin1();
+                  .arg(page.height()).arg(pageDpi(page.size())).arg(fps).arg(component).toLatin1();
     m_page = page;
     m_running = true;
     emit logLine(QStringLiteral("Android app: opening %1 at %2x%3").arg(component).arg(page.width()).arg(page.height()));
@@ -69,13 +69,27 @@ void AppScreen::send(const QByteArray &data)
         m_socket->write(data);
 }
 
+void AppScreen::setDensity(qreal d)
+{
+    d = d > 0.1 ? d : 1.0;
+    if (qFuzzyCompare(d, m_density))
+        return;
+    m_density = d;
+    // The page rect is unchanged, only its DPI, so re-send it explicitly (setPage would
+    // see the same rect and skip). The running app then re-lays-out at the new size.
+    if (m_running && !m_page.isNull())
+        send(QStringLiteral("page %1 %2 %3 %4 %5\n")
+                 .arg(m_page.x()).arg(m_page.y()).arg(m_page.width()).arg(m_page.height())
+                 .arg(pageDpi(m_page.size())).toLatin1());
+}
+
 void AppScreen::setPage(const QRect &page)
 {
     if (page == m_page)
         return;
     m_page = page;
     send(QStringLiteral("page %1 %2 %3 %4 %5\n").arg(page.x()).arg(page.y()).arg(page.width()).arg(page.height())
-             .arg(dpiFor(page.size())).toLatin1());
+             .arg(pageDpi(page.size())).toLatin1());
 }
 
 void AppScreen::setShown(bool on)

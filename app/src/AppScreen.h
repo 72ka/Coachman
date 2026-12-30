@@ -35,7 +35,11 @@ public:
     void enter() { send("code 66\n"); }
     void requestKeyframe() { send("key\n"); }
 
+    // Base density for an app page. The actual density applied also scales by m_density
+    // (a user "app size" setting), so icons/text can be made car-sized.
     static int dpiFor(const QSize &page) { return qBound(120, qRound(160.0 * page.height() / 480), 480); }
+    int pageDpi(const QSize &page) const { return qBound(120, qRound(dpiFor(page) * m_density), 480); }
+    void setDensity(qreal d); // user "app size"; re-sends the page live if the app is running
 
 signals:
     void accessUnit(const QByteArray &data, bool keyframe); // key pictures come with their SPS and PPS
@@ -55,6 +59,7 @@ private:
     QByteArray m_buffer;
     QByteArray m_config;
     QImage m_overlay;
+    qreal m_density = 1.0; // user "app size" multiplier on the base DPI
     bool m_running = false;
     bool m_shown = false;
 };

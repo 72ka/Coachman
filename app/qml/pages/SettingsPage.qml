@@ -193,6 +193,18 @@ Page {
                     }
                 }
             }
+            Slider {
+                visible: coachman.mapApp !== ""
+                width: parent.width
+                label: qsTr("App size on the car screen")
+                minimumValue: 100
+                maximumValue: 220
+                stepSize: 10
+                value: coachman.appZoom
+                valueText: Math.round(value) + " %"
+                // apply on release (down -> up), so the car app rescales once, not during the drag
+                onDownChanged: if (!down) coachman.appZoom = Math.round(value)
+            }
             TextSwitch {
                 text: qsTr("Clock and date on the home screen")
                 checked: coachman.clockOnHome

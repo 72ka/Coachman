@@ -231,6 +231,7 @@ Controller::Controller(QObject *parent)
     m_screen->setMenuAtBottom(menuAtBottom());
     m_screen->setMapOnHome(mapOnHome());
     m_screen->setClockOnHome(clockOnHome());
+    m_app->setDensity(appZoom() / 100.0);
     connect(m_navigator, &Navigator::logLine, this, &Controller::log);
     connect(m_navigator, &Navigator::speak, this, &Controller::speak);
     connect(m_navigator, &Navigator::cameraAlert, this, &Controller::chime);
@@ -1359,6 +1360,19 @@ void Controller::setClockOnHome(bool on)
 {
     m_settings.setValue(QStringLiteral("clockOnHome"), on);
     m_screen->setClockOnHome(on);
+    emit settingsChanged();
+}
+
+int Controller::appZoom() const
+{
+    return qBound(100, m_settings.value(QStringLiteral("appZoom"), 140).toInt(), 220);
+}
+
+void Controller::setAppZoom(int percent)
+{
+    const int p = qBound(100, percent, 220);
+    m_settings.setValue(QStringLiteral("appZoom"), p);
+    m_app->setDensity(p / 100.0); // re-sends the page live if the app is running
     emit settingsChanged();
 }
 
