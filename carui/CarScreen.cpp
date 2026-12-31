@@ -693,6 +693,19 @@ void CarScreen::layoutPages()
             add(WhereTo, QRectF(m.left() + u(16), m.bottom() - u(88), u(230), u(72)));
             add(Speak, QRectF(m.left() + u(256), m.bottom() - u(88), u(72), u(72)));
         }
+        // When the map area is wide enough (big head unit), give Home the full
+        // map controls too — zoom, recenter/overview, mute — like the Maps page.
+        if (side.left() - m.left() > 480) {
+            const auto slot = [&](int i) { return QRectF(side.left() - u(84), m.top() + u(16 + (m_menuAtBottom ? 74 : 80) * i), u(68), u(68)); };
+            add(ZoomIn, slot(0));
+            add(ZoomOut, slot(1));
+            if (!m_navigator->map()->following())
+                add(Recenter, slot(2));
+            else if (navigating())
+                add(Overview, slot(2));
+            if (navigating())
+                add(Mute, slot(3));
+        }
         add(OpenMap, QRectF(m.left(), m.top(), side.left() - m.left(), m.height()));
         break;
     }
@@ -1804,6 +1817,75 @@ void CarScreen::paintDash(QImage *image)
         paintText(p, where.adjusted(u(68), 0, -u(12), 0), tr("Where to?"), 26, kText, true);
         paintSpeak(p, kCard);
     }
+    // Full nav controls on Home when the map has room (added by layoutPages()).
+    for (const Hit &h : m_hits)
+        if (h.button == ZoomIn || h.button == ZoomOut || h.button == Recenter
+            || h.button == Overview || h.button == Mute)
+            paintMapButton(p, h.rect, h.button);
+}
+
+// One round map-overlay control (zoom in/out, recenter, overview, mute). Shared
+// by the full Maps page and the Home dashboard.
+void CarScreen::paintMapButton(QPainter &p, const QRectF &rect, Button button)
+{
+    const bool pressed = pressing(button);
+    const QPointF c = rect.center();
+    const QPen pen(kText, u(5), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+    box(p, rect, pressed ? kPressed : kCard, rect.width() / 2);
+    p.setPen(pen);
+    p.setBrush(Qt::NoBrush);
+    if (button == ZoomIn || button == ZoomOut)
+        p.drawLine(c - QPointF(u(13), 0), c + QPointF(u(13), 0));
+    if (button == ZoomIn)
+        p.drawLine(c - QPointF(0, u(13)), c + QPointF(0, u(13)));
+    if (button == Recenter) {
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor(0x7f, 0xb4, 0xff));
+        QPainterPath arrow;
+        arrow.moveTo(c + QPointF(0, -u(18)));
+        arrow.lineTo(c + QPointF(u(14), u(15)));
+        arrow.lineTo(c + QPointF(0, u(8)));
+        arrow.lineTo(c + QPointF(-u(14), u(15)));
+        arrow.closeSubpath();
+        p.drawPath(arrow);
+    }
+    if (button == Overview) { // a road between two places
+        p.setPen(QPen(kText, u(4), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        QPainterPath road(c + QPointF(-u(13), u(9)));
+        road.cubicTo(c + QPointF(-u(13), -u(10)), c + QPointF(u(13), u(10)), c + QPointF(u(13), -u(9)));
+        p.drawPath(road);
+        p.setPen(Qt::NoPen);
+        p.setBrush(kText);
+        p.drawEllipse(c + QPointF(-u(13), u(14)), u(6), u(6));
+        p.setBrush(kRed);
+        p.drawEllipse(c + QPointF(u(13), -u(14)), u(6), u(6));
+    }
+    if (button == Mute) { // a loudspeaker
+        p.setPen(Qt::NoPen);
+        p.setBrush(kText);
+        QPainterPath horn;
+        horn.moveTo(c + QPointF(-u(19), -u(6)));
+        horn.lineTo(c + QPointF(-u(11), -u(6)));
+        horn.lineTo(c + QPointF(-u(1), -u(15)));
+        horn.lineTo(c + QPointF(-u(1), u(15)));
+        horn.lineTo(c + QPointF(-u(11), u(6)));
+        horn.lineTo(c + QPointF(-u(19), u(6)));
+        horn.closeSubpath();
+        p.drawPath(horn);
+        // Three states: off (red X), speak without street names (one wave),
+        // speak with street names (two waves).
+        const bool speaks = m_navigator->voice();
+        p.setPen(QPen(speaks ? kText : kRed, u(3.5), Qt::SolidLine, Qt::RoundCap));
+        p.setBrush(Qt::NoBrush);
+        if (speaks) {
+            p.drawArc(QRectF(c.x() - u(6), c.y() - u(8), u(16), u(16)), -50 * 16, 100 * 16);
+            if (m_navigator->sayStreets()) // the farther wave means the names are spoken too
+                p.drawArc(QRectF(c.x() - u(12), c.y() - u(15), u(30), u(30)), -50 * 16, 100 * 16);
+        } else {
+            p.drawLine(c + QPointF(u(6), -u(7)), c + QPointF(u(20), u(7)));
+            p.drawLine(c + QPointF(u(20), -u(7)), c + QPointF(u(6), u(7)));
+        }
+    }
 }
 
 void CarScreen::paintMaps(QImage *image)
@@ -1863,68 +1945,13 @@ void CarScreen::paintMaps(QImage *image)
     for (const Hit &h : m_hits) {
         const bool pressed = pressing(h.button);
         const QPointF c = h.rect.center();
-        const QPen pen(kText, u(5), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
         switch (h.button) {
         case ZoomIn:
         case ZoomOut:
         case Recenter:
         case Overview:
         case Mute:
-            box(p, h.rect, pressed ? kPressed : kCard, h.rect.width() / 2);
-            p.setPen(pen);
-            p.setBrush(Qt::NoBrush);
-            if (h.button == ZoomIn || h.button == ZoomOut)
-                p.drawLine(c - QPointF(u(13), 0), c + QPointF(u(13), 0));
-            if (h.button == ZoomIn)
-                p.drawLine(c - QPointF(0, u(13)), c + QPointF(0, u(13)));
-            if (h.button == Recenter) {
-                p.setPen(Qt::NoPen);
-                p.setBrush(QColor(0x7f, 0xb4, 0xff));
-                QPainterPath arrow;
-                arrow.moveTo(c + QPointF(0, -u(18)));
-                arrow.lineTo(c + QPointF(u(14), u(15)));
-                arrow.lineTo(c + QPointF(0, u(8)));
-                arrow.lineTo(c + QPointF(-u(14), u(15)));
-                arrow.closeSubpath();
-                p.drawPath(arrow);
-            }
-            if (h.button == Overview) { // a road between two places
-                p.setPen(QPen(kText, u(4), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-                QPainterPath road(c + QPointF(-u(13), u(9)));
-                road.cubicTo(c + QPointF(-u(13), -u(10)), c + QPointF(u(13), u(10)), c + QPointF(u(13), -u(9)));
-                p.drawPath(road);
-                p.setPen(Qt::NoPen);
-                p.setBrush(kText);
-                p.drawEllipse(c + QPointF(-u(13), u(14)), u(6), u(6));
-                p.setBrush(kRed);
-                p.drawEllipse(c + QPointF(u(13), -u(14)), u(6), u(6));
-            }
-            if (h.button == Mute) { // a loudspeaker
-                p.setPen(Qt::NoPen);
-                p.setBrush(kText);
-                QPainterPath horn;
-                horn.moveTo(c + QPointF(-u(19), -u(6)));
-                horn.lineTo(c + QPointF(-u(11), -u(6)));
-                horn.lineTo(c + QPointF(-u(1), -u(15)));
-                horn.lineTo(c + QPointF(-u(1), u(15)));
-                horn.lineTo(c + QPointF(-u(11), u(6)));
-                horn.lineTo(c + QPointF(-u(19), u(6)));
-                horn.closeSubpath();
-                p.drawPath(horn);
-                // Three states: off (red X), speak without street names (one wave),
-                // speak with street names (two waves).
-                const bool speaks = m_navigator->voice();
-                p.setPen(QPen(speaks ? kText : kRed, u(3.5), Qt::SolidLine, Qt::RoundCap));
-                p.setBrush(Qt::NoBrush);
-                if (speaks) {
-                    p.drawArc(QRectF(c.x() - u(6), c.y() - u(8), u(16), u(16)), -50 * 16, 100 * 16);
-                    if (m_navigator->sayStreets()) // the farther wave means the names are spoken too
-                        p.drawArc(QRectF(c.x() - u(12), c.y() - u(15), u(30), u(30)), -50 * 16, 100 * 16);
-                } else {
-                    p.drawLine(c + QPointF(u(6), -u(7)), c + QPointF(u(20), u(7)));
-                    p.drawLine(c + QPointF(u(20), -u(7)), c + QPointF(u(6), u(7)));
-                }
-            }
+            paintMapButton(p, h.rect, h.button);
             break;
         case WhereTo:
             box(p, h.rect, pressed ? kPressed : kCard, qMin(h.rect.width(), h.rect.height()) / 2);

@@ -160,6 +160,7 @@ private:
     void paintHome(QPainter &p);
     void paintMusic(QPainter &p);
     void paintMaps(QImage *image);
+    void paintMapButton(QPainter &p, const QRectF &rect, Button button); // zoom/recenter/overview/mute
     void paintDash(QImage *image);
     void paintPlaces(QPainter &p);
     void paintKeyboard(QPainter &p);
