@@ -29,14 +29,10 @@ public:
     // Asks the root helper to join a ConnMan Wi-Fi service, or with an empty path
     // to turn Wi-Fi on. False if the helper is not there. See wifiResult().
     bool joinWifi(const QString &servicePath, const QString &passphrase);
-    // Asks the root helper to keep the internet on mobile data while the car's Wi-Fi (which
-    // has none) is joined, by dropping that Wi-Fi's default route. See the helper's netFix().
+    // Asks the root helper to keep the internet on mobile data while the phone is on the
+    // car's Wi-Fi (which has none), and to undo it. See the helper's MobileNet.h.
     void fixNetwork(const QString &headUnitIp);
-    // Reconfigure the car's Wi-Fi service to a static address with no gateway, so ConnMan
-    // never routes the internet through it (mobile data keeps the default route); and the
-    // reverse, back to DHCP, when disconnecting. Privileged: done by the root helper.
-    void wifiNoRoute(const QString &servicePath, const QString &address, const QString &netmask);
-    void wifiRestoreRoute(const QString &servicePath);
+    void releaseNetwork();
     // Route a voice-call action to the root helper (oFono denies them to the app). The
     // command is "dial <modem> <number>", "answer <callpath>", "hangup <callpath>",
     // "hangupall <modem>" or "mute <modem> <true|false>". False if the helper is not there.

@@ -3,6 +3,7 @@
 //
 // Host-side tests for the protocol core. Run: ctest, or ./coachman-tests
 #include "AppRunner.h"
+#include "MobileNet.h"
 #include "FakeHeadUnit.h"
 #include "Gadget.h"
 #include "LinkWatch.h"
@@ -1666,6 +1667,150 @@ TEST(app_runner_serves_a_client)
     for (const char *f : {"/appstream.dex", "/attach", "/copied", "/ran"})
         ::unlink((d + f).c_str());
     ::rmdir(dir);
+}
+
+// A ConnMan and a routing table to try MobileNet on.
+struct FakeNetwork {
+    std::string wifiState = "ready", wifiMethod = "dhcp", mobileState = "idle", route = "default via 10.0.0.1 dev wlan0 ";
+    bool autoConnect = true, roaming = false, refuse = false;
+    int connects = 0, left = 0;
+    std::vector<std::string> log;
+    const std::string wifi = "/net/connman/service/wifi_a_managed_psk", mobile = "/net/connman/service/cellular_1_context1";
+
+    std::string services() const
+    {
+        const std::string gateway = wifiMethod == "dhcp" ? ", 'Gateway': <'10.0.0.1'>" : "";
+        return "([(objectpath '" + wifi + "', {'Type': <'wifi'>, 'State': <'" + wifiState
+            + "'>, 'AutoConnect': <true>, 'Name': <\"Bob's car\">, 'Ethernet': <{'Method': <'auto'>, 'Interface': <'wlan0'>, "
+              "'Address': <'AA:BB:CC:DD:EE:FF'>}>, 'IPv4': <{'Method': <'dhcp'>, 'Address': <'10.0.0.7'>, "
+              "'Netmask': <'255.255.255.0'>" + gateway + "}>, 'IPv4.Configuration': <{'Method': <'" + wifiMethod
+            + "'>}>}), ('" + mobile + "', {'Type': <'cellular'>, 'State': <'" + mobileState + "'>, 'AutoConnect': <"
+            + (autoConnect ? "true" : "false") + ">, 'Roaming': <" + (roaming ? "true" : "false")
+            + ">, 'Ethernet': <{'Interface': <'ccmni0'>}>, 'IPv4': <"
+            + (mobileState == "ready" ? "{'Method': <'fixed'>, 'Address': <'25.1.2.3'>, 'Netmask': <'255.255.255.255'>}" : "@a{sv} {}")
+            + ">, 'IPv4.Configuration': <{'Method': <'fixed'>}>})],)";
+    }
+    MobileNet::System system()
+    {
+        MobileNet::System s;
+        s.log = [this](const std::string &t) { log.push_back(t); };
+        s.connect = [this](const std::string &path) { connects += path == mobile; };
+        s.run = [this](const std::vector<std::string> &a, std::string *out) {
+            std::string all;
+            for (const auto &x : a)
+                all += x + " ";
+            out->clear();
+            const auto has = [&](const char *t) { return all.find(t) != std::string::npos; };
+            if (has("GetServices"))
+                *out = services();
+            else if (has("SetProperty") && refuse)
+                return false;
+            else if (has("<{'Method': <'dhcp'>}>") && has(wifi.c_str()))
+                wifiMethod = "dhcp";
+            else if (has("'manual'")) {
+                CHECK(has(wifi.c_str()) && has("'Address': <'10.0.0.7'>, 'Netmask': <'255.255.255.0'>") && !has("Gateway"));
+                wifiMethod = "manual";
+                route = "default dev wlan0 scope link ";
+            } else if (has("Service.Disconnect")) {
+                ++left;
+                wifiState = "idle";
+            } else if (has("route show default"))
+                *out = route;
+            else if (has("route replace default dev ccmni0"))
+                route = "default dev ccmni0 scope link ";
+            else if (has("route del default dev wlan0"))
+                return false; // replaced already
+            else
+                CHECK(false);
+            return true;
+        };
+        return s;
+    }
+};
+
+TEST(mobile_net)
+{
+    const std::string note = "mobile-net-note";
+    const auto noted = [&] { return ::access(note.c_str(), F_OK) == 0; };
+    ::unlink(note.c_str());
+    CHECK(MobileNet::sameNetwork("10.0.0.7", "10.0.0.1", "255.255.255.0"));
+    CHECK(!MobileNet::sameNetwork("10.0.0.7", "10.0.1.1", "255.255.255.0") && !MobileNet::sameNetwork("10.0.0.7", "x", "255.0.0.0"));
+
+    { // the usual drive
+        FakeNetwork f;
+        const auto list = MobileNet::parse(f.services());
+        CHECK(list.size() == 2 && list[0].path == f.wifi && list[0].address == "10.0.0.7" && list[0].gateway == "10.0.0.1");
+        CHECK(list[0].interface == "wlan0" && list[0].method == "dhcp" && list[1].type == "cellular" && list[1].autoConnect);
+        MobileNet n(f.system(), note);
+        n.start("10.0.0.1");
+        CHECK(f.wifiMethod == "manual" && noted() && f.connects == 1);
+        for (int t = 0; t <= 9000; t += 500)
+            n.tick(t);
+        CHECK(f.connects == 1); // it takes a while; not asked again yet
+        f.mobileState = "ready";
+        n.tick(12000);
+        CHECK(f.route == "default dev ccmni0 scope link ");
+        f.route = "default dev wlan0 scope link "; // ConnMan had another go
+        n.tick(16000);
+        CHECK(f.route == "default dev ccmni0 scope link ");
+        f.wifiState = "configuration"; // a blink
+        n.tick(20000);
+        f.wifiState = "ready";
+        n.tick(24000);
+        CHECK(n.active() && f.left == 0);
+        n.stop();
+        CHECK(!n.active() && f.left == 1 && f.wifiMethod == "dhcp" && !noted());
+    }
+    { // out of the car's reach
+        FakeNetwork f;
+        MobileNet n(f.system(), note);
+        n.start("10.0.0.1");
+        f.wifiState = "idle";
+        for (int t = 4000; t <= 40000; t += 4000)
+            n.tick(t);
+        CHECK(!n.active() && f.wifiMethod == "dhcp" && !noted());
+    }
+    for (int why = 0; why < 4; ++why) { // hands off
+        FakeNetwork f;
+        f.autoConnect = why != 0; // mobile data is switched off
+        f.roaming = why == 1;
+        if (why == 2)
+            f.wifiMethod = "fixed"; // set by hand
+        MobileNet n(f.system(), note);
+        n.start(why == 3 ? "10.9.0.1" : "10.0.0.1"); // the car is elsewhere
+        for (int t = 0; t <= 60000; t += 500)
+            n.tick(t);
+        n.stop();
+        CHECK(!n.active() && !noted() && f.connects == 0 && f.left == 0 && f.route == "default via 10.0.0.1 dev wlan0 ");
+        CHECK(f.log.size() == 1);
+    }
+    { // the helper died in the car; ConnMan is not up at first
+        FakeNetwork f;
+        { MobileNet n(f.system(), note); n.start("10.0.0.1"); }
+        CHECK(f.wifiMethod == "manual" && noted());
+        MobileNet n(f.system(), note);
+        f.refuse = true;
+        n.tick(1000);
+        CHECK(noted());
+        f.refuse = false;
+        n.tick(62000);
+        CHECK(f.wifiMethod == "dhcp" && !noted());
+    }
+    { // the settings are still changed, without a note: left by an older version
+        FakeNetwork f;
+        f.wifiMethod = "manual";
+        f.route = "default dev wlan0 scope link ";
+        f.mobileState = "ready";
+        MobileNet n(f.system(), note);
+        n.start("10.0.0.1");
+        CHECK(n.active() && noted() && f.route == "default dev ccmni0 scope link ");
+        n.stop();
+        CHECK(f.wifiMethod == "dhcp" && f.left == 1 && !noted());
+    }
+    FakeNetwork f; // nonsense from the socket
+    MobileNet n(f.system(), note);
+    n.start("10.0.0.1; reboot");
+    CHECK(!n.active());
 }
 
 int main()

@@ -13,10 +13,7 @@
 //                              hold (after this session, ignore the car until it is
 //                              unplugged) | resume
 //                              wifi-on | wifi-join <connman service> <hex passphrase>
-//                              netfix <head-unit ip> (drop the car Wi-Fi's default route)
-//                              wifi-noroute <connman service> <addr> <netmask> (static,
-//                              gateway-less, so mobile data keeps the default route)
-//                              wifi-route-restore <connman service> (back to DHCP)
+//                              netfix <head unit's address> | netfix-end (see MobileNet.h)
 //                              ofono <dial|answer|hangup|hangupall|mute> … (voice-call
 //                              actions as root; oFono denies them to the app)
 //                              contacts (stream the user's contacts: see sendContacts)
@@ -44,6 +41,7 @@
 #include "AppRunner.h"
 #include "Gadget.h"
 #include "LinkWatch.h"
+#include "MobileNet.h"
 #include "Relay.h"
 
 #include "coachman/Aoa.h"
@@ -225,7 +223,8 @@ class Daemon
 {
 public:
     Daemon(std::string backend, uid_t uid, bool manageUsbModed)
-        : m_backendPref(std::move(backend)), m_uid(uid), m_manageUsbModed(manageUsbModed)
+        : m_backendPref(std::move(backend)), m_uid(uid), m_manageUsbModed(manageUsbModed),
+          m_net(network(), "/var/lib/coachman/car-wifi")
     {
     }
 
@@ -247,8 +246,8 @@ private:
     void stopBackend();
     void watchPort();
     void wifiJoin(const std::string &args);
-    void netFix(const std::string &ipArg);
-    void wifiRoute(const std::string &args, bool manual);
+    MobileNet::System network();
+    void pollNetwork();
     void ofonoCall(const std::string &args);
     void sendContacts();
     void sendAvatar(const std::string &number);
@@ -273,6 +272,8 @@ private:
 
     int m_ctlListen = -1, m_dataListen = -1, m_appListen = -1, m_ctl = -1;
     std::vector<pid_t> m_appPids;
+    MobileNet m_net;
+    std::vector<std::pair<pid_t, int>> m_connecting; // calls that connect mobile data
     std::string m_ctlBuf;
     State m_state = State::Idle;
     std::string m_stateDetail;
@@ -743,11 +744,9 @@ void Daemon::handleControl(const std::string &line)
     } else if (line.rfind("wifi-join ", 0) == 0) {
         wifiJoin(line.substr(10));
     } else if (line.rfind("netfix ", 0) == 0) {
-        netFix(line.substr(7));
-    } else if (line.rfind("wifi-noroute ", 0) == 0) {
-        wifiRoute(line.substr(13), true);
-    } else if (line.rfind("wifi-route-restore ", 0) == 0) {
-        wifiRoute(line.substr(19), false);
+        m_net.start(line.substr(7));
+    } else if (line == "netfix-end") {
+        m_net.stop();
     } else if (line.rfind("ofono ", 0) == 0) {
         ofonoCall(line.substr(6));
     } else if (line == "contacts") {
@@ -799,142 +798,6 @@ void Daemon::wifiJoin(const std::string &args)
                              path, "net.connman.Service.Connect"}, &m_wifiOut);
     if (m_wifiPid <= 0)
         send("wifi error could not start dbus-send");
-}
-
-// Wireless Android Auto joins the car's Wi-Fi, which has no internet of its own but is
-// made the default route, so the phone loses the internet (mobile data goes idle). Keep
-// the internet on mobile data by dropping the car's default route; the head unit stays
-// reachable over the on-link subnet route. Only removes it when a mobile-data default is
-// there to take over, so we never leave the phone with no route at all. Also logs the
-// routing/DNS state so a stack that behaves differently can be diagnosed from the log.
-void Daemon::netFix(const std::string &ipArg)
-{
-    std::string ip; // trust nothing from the socket: digits and dots only
-    for (char c : ipArg)
-        if (std::isdigit(static_cast<unsigned char>(c)) || c == '.')
-            ip.push_back(c);
-    if (ip.size() < 7 || ip.size() > 15) {
-        send("log netfix: bad head-unit address");
-        return;
-    }
-    const std::string dev = shell("ip route get " + ip + " | sed -n 's/.* dev \\([^ ]*\\).*/\\1/p' | head -n1");
-    if (dev.empty()) {
-        log("netfix: no route to the car (" + ip + ") yet");
-        return;
-    }
-    const std::string defaults = shell("ip -o route show default");
-    log("netfix: car " + ip + " is on " + dev);
-    log("netfix: default routes: " + (defaults.empty() ? std::string("(none)") : defaults));
-    log("netfix: DNS: " + shell("cat /etc/resolv.conf | tr '\\n' ' '"));
-    // The full picture, so a stack that behaves differently is diagnosable from the log:
-    // the ConnMan services (reliably, via D-Bus) and every route.
-    const std::string getServices =
-        "dbus-send --system --print-reply --dest=net.connman / net.connman.Manager.GetServices 2>&1";
-    log("netfix: services: " + shell(getServices + " | grep -oE '/net/connman/service/[a-z0-9_]+' | tr '\\n' ' '"));
-    log("netfix: routes: " + shell("ip -o route show | tr '\\n' ';' | sed 's/  */ /g'"));
-
-    const auto haveOther = [&] { // a default route over something other than the car's Wi-Fi
-        const std::string d = shell("ip -o route show default");
-        for (size_t a = 0; a < d.size();) {
-            const size_t b = d.find('\n', a);
-            const std::string ln = d.substr(a, b == std::string::npos ? std::string::npos : b - a);
-            if (!ln.empty() && ln.find(" dev " + dev) == std::string::npos)
-                return true;
-            if (b == std::string::npos)
-                break;
-            a = b + 1;
-        }
-        return false;
-    };
-
-    if (!haveOther()) {
-        // No internet to fall back to — mobile data isn't up. Try to bring the cellular
-        // service online (it may have been dropped when the Wi-Fi connected); if there is
-        // none, mobile data is off or the SIM has no data.
-        const std::string cell = shell(getServices
-            + " | grep -oE '/net/connman/service/cellular_[a-z0-9_]+' | head -n1");
-        if (cell.empty()) {
-            log("netfix: no cellular service — is mobile data enabled on the phone?");
-            return;
-        }
-        log("netfix: mobile data has no route; connecting " + cell);
-        int out;
-        const pid_t pid = connmanCall({"dbus-send", "--system", "--print-reply", "--reply-timeout=20000",
-                                       "--dest=net.connman", cell, "net.connman.Service.Connect"}, &out);
-        const std::string err = pid > 0 ? connmanResult(pid, out) : "could not start dbus-send";
-        log("netfix: cellular connect " + (err.empty() ? std::string("(ok)") : err));
-        shell("sleep 2");
-        log("netfix: default routes now: " + shell("ip -o route show default | tr '\\n' ';'"));
-        if (!haveOther()) {
-            log("netfix: still no mobile-data route after connect — leaving the car route in place");
-            return;
-        }
-    }
-    log("netfix: dropping the car's default route so the internet stays on mobile data");
-    shell("ip route del default dev " + dev);
-    log("netfix: default routes after: " + shell("ip -o route show default | tr '\\n' ';'"));
-}
-
-// Reconfigure the car's Wi-Fi ConnMan service so the internet stays on mobile data: set a
-// static address with no gateway (ConnMan then adds only the on-link route to the head unit,
-// never a default route), or put it back to DHCP on disconnect. Validates everything from the
-// socket: only a wifi service path, and dotted-decimal address/netmask.
-void Daemon::wifiRoute(const std::string &args, bool manual)
-{
-    const size_t s1 = args.find(' ');
-    const std::string svc = args.substr(0, s1);
-    const std::string rest = s1 == std::string::npos ? std::string() : args.substr(s1 + 1);
-    const size_t s2 = rest.find(' ');
-    const std::string addr = rest.substr(0, s2);
-    const std::string mask = s2 == std::string::npos ? std::string() : rest.substr(s2 + 1);
-
-    static const std::string prefix = "/net/connman/service/wifi_";
-    bool ok = svc.rfind(prefix, 0) == 0;
-    for (size_t i = prefix.size(); ok && i < svc.size(); ++i)
-        ok = std::isalnum(static_cast<unsigned char>(svc[i])) || svc[i] == '_';
-    const auto dotted = [](const std::string &s) {
-        if (s.size() < 7 || s.size() > 15)
-            return false;
-        for (char c : s)
-            if (!std::isdigit(static_cast<unsigned char>(c)) && c != '.')
-                return false;
-        return true;
-    };
-    if (!ok || (manual && (!dotted(addr) || !dotted(mask)))) {
-        log("netfix: bad wifi route request");
-        return;
-    }
-    // Prefer gdbus: it can send IPv4.Configuration as a{sv} WITHOUT a Gateway, which is the
-    // whole point (connmanctl's "ipv4 manual" insists on a gateway and would reinstate the
-    // default route). ConnMan then keeps the default route on mobile data.
-    const std::string variant = manual
-        ? "<{'Method': <'manual'>, 'Address': <'" + addr + "'>, 'Netmask': <'" + mask + "'>}>"
-        : "<{'Method': <'dhcp'>}>";
-    int out;
-    pid_t pid = connmanCall({"gdbus", "call", "--system", "--dest", "net.connman",
-                             "--object-path", svc, "--method", "net.connman.Service.SetProperty",
-                             "IPv4.Configuration", variant}, &out);
-    std::string err = pid > 0 ? connmanResult(pid, out) : "could not start gdbus";
-    if (err == "helper command not found") { // no gdbus: fall back to connmanctl (keeps a gateway)
-        std::vector<std::string> cmd = {"connmanctl", "config", svc, "ipv4"};
-        if (manual) {
-            cmd.push_back("manual");
-            cmd.push_back(addr);
-            cmd.push_back(mask);
-        } else {
-            cmd.push_back("dhcp");
-        }
-        pid = connmanCall(cmd, &out);
-        err = pid > 0 ? connmanResult(pid, out) : "could not start connmanctl";
-        log(std::string("netfix: connmanctl ipv4 ") + (manual ? "manual" : "dhcp")
-            + (err.empty() ? " (ok)" : " -> " + err));
-    } else {
-        log(std::string("netfix: gdbus ipv4 ") + (manual ? "manual" : "dhcp")
-            + (err.empty() ? " (ok)" : " -> " + err));
-    }
-    if (manual)
-        log("netfix: default routes now: "
-            + shell("ip -o route show default | tr '\\n' ';' | sed 's/  */ /g'"));
 }
 
 // Makes a voice-call action on oFono as root (the app itself gets AccessDenied). The app sends
@@ -1179,6 +1042,55 @@ void Daemon::sendContacts()
     send("contacts-end");
 }
 
+MobileNet::System Daemon::network()
+{
+    MobileNet::System s;
+    s.run = [](const std::vector<std::string> &args, std::string *out) {
+        int fd;
+        const pid_t pid = connmanCall(args, &fd);
+        if (pid <= 0)
+            return false;
+        char buf[4096];
+        ssize_t n;
+        out->clear();
+        while ((n = ::read(fd, buf, sizeof buf)) > 0 || (n < 0 && errno == EINTR))
+            if (n > 0)
+                out->append(buf, size_t(n));
+        ::close(fd);
+        int status = 0;
+        while (::waitpid(pid, &status, 0) < 0 && errno == EINTR) {
+        }
+        while (!out->empty() && out->back() == '\n')
+            out->pop_back();
+        return WIFEXITED(status) && WEXITSTATUS(status) == 0;
+    };
+    s.connect = [this](const std::string &path) {
+        int fd;
+        const pid_t pid = connmanCall({"dbus-send", "--system", "--print-reply", "--reply-timeout=60000",
+                                       "--dest=net.connman", path, "net.connman.Service.Connect"}, &fd);
+        if (pid > 0)
+            m_connecting.push_back({pid, fd});
+    };
+    s.log = [this](const std::string &text) { log(text); };
+    return s;
+}
+
+void Daemon::pollNetwork()
+{
+    for (size_t i = m_connecting.size(); i-- > 0;) {
+        siginfo_t info{};
+        if (::waitid(P_PID, id_t(m_connecting[i].first), &info, WEXITED | WNOHANG | WNOWAIT) == 0 && info.si_pid == 0)
+            continue; // still connecting
+        const std::string error = connmanResult(m_connecting[i].first, m_connecting[i].second);
+        m_connecting.erase(m_connecting.begin() + long(i));
+        if (!error.empty() && error.find("AlreadyConnected") == std::string::npos
+            && error.find("InProgress") == std::string::npos)
+            log("internet: mobile data would not connect: " + error);
+    }
+    m_net.tick(std::chrono::duration_cast<std::chrono::milliseconds>(
+                   std::chrono::steady_clock::now().time_since_epoch()).count());
+}
+
 std::string Daemon::digitsTail(const std::string &number)
 {
     std::string d;
@@ -1252,6 +1164,7 @@ void Daemon::pollWifi()
 int Daemon::run()
 {
     ::mkdir("/run/coachman", 0755);
+    ::mkdir("/var/lib/coachman", 0755);
     m_ctlListen = listenUnix("/run/coachman/usbd.ctl");
     m_dataListen = listenUnix("/run/coachman/usbd.data");
     m_appListen = listenUnix("/run/coachman/usbd.app");
@@ -1300,6 +1213,7 @@ int Daemon::run()
                 if (n <= 0) {
                     ::close(m_ctl);
                     m_ctl = -1;
+                    m_net.stop(); // the app is gone
                     continue;
                 }
                 m_ctlBuf.append(buf, size_t(n));
@@ -1320,11 +1234,13 @@ int Daemon::run()
                 m_appPids.erase(m_appPids.begin() + long(i));
         watchPort();
         pollWifi();
+        pollNetwork();
         pollAccessory();
         checkRelay();
         watchLink();
     }
 
+    m_net.stop();
     disable();
     ::unlink("/run/coachman/usbd.ctl");
     ::unlink("/run/coachman/usbd.data");
