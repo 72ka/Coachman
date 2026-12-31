@@ -705,6 +705,15 @@ void CarScreen::layoutPages()
                 add(Overview, slot(2));
             if (navigating())
                 add(Mute, slot(3));
+            // Bottom row while navigating (the non-driving Where to/Speak above is
+            // skipped then) — end route, where to, speak, like the Maps page.
+            if (driving) {
+                add(EndRoute, QRectF(m.left() + u(16), m.bottom() - u(92), u(60), u(76)));
+                if (navigating()) {
+                    add(WhereTo, QRectF(m.left() + u(88), m.bottom() - u(92), u(76), u(76)));
+                    add(Speak, QRectF(m.left() + u(174), m.bottom() - u(92), u(76), u(76)));
+                }
+            }
         }
         add(OpenMap, QRectF(m.left(), m.top(), side.left() - m.left(), m.height()));
         break;
@@ -1810,18 +1819,22 @@ void CarScreen::paintDash(QImage *image)
         paintText(p, top.adjusted(u(18), 0, -u(12), 0), nav.message, 23, kText, true);
     }
     paintCredit(p, area);
-    const QRectF where = buttonRect(WhereTo);
-    if (!where.isEmpty()) {
-        box(p, where, pressing(WhereTo) ? kPressed : kCard, where.height() / 2);
-        paintLoupe(p, QPointF(where.left() + u(38), where.center().y()), m_accent);
-        paintText(p, where.adjusted(u(68), 0, -u(12), 0), tr("Where to?"), 26, kText, true);
-        paintSpeak(p, kCard);
-    }
-    // Full nav controls on Home when the map has room (added by layoutPages()).
+    // Overlay buttons: Where to / Speak, and (when the map has room) the full nav
+    // controls — zoom, recenter/overview, mute, end route — added by layoutPages().
     for (const Hit &h : m_hits)
-        if (h.button == ZoomIn || h.button == ZoomOut || h.button == Recenter
-            || h.button == Overview || h.button == Mute)
+        switch (h.button) {
+        case ZoomIn:
+        case ZoomOut:
+        case Recenter:
+        case Overview:
+        case Mute:
+        case WhereTo:
+        case Speak:
+        case EndRoute:
             paintMapButton(p, h.rect, h.button);
+            break;
+        default: break;
+        }
 }
 
 // One round map-overlay control (zoom in/out, recenter, overview, mute). Shared
@@ -1830,6 +1843,22 @@ void CarScreen::paintMapButton(QPainter &p, const QRectF &rect, Button button)
 {
     const bool pressed = pressing(button);
     const QPointF c = rect.center();
+    if (button == WhereTo) {
+        box(p, rect, pressed ? kPressed : kCard, qMin(rect.width(), rect.height()) / 2);
+        if (rect.width() < u(100)) { paintLoupe(p, c, m_accent); return; }
+        paintLoupe(p, QPointF(rect.left() + u(43), c.y()), m_accent);
+        paintText(p, rect.adjusted(u(72), 0, -u(16), 0), tr("Where to?"), 28, kText, true);
+        return;
+    }
+    if (button == Speak) { paintSpeak(p, kCard); return; }
+    if (button == EndRoute) {
+        if (pressed)
+            box(p, rect, kPressed, u(18));
+        p.setPen(QPen(kRed, u(5), Qt::SolidLine, Qt::RoundCap));
+        p.drawLine(c - QPointF(u(11), u(11)), c + QPointF(u(11), u(11)));
+        p.drawLine(c - QPointF(u(11), -u(11)), c + QPointF(u(11), -u(11)));
+        return;
+    }
     const QPen pen(kText, u(5), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
     box(p, rect, pressed ? kPressed : kCard, rect.width() / 2);
     p.setPen(pen);
@@ -1942,37 +1971,20 @@ void CarScreen::paintMaps(QImage *image)
     }
     paintSpeed(p, QPointF(area.right() - u(16), area.bottom() - u(22)), nav);
 
-    for (const Hit &h : m_hits) {
-        const bool pressed = pressing(h.button);
-        const QPointF c = h.rect.center();
+    for (const Hit &h : m_hits)
         switch (h.button) {
         case ZoomIn:
         case ZoomOut:
         case Recenter:
         case Overview:
         case Mute:
-            paintMapButton(p, h.rect, h.button);
-            break;
         case WhereTo:
-            box(p, h.rect, pressed ? kPressed : kCard, qMin(h.rect.width(), h.rect.height()) / 2);
-            if (h.rect.width() < u(100)) {
-                paintLoupe(p, c, m_accent);
-                break;
-            }
-            paintLoupe(p, QPointF(h.rect.left() + u(43), c.y()), m_accent);
-            paintText(p, h.rect.adjusted(u(72), 0, -u(16), 0), tr("Where to?"), 28, kText, true);
-            break;
-        case Speak: paintSpeak(p, kCard); break;
+        case Speak:
         case EndRoute:
-            if (pressed)
-                box(p, h.rect, kPressed, u(18));
-            p.setPen(QPen(kRed, u(5), Qt::SolidLine, Qt::RoundCap));
-            p.drawLine(c - QPointF(u(11), u(11)), c + QPointF(u(11), u(11)));
-            p.drawLine(c - QPointF(u(11), -u(11)), c + QPointF(u(11), -u(11)));
+            paintMapButton(p, h.rect, h.button);
             break;
         default: break;
         }
-    }
     paintCredit(p, area);
 }
 
