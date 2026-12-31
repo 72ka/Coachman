@@ -59,6 +59,7 @@ if(EXISTS ${CMAKE_SOURCE_DIR}/third_party/piper/lib)
             DESTINATION share/harbour-coachman/piper)
 endif()
 install(FILES ${CMAKE_SOURCE_DIR}/rpm/coachman-usbd.service DESTINATION lib/systemd/system)
+install(FILES ${CMAKE_SOURCE_DIR}/rpm/harbour-coachman-auto.service DESTINATION lib/systemd/user)
 install(FILES ${CMAKE_SOURCE_DIR}/third_party/openh264/LICENSE DESTINATION share/harbour-coachman
         RENAME LICENSE.openh264)
 install(FILES ${CMAKE_SOURCE_DIR}/third_party/flite/COPYING DESTINATION share/harbour-coachman

@@ -294,6 +294,14 @@
         <translation>Připojovat se k autu automaticky</translation>
     </message>
     <message>
+        <source>Keep connecting in the background</source>
+        <translation>Připojovat i na pozadí</translation>
+    </message>
+    <message>
+        <source>Runs even when Coachman is closed, so the car connects on its own when you start it. Idles at almost no power and only acts on your paired car.</source>
+        <translation>Běží i když je Coachman zavřený, takže se auto připojí samo, jakmile ho nastartuješ. V klidu skoro nebere baterii a reaguje jen na spárované auto.</translation>
+    </message>
+    <message>
         <source>Keeps trying to reach %1 whenever it is in range.</source>
         <translation>Zkouší se spojit s %1, kdykoli je v dosahu.</translation>
     </message>

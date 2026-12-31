@@ -1,0 +1,15 @@
+[Unit]
+Description=Coachman background auto-connect for Android Auto
+# A user service: runs a headless copy of the app so the ~12 s auto-connect keeps
+# reaching for the paired car even when the app is closed (lipstick would suspend
+# a backgrounded app). Opt-in — enabled per user by the Settings toggle.
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/harbour-coachman --daemon
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

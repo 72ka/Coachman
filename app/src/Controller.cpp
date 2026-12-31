@@ -25,6 +25,7 @@
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDateTime>
+#include <QProcess>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -1819,6 +1820,34 @@ void Controller::setAutoConnect(bool on)
 QString Controller::autoConnectDevice() const
 {
     return m_settings.value(QStringLiteral("preferredDeviceName")).toString();
+}
+
+// Opt-in: run a headless copy (harbour-coachman --daemon) as a systemd --user
+// service so auto-connect keeps working even when the app is closed. Lipstick
+// suspends a backgrounded app; a service is not suspended.
+static const char *kAutoService = "harbour-coachman-auto.service";
+
+bool Controller::backgroundService() const
+{
+    return m_settings.value(QStringLiteral("backgroundService"), false).toBool();
+}
+
+void Controller::setBackgroundService(bool on)
+{
+    if (on == backgroundService())
+        return;
+    m_settings.setValue(QStringLiteral("backgroundService"), on);
+    QProcess::startDetached(QStringLiteral("systemctl"),
+                            {QStringLiteral("--user"), on ? QStringLiteral("enable") : QStringLiteral("disable"),
+                             QStringLiteral("--now"), QString::fromLatin1(kAutoService)});
+    log(on ? QStringLiteral("Background auto-connect: on") : QStringLiteral("Background auto-connect: off"));
+    emit settingsChanged();
+}
+
+void Controller::startBackgroundService()
+{
+    QProcess::startDetached(QStringLiteral("systemctl"),
+                            {QStringLiteral("--user"), QStringLiteral("start"), QString::fromLatin1(kAutoService)});
 }
 
 bool Controller::wiredEnabled() const

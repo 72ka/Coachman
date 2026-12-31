@@ -139,6 +139,15 @@ Page {
                 automaticCheck: false
                 onClicked: coachman.autoConnect = !coachman.autoConnect
             }
+            TextSwitch {
+                visible: coachman.wirelessAvailable
+                text: qsTr("Keep connecting in the background")
+                description: qsTr("Runs even when Coachman is closed, so the car connects on its own when you start it. Idles at almost no power and only acts on your paired car.")
+                checked: coachman.backgroundService
+                automaticCheck: false
+                enabled: coachman.autoConnect
+                onClicked: coachman.backgroundService = !coachman.backgroundService
+            }
 
             SectionHeader { text: qsTr("Wired (USB)") }
             ComboBox {

@@ -80,6 +80,7 @@ systemctl daemon-reload || :
 %{_bindir}/%{name}
 /usr/libexec/%{name}/coachman-usbd
 /usr/lib/systemd/system/coachman-usbd.service
+/usr/lib/systemd/user/harbour-coachman-auto.service
 %{_datadir}/%{name}
 %{_datadir}/applications/%{name}.desktop
 %{_datadir}/icons/hicolor/*/apps/%{name}.png

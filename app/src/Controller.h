@@ -67,6 +67,7 @@ class Controller : public QObject
     Q_PROPERTY(bool wiredEnabled READ wiredEnabled WRITE setWiredEnabled NOTIFY settingsChanged)
     // Keep trying to connect to the remembered car over Bluetooth whenever it is in range.
     Q_PROPERTY(bool autoConnect READ autoConnect WRITE setAutoConnect NOTIFY settingsChanged)
+    Q_PROPERTY(bool backgroundService READ backgroundService WRITE setBackgroundService NOTIFY settingsChanged)
     // The name of that remembered car, empty until the first manual wireless connection.
     Q_PROPERTY(QString autoConnectDevice READ autoConnectDevice NOTIFY settingsChanged)
     Q_PROPERTY(bool usbSwitchMode READ usbSwitchMode WRITE setUsbSwitchMode NOTIFY settingsChanged)
@@ -119,6 +120,9 @@ public:
     bool autoConnect() const;
     void setAutoConnect(bool on);
     QString autoConnectDevice() const;
+    bool backgroundService() const;          // run even when the app is closed (systemd --user)
+    void setBackgroundService(bool on);
+    Q_INVOKABLE void startBackgroundService(); // (re)start the user service
     bool usbSwitchMode() const;
     void setUsbSwitchMode(bool on);
     bool menuAtBottom() const;
