@@ -48,6 +48,7 @@ private slots:
 
 private:
     QString deviceName(const QString &path) const;
+    void connectProfile(const QString &devicePath, bool retryIfBlocked);
 
     int m_fd = -1;
     QSocketNotifier *m_notifier = nullptr;
