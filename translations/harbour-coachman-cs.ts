@@ -1209,11 +1209,11 @@
     </message>
     <message>
         <source>use the left %1 to </source>
-        <translation>zařaďte se vlevo (%1) a </translation>
+        <translation>zařaďte se do levých pruhů a </translation>
     </message>
     <message>
         <source>use the right %1 to </source>
-        <translation>zařaďte se vpravo (%1) a </translation>
+        <translation>zařaďte se do pravých pruhů a </translation>
     </message>
     <message>
         <source>use the middle lane to </source>

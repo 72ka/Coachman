@@ -11,6 +11,7 @@
 #include <QDBusPendingReply>
 #include <QDBusReply>
 #include <QSocketNotifier>
+#include <QTimer>
 
 #include <errno.h>
 #include <fcntl.h>
@@ -184,14 +185,22 @@ QString BluetoothLink::deviceName(const QString &path) const
 
 void BluetoothLink::connectTo(const QString &devicePath)
 {
-    QDBusMessage msg = QDBusMessage::createMethodCall(kBluez, devicePath, "org.bluez.Device1", "ConnectProfile");
-    msg << QString::fromLatin1(coachman::kWirelessUuid);
-    auto *watcher = new QDBusPendingCallWatcher(bus().asyncCall(msg, 30000), this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w) {
-        QDBusPendingReply<> reply = *w;
-        if (reply.isError() && m_fd < 0)
-            emit error(QStringLiteral("Bluetooth: ") + reply.error().message());
-        w->deleteLater();
+    // Some head units refuse the AA-wireless RFCOMM while they still hold a BT
+    // audio link to the phone (the user's workaround was to unpair/disconnect BT
+    // first). So drop any existing connection, then connect our profile a moment
+    // later and go straight into the Android Auto handshake.
+    QDBusMessage dis = QDBusMessage::createMethodCall(kBluez, devicePath, "org.bluez.Device1", "Disconnect");
+    bus().call(dis, QDBus::NoBlock);
+    QTimer::singleShot(1500, this, [this, devicePath] {
+        QDBusMessage msg = QDBusMessage::createMethodCall(kBluez, devicePath, "org.bluez.Device1", "ConnectProfile");
+        msg << QString::fromLatin1(coachman::kWirelessUuid);
+        auto *watcher = new QDBusPendingCallWatcher(bus().asyncCall(msg, 30000), this);
+        connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w) {
+            QDBusPendingReply<> reply = *w;
+            if (reply.isError() && m_fd < 0)
+                emit error(QStringLiteral("Bluetooth: ") + reply.error().message());
+            w->deleteLater();
+        });
     });
 }
 
