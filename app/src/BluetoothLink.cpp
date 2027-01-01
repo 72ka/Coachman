@@ -190,11 +190,50 @@ void BluetoothLink::connectTo(const QString &devicePath)
 
 void BluetoothLink::connectProfile(const QString &devicePath, bool retryIfBlocked)
 {
+    // Diagnostic: is the car already connected at the BT level, and does it actually advertise
+    // the Android Auto wireless service? If the UUID is missing, ConnectProfile cannot find a
+    // channel — which points at the car, not at us.
+    bool connectedNow = false, advertised = false;
+    {
+        QDBusMessage q = QDBusMessage::createMethodCall(kBluez, devicePath,
+                                                        "org.freedesktop.DBus.Properties", "GetAll");
+        q << QStringLiteral("org.bluez.Device1");
+        const QDBusMessage r = bus().call(q);
+        if (r.type() == QDBusMessage::ReplyMessage && !r.arguments().isEmpty()) {
+            const QDBusArgument a = r.arguments().first().value<QDBusArgument>();
+            QVariantMap props;
+            a >> props;
+            connectedNow = props.value(QStringLiteral("Connected")).toBool();
+            // An a{sv} map leaves the "as" UUID array as a QDBusArgument, so unwrap it.
+            const QVariant uv = props.value(QStringLiteral("UUIDs"));
+            QStringList uuids;
+            if (uv.canConvert<QDBusArgument>())
+                uv.value<QDBusArgument>() >> uuids;
+            else
+                uuids = uv.toStringList();
+            for (const QString &u : uuids)
+                if (u.compare(QString::fromLatin1(coachman::kWirelessUuid), Qt::CaseInsensitive) == 0)
+                    advertised = true;
+        }
+    }
+    emit logLine(QStringLiteral("Bluetooth: ConnectProfile%1 → car (already connected: %2, "
+                                "advertises AA wireless: %3)")
+                     .arg(retryIfBlocked ? QString() : QStringLiteral(" (retry)"),
+                          connectedNow ? QStringLiteral("yes") : QStringLiteral("no"),
+                          advertised ? QStringLiteral("yes") : QStringLiteral("no")));
+
     QDBusMessage msg = QDBusMessage::createMethodCall(kBluez, devicePath, "org.bluez.Device1", "ConnectProfile");
     msg << QString::fromLatin1(coachman::kWirelessUuid);
     auto *watcher = new QDBusPendingCallWatcher(bus().asyncCall(msg, 30000), this);
     connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, devicePath, retryIfBlocked](QDBusPendingCallWatcher *w) {
         QDBusPendingReply<> reply = *w;
+        if (reply.isError())
+            emit logLine(QStringLiteral("Bluetooth: ConnectProfile failed — %1: %2")
+                             .arg(reply.error().name(), reply.error().message()));
+        else
+            emit logLine(m_fd >= 0
+                             ? QStringLiteral("Bluetooth: ConnectProfile accepted, RFCOMM open")
+                             : QStringLiteral("Bluetooth: ConnectProfile accepted but no RFCOMM channel opened"));
         w->deleteLater();
         if (!reply.isError() || m_fd >= 0)
             return; // connected (handleNewConnection delivered the socket)
@@ -206,6 +245,7 @@ void BluetoothLink::connectProfile(const QString &devicePath, bool retryIfBlocke
                           || m.contains(QLatin1String("busy"))
                           || m.contains(QLatin1String("in-progress"));
         if (retryIfBlocked && blocked) {
+            emit logLine(QStringLiteral("Bluetooth: link looks busy; dropping it once and retrying"));
             QDBusMessage dis = QDBusMessage::createMethodCall(kBluez, devicePath, "org.bluez.Device1", "Disconnect");
             bus().call(dis, QDBus::NoBlock);
             QTimer::singleShot(1500, this, [this, devicePath] { connectProfile(devicePath, false); });
@@ -228,6 +268,7 @@ void BluetoothLink::handleNewConnection(const QDBusObjectPath &device, const QDB
     m_devicePath = device.path();
     m_notifier = new QSocketNotifier(m_fd, QSocketNotifier::Read, this);
     connect(m_notifier, &QSocketNotifier::activated, this, &BluetoothLink::onReadable);
+    emit logLine(QStringLiteral("Bluetooth: RFCOMM channel opened from %1").arg(m_devicePath));
     emit connected(deviceName(m_devicePath));
 }
 
@@ -286,5 +327,6 @@ void BluetoothLink::close()
     m_notifier = nullptr;
     ::close(m_fd);
     m_fd = -1;
+    emit logLine(QStringLiteral("Bluetooth: RFCOMM channel closed"));
     emit disconnected();
 }

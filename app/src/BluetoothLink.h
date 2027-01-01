@@ -42,6 +42,7 @@ signals:
     void dataReceived(const QByteArray &data);
     void disconnected();
     void error(const QString &message);
+    void logLine(const QString &line); // diagnostics, surfaced in the app log
 
 private slots:
     void onReadable();

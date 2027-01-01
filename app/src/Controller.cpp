@@ -144,6 +144,7 @@ Controller::Controller(QObject *parent)
     connect(m_bt, &BluetoothLink::connected, this, &Controller::onBluetoothConnected);
     connect(m_bt, &BluetoothLink::disconnected, this, &Controller::onBluetoothDisconnected);
     connect(m_bt, &BluetoothLink::dataReceived, this, &Controller::onBluetoothData);
+    connect(m_bt, &BluetoothLink::logLine, this, &Controller::log);
     connect(m_bt, &BluetoothLink::error, this, [this](const QString &e) {
         log(e);
         const bool wasAuto = m_autoAttempting;
