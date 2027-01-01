@@ -186,6 +186,7 @@ signals:
 
 private slots:
     void onBluetoothConnected(const QString &name);
+    void onBluetoothDisconnected();
     void onBluetoothData(const QByteArray &data);
     void onWifiJoined(const QString &ipv4);
     void onWifiFailed(const QString &reason, int status);
@@ -220,6 +221,7 @@ private:
     void writeToHeadUnit(const coachman::Bytes &bytes);
     void closeHeadUnitLink();
     void teardown(); // the cleanup shared by stop() and the internal re-connects
+    void resetWireless(); // free the Bluetooth link, bootstrap and car Wi-Fi so a new attempt is clean
     void tryAutoConnect(); // called from onTick to reach the remembered car
     void endSession();
     void onSessionState(coachman::PhoneSession::State s);
@@ -301,6 +303,7 @@ private:
     bool m_awake = false;
     QString m_preferredDevice;      // BlueZ path of the car to auto-connect to, from settings
     bool m_autoAttempting = false;  // an auto-connect ConnectProfile is in flight
+    bool m_handingOff = false;      // Wi-Fi credentials received; projection is moving to Wi-Fi
     bool m_autoPaused = false;      // the user pressed Stop: no auto-connect until they reconnect
     int m_lastAutoTry = 0;          // tick of the last attempt, to space them out
 };

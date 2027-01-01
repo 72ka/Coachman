@@ -142,6 +142,7 @@ Controller::Controller(QObject *parent)
         ensureAndroidAutoCertificate();
 
     connect(m_bt, &BluetoothLink::connected, this, &Controller::onBluetoothConnected);
+    connect(m_bt, &BluetoothLink::disconnected, this, &Controller::onBluetoothDisconnected);
     connect(m_bt, &BluetoothLink::dataReceived, this, &Controller::onBluetoothData);
     connect(m_bt, &BluetoothLink::error, this, [this](const QString &e) {
         log(e);
@@ -962,12 +963,27 @@ void Controller::onBluetoothConnected(const QString &name)
     cb.log = [this](const std::string &s) { log(QString::fromStdString(s)); };
     cb.ready = [this](const coachman::WifiDetails &d) {
         m_wifi = d;
+        m_handingOff = true; // creds are in; from here a Bluetooth drop is expected, not a failure
         emit wifiChanged();
         setStatus(tr("Joining the car's Wi-Fi"), true);
         m_wifiJoiner->join(QString::fromStdString(d.ssid), QString::fromStdString(d.key));
     };
     cb.failed = [this](const std::string &s) { log(QString::fromStdString(s)); };
     m_bootstrap.reset(new coachman::WirelessBootstrap(cb, instanceId().toStdString()));
+}
+
+void Controller::onBluetoothDisconnected()
+{
+    // The bootstrap RFCOMM closed.
+    m_autoAttempting = false;            // the ConnectProfile attempt is definitively over
+    if (m_session || m_handingOff)
+        return; // projection is up, or the car closed BT after handing us the Wi-Fi creds (normal)
+    // Dropped before we got anywhere: a failed attempt. Clear the half-open bootstrap and return
+    // to idle so the auto-connect loop can open a fresh channel. Without this the stale state
+    // blocked any restart (Android Auto could not be started again after a drop / long idle).
+    m_bootstrap.reset();
+    if (m_busy)
+        setStatus(haveCertificate() ? tr("Ready") : tr("Add a phone certificate in Settings"), false);
 }
 
 void Controller::onBluetoothData(const QByteArray &data)
@@ -1065,6 +1081,7 @@ void Controller::closeHeadUnitLink()
 void Controller::startSession(Transport transport)
 {
     m_transport = transport;
+    m_handingOff = false; // projection is up; the Bluetooth bootstrap has done its job
     QString certInfo;
     if (!checkCertificate(&certInfo))
         log(QStringLiteral("Warning: phone certificate problem (%1); the car will likely refuse it").arg(certInfo));
@@ -1730,6 +1747,10 @@ void Controller::onSocketClosed()
         return;
     log(QStringLiteral("Head unit connection closed"));
     endSession();
+    // Free the Bluetooth bootstrap socket and the car's Wi-Fi too. Otherwise the stale link
+    // lingered and the next ConnectProfile was a no-op, so Android Auto could not be started
+    // again after the stream dropped. Auto-connect then rebuilds it cleanly.
+    resetWireless();
     if (m_busy || m_status == QLatin1String("Streaming"))
         setStatus(tr("Disconnected"), false);
 }
@@ -1754,6 +1775,7 @@ void Controller::endSession()
     m_speech.reset();
     m_audioOffered = false;
     m_session.reset();
+    m_handingOff = false;
     keepAwake(false);
     updateGps();
     m_transport = Transport::None;
@@ -1774,6 +1796,17 @@ void Controller::teardown()
         m_usb->closeData();
     }
     m_socket->abort();
+    resetWireless();
+    endSession();
+    setStatus(haveCertificate() ? tr("Ready") : tr("Add a phone certificate in Settings"), false);
+}
+
+void Controller::resetWireless()
+{
+    // Tear down everything the wireless path set up, so the next attempt starts from a clean
+    // slate. Called by teardown() and after a spontaneous stream drop. It does NOT touch the
+    // car's general Bluetooth (audio/phone) — only our own AA profile socket — and it does not
+    // pause auto-connect, so the remembered car is reached again on its own.
     m_wifiJoiner->cancel();
     if (!m_wifiService.isEmpty()) { // put the car's Wi-Fi back to DHCP for next time
         m_usb->wifiRestoreRoute(m_wifiService);
@@ -1782,8 +1815,7 @@ void Controller::teardown()
     m_bt->close();
     m_bootstrap.reset();
     m_autoAttempting = false;
-    endSession();
-    setStatus(haveCertificate() ? tr("Ready") : tr("Add a phone certificate in Settings"), false);
+    m_handingOff = false;
 }
 
 void Controller::stop()
